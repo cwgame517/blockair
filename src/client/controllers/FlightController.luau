@@ -150,17 +150,34 @@ local function start(plane: Model)
 		local cmd = InputController:GetCommand(dt)
 		local orientation, velocity
 		if plane:GetAttribute("Gliding") == true then
-			-- 연료 0: 느린 활공. 속도 레버·제자리 비행이 안 되고, 올라갈 수 없이 천천히 내려간다
+			-- 연료 0: 비상 엔진(느린 활공). 속도 레버·제자리 비행이 안 된다.
+			-- 땅에서 GLIDE_CLEARANCE 보다 높으면 천천히 내려가고, 그 높이에서는 땅을 따라 낮게 난다
+			-- (땅에 박히거나 구덩이에 갇히지 않게). 앞이 막혔으면 넘어갈 만큼 천천히 올라갈 수 있다.
 			cmd.throttleSet = 0.5
 			cmd.throttleAxis = 0
 			cmd.move = 0
+			local glideSpeed = math.max(stats.maxSpeed * Fuel.GLIDE_SPEED_MUL, Fuel.GLIDE_SPEED_MIN)
 			local glide: FlightModel.Stats = {
-				maxSpeed = Fuel.GLIDE_SPEED,
-				minSpeed = Fuel.GLIDE_SPEED,
+				maxSpeed = glideSpeed,
+				minSpeed = glideSpeed,
 				turnRate = stats.turnRate * Fuel.GLIDE_TURN_MUL,
 			}
 			orientation, velocity = FlightModel.step(state, cmd, glide, dt)
-			velocity = Vector3.new(velocity.X, math.min(velocity.Y, 0) - Fuel.GLIDE_SINK, velocity.Z)
+			local pos = root.Position
+			local down = workspace:Raycast(pos, Vector3.new(0, -Fuel.GLIDE_PROBE, 0), s.params)
+			local height = if down then pos.Y - down.Position.Y else math.huge
+			local flat = Vector3.new(velocity.X, 0, velocity.Z)
+			local blocked = flat.Magnitude > 0.1
+				and workspace:Spherecast(pos, Flight.PROBE_RADIUS, flat.Unit * Fuel.GLIDE_WALL_PROBE, s.params) ~= nil
+			local vy
+			if blocked or height < Fuel.GLIDE_CLEARANCE * 0.6 then
+				vy = Fuel.GLIDE_CLIMB -- 벽 앞이거나 땅에 너무 가까움: 천천히 올라감
+			elseif height <= Fuel.GLIDE_CLEARANCE then
+				vy = math.clamp(velocity.Y, 0, Fuel.GLIDE_CLIMB) -- 땅 위 낮은 높이: 내려가지 않음 (기수를 들면 조금 올라감)
+			else
+				vy = math.min(velocity.Y, 0) - Fuel.GLIDE_SINK -- 높으면 천천히 내려감
+			end
+			velocity = Vector3.new(velocity.X, vy, velocity.Z)
 		else
 			orientation, velocity = FlightModel.step(state, cmd, stats, dt)
 		end
@@ -200,6 +217,36 @@ local function start(plane: Model)
 		end
 		FlightHUD.SetMarks(if state.hover then nil else toScreen(aim), toScreen(root.CFrame.LookVector))
 		FlightHUD.SetSpeed(state.speed, ratio, state.hover)
+		-- 연료 0: 가장 가까운 격납고 방향 표시
+		if plane:GetAttribute("Gliding") == true then
+			local target, best = nil, math.huge
+			local hangars = workspace:FindFirstChild("Hangars")
+			if hangars then
+				for _, h in hangars:GetChildren() do
+					local zone = h:FindFirstChild("Zone") :: BasePart?
+					if zone then
+						local d = (zone.Position - root.Position).Magnitude
+						if d < best then
+							target, best = zone.Position, d
+						end
+					end
+				end
+			end
+			if target then
+				local p, onScreen = camera:WorldToViewportPoint(target)
+				local sp = Vector2.new(p.X, p.Y)
+				if p.Z < 0 then
+					-- 카메라 뒤: 화면 좌표가 뒤집히므로 반대로
+					sp = camera.ViewportSize - sp
+					onScreen = false
+				end
+				FlightHUD.SetHangarMark(sp, onScreen, best)
+			else
+				FlightHUD.SetHangarMark(nil, false, 0)
+			end
+		else
+			FlightHUD.SetHangarMark(nil, false, 0)
+		end
 		local now = os.clock()
 		local goal = if state.hover then 1 else 0
 		hoverBlend += (goal - hoverBlend) * math.min(1, 3 * (now - lastT))
