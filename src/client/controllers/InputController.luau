@@ -49,10 +49,11 @@ function InputController:GetHint(): string?
 		return nil
 	end
 	local bomb = if onIsland then "   Space: 폭탄" else ""
+	local exit = if onIsland then "" else "   F: 내리기" -- 원정 섬에서는 내리기 없음
 	if screenStick then
-		return "화면 스틱·WASD: 방향   Shift/Ctrl: 속도(맨 아래=정지)" .. bomb .. "   M: 마우스 조준   F: 내리기"
+		return "화면 스틱·WASD: 방향   Shift/Ctrl: 속도(맨 아래=정지)" .. bomb .. "   M: 마우스 조준" .. exit
 	end
-	return "마우스·WASD: 방향   Shift/Ctrl: 속도(맨 아래=정지)" .. bomb .. "   M: 화면 스틱   F: 내리기"
+	return "마우스·WASD: 방향   Shift/Ctrl: 속도(맨 아래=정지)" .. bomb .. "   M: 화면 스틱" .. exit
 end
 
 local function lockMouse(on: boolean)
@@ -179,8 +180,8 @@ function InputController:Start()
 		if processed then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.F then
-			InputController.ToggleRequested:Fire()
+		if input.KeyCode == Enum.KeyCode.F and not (onIsland and flying) then
+			InputController.ToggleRequested:Fire() -- 원정 섬에서 날 때는 F 로 내리지 않음
 		elseif input.KeyCode == Enum.KeyCode.M and not mobile then
 			screenStick = not screenStick
 			if flying then

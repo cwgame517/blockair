@@ -17,6 +17,7 @@ local STICK_SIZE = 150
 local KNOB_SIZE = 64
 local SLIDER_W, SLIDER_H = 64, 170
 
+local exitButton: TextButton? = nil
 local gui: ScreenGui
 local stickBase: Frame
 local knob: Frame
@@ -124,6 +125,7 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	exit.Text = "내리기"
 	exit.Parent = gui
 	Widgets.corner(exit, 10)
+	exitButton = exit
 	exit.Activated:Connect(function()
 		TouchFlightControls.ExitPressed:Fire()
 	end)
@@ -182,6 +184,10 @@ function TouchFlightControls.Mount(playerGui: Instance)
 end
 
 function TouchFlightControls.Show(startThrottle: number)
+	-- 원정 섬에서는 내리기가 없다 (허브로는 격납고 안에서)
+	if exitButton then
+		exitButton.Visible = game:GetService("ReplicatedStorage"):GetAttribute("PlaceKind") ~= "island"
+	end
 	setThrottle(startThrottle)
 	stick = Vector2.zero
 	stickInput = nil

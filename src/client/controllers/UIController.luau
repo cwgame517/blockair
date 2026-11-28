@@ -57,6 +57,10 @@ function UIController:Start()
 		Net.event("Hangar").OnClientEvent:Connect(function(kind: string, value: number?, xp: number?)
 			if kind == "deposit" then
 				hud.Toast(if xp and xp > 0 then `+{value} 블록 보관됨!  +{xp} XP` else `+{value} 블록 보관됨!`)
+			elseif kind == "enter" then
+				hud.SetInHangar(true)
+			elseif kind == "leave" then
+				hud.SetInHangar(false)
 			elseif kind == "tow" then
 				hud.Fade(value or 0.6)
 			elseif kind == "refuel" then

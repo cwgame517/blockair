@@ -173,6 +173,8 @@ local function onRequest(player: Player, want: any)
 	lastRequest[player] = now
 	if want then
 		PlaneService:Spawn(player)
+	elseif ReplicatedStorage:GetAttribute("PlaceKind") == "island" then
+		return -- 원정 섬에서는 내리기 없음 (허브로는 격납고 안에서)
 	else
 		PlaneService:Despawn(player, true)
 	end

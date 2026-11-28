@@ -151,9 +151,15 @@ local function tick()
 		local root = model and model.PrimaryPart
 		local inside = root ~= nil and inZone(root.Position)
 		if not inside then
+			if st.inside then
+				Net.event("Hangar"):FireClient(player, "leave")
+			end
 			st.inside = false
 			stopRepair(player, st)
 			continue
+		end
+		if not st.inside then
+			Net.event("Hangar"):FireClient(player, "enter") -- 격납고 안: 허브로 버튼이 보임
 		end
 		st.inside = true
 

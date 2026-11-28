@@ -30,6 +30,9 @@ local repairBar: { set: (number) -> (), fill: Frame }
 local repairTween: Tween? = nil
 local toast: TextLabel
 local buttons: Frame
+local hangarHome: TextButton
+local flyingNow = false
+local inHangar = false
 local bombButton: TextButton
 local bombShade: Frame
 local flyCallback: (() -> ())? = nil
@@ -160,6 +163,18 @@ function IslandHUD.Mount(playerGui: Instance)
 		end
 	end)
 
+	-- 날 때 격납고 안에 있으면: 허브로 버튼 (원정 섬에서는 내리기가 없어서 여기서만 돌아감)
+	hangarHome = button(gui, "허브로 귀환", Color3.fromRGB(60, 150, 220), 0)
+	hangarHome.AnchorPoint = Vector2.new(0.5, 1)
+	hangarHome.Position = UDim2.new(0.5, 0, 1, -128)
+	hangarHome.Size = UDim2.fromOffset(170, 50)
+	hangarHome.Visible = false
+	hangarHome.Activated:Connect(function()
+		if homeCallback then
+			homeCallback()
+		end
+	end)
+
 	-- 날 때: 폭탄 버튼 (오른쪽 아래 속도 막대 왼쪽). PC 는 Space 도 됨
 	bombButton = Instance.new("TextButton")
 	bombButton.Name = "Bomb"
@@ -221,7 +236,19 @@ function IslandHUD.OnBomb(fn: () -> ())
 	bombCallback = fn
 end
 
+local function refreshHome()
+	hangarHome.Visible = flyingNow and inHangar
+end
+
+-- 격납고 빛나는 구역 안인지 (서버가 알려 줌)
+function IslandHUD.SetInHangar(on: boolean)
+	inHangar = on
+	refreshHome()
+end
+
 function IslandHUD.SetFlying(flying: boolean)
+	flyingNow = flying
+	refreshHome()
 	buttons.Visible = not flying
 	bombButton.Visible = flying
 	hpPanel.Visible = flying
