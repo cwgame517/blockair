@@ -31,6 +31,7 @@ local repairTween: Tween? = nil
 local toast: TextLabel
 local buttons: Frame
 local hangarHome: TextButton
+local hangarHint: TextLabel
 local flyingNow = false
 local inHangar = false
 local bombButton: TextButton
@@ -169,6 +170,20 @@ function IslandHUD.Mount(playerGui: Instance)
 	hangarHome.Position = UDim2.new(0.5, 0, 1, -128)
 	hangarHome.Size = UDim2.fromOffset(170, 50)
 	hangarHome.Visible = false
+	-- 격납고에 멈췄을 때 출발 방법 안내
+	hangarHint = Instance.new("TextLabel")
+	hangarHint.Name = "HangarHint"
+	hangarHint.AnchorPoint = Vector2.new(0.5, 1)
+	hangarHint.Position = UDim2.new(0.5, 0, 1, -184)
+	hangarHint.Size = UDim2.fromOffset(360, 26)
+	hangarHint.BackgroundTransparency = 1
+	hangarHint.Font = Enum.Font.GothamBold
+	hangarHint.TextSize = 16
+	hangarHint.TextColor3 = Color3.new(1, 1, 1)
+	hangarHint.TextStrokeTransparency = 0.4
+	hangarHint.Text = "격납고에 정지! 속도를 올리거나 앞으로 가면 출발"
+	hangarHint.Visible = false
+	hangarHint.Parent = gui
 	hangarHome.Activated:Connect(function()
 		if homeCallback then
 			homeCallback()
@@ -238,6 +253,7 @@ end
 
 local function refreshHome()
 	hangarHome.Visible = flyingNow and inHangar
+	hangarHint.Visible = flyingNow and inHangar
 end
 
 -- 격납고 빛나는 구역 안인지 (서버가 알려 줌)

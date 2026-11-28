@@ -92,6 +92,27 @@ local function avoid(s: Session, velocity: Vector3, dt: number): Vector3
 	return velocity
 end
 
+-- 격납고 빛나는 구역(원기둥) 안인가. 서버 HangarService.inZone 과 같은 기준
+local function inHangarZone(pos: Vector3): boolean
+	local hangars = workspace:FindFirstChild("Hangars")
+	if not hangars then
+		return false
+	end
+	for _, h in hangars:GetChildren() do
+		local zone = h:FindFirstChild("Zone") :: BasePart?
+		if zone then
+			-- 원기둥을 세워 놓아서 Size.X 가 높이, Size.Y 가 지름
+			local r, half = zone.Size.Y / 2, zone.Size.X / 2
+			local c = zone.Position
+			local dx, dz = pos.X - c.X, pos.Z - c.Z
+			if dx * dx + dz * dz <= r * r and pos.Y >= c.Y - half - 4 and pos.Y <= c.Y + half then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function stop()
 	local s = session
 	if not s then
@@ -139,6 +160,11 @@ local function start(plane: Model)
 	local state = FlightModel.newState(root.CFrame, stats)
 
 	local s: Session
+	-- 격납고 정지: 구역에 들어오면 그 자리에 멈춘다 (뚫고 지나가지 않게).
+	-- 멈춘 동안 제자리에서 돌 수만 있고, 속도를 올리거나 앞뒤로 가면 출발한다.
+	-- 출발한 뒤에는 구역을 한 번 나가야 다시 멈춘다. 스폰(자동 입고 포함)도 구역 안이라 멈춘 채로 시작한다.
+	local docked = false
+	local dockArmed = true
 	local conn = RunService.PreSimulation:Connect(function(dt)
 		if not plane.Parent or not root.Parent then
 			stop()
@@ -149,6 +175,35 @@ local function start(plane: Model)
 		stats.minSpeed = plane:GetAttribute("MinSpeed") :: number? or stats.minSpeed
 		local cmd = InputController:GetCommand(dt)
 		local orientation, velocity
+		if inHangarZone(root.Position) then
+			if dockArmed and not docked then
+				docked = true
+				dockArmed = false
+				state.throttle = 0
+				state.speed = 0
+				InputController:SyncThrottle(0)
+			end
+		else
+			dockArmed = true
+			docked = false
+		end
+		if docked then
+			local go = (cmd.throttleAxis or 0) > 0
+				or (cmd.throttleSet ~= nil and cmd.throttleSet > Flight.HOVER_ZONE)
+				or math.abs(cmd.move or 0) > 0.1
+			if go then
+				docked = false
+			else
+				cmd.throttleAxis = 0
+				cmd.throttleSet = if cmd.throttleSet ~= nil then 0 else nil
+				cmd.move = 0
+				state.throttle = 0
+				orientation = FlightModel.step(state, cmd, stats, dt)
+				move.VectorVelocity = Vector3.zero
+				steer.CFrame = orientation
+				return
+			end
+		end
 		if plane:GetAttribute("Gliding") == true then
 			-- 연료 0: 비상 엔진(느린 활공). 속도 레버·제자리 비행이 안 된다.
 			-- 땅에서 GLIDE_CLEARANCE 보다 높으면 천천히 내려가고, 그 높이에서는 땅을 따라 낮게 난다

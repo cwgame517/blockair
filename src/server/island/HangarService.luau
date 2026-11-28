@@ -2,7 +2,7 @@
 -- 원정 섬 격납고 4곳: 섬 가장자리 바깥 동서남북에 섬 크기에 맞춰 놓는다.
 -- 하는 일 네 가지: 화물 맡기기(빛나는 구역에 들어가면 바로), 무료 수리(구역 안에서 3초), 재출격 지점(스폰),
 -- 연료 최소량 무료 보충(탱크가 30% 아래면 30% 까지, 5단계).
--- 착륙은 필요 없다. 날아서 들어가거나 제자리 비행으로 머물면 된다.
+-- 착륙은 필요 없다. 구역에 날아 들어가면 비행기가 그 자리에 멈춘다(FlightController). 다시 조종하면 출발.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
