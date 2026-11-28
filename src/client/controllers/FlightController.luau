@@ -165,6 +165,8 @@ local function start(plane: Model)
 	-- 출발한 뒤에는 구역을 한 번 나가야 다시 멈춘다. 스폰(자동 입고 포함)도 구역 안이라 멈춘 채로 시작한다.
 	local docked = false
 	local dockArmed = true
+	local dockTime = 0
+	local dockNeutral = false -- 멈춘 뒤 손을 한 번 뗐는가 (들어올 때 누르고 있던 W·스틱·속도로 바로 출발하지 않게)
 	local conn = RunService.PreSimulation:Connect(function(dt)
 		if not plane.Parent or not root.Parent then
 			stop()
@@ -179,6 +181,8 @@ local function start(plane: Model)
 			if dockArmed and not docked then
 				docked = true
 				dockArmed = false
+				dockTime = os.clock()
+				dockNeutral = false
 				state.throttle = 0
 				state.speed = 0
 				InputController:SyncThrottle(0)
@@ -188,16 +192,24 @@ local function start(plane: Model)
 			docked = false
 		end
 		if docked then
-			local go = (cmd.throttleAxis or 0) > 0
-				or (cmd.throttleSet ~= nil and cmd.throttleSet > Flight.HOVER_ZONE)
-				or math.abs(cmd.move or 0) > 0.1
-			if go then
+			-- 키·스틱: 들어올 때 누르고 있던 것은 무시하고, 한 번 뗐다가 다시 눌러야 출발
+			local pressed = (cmd.throttleAxis or 0) > 0 or math.abs(cmd.move or 0) > 0.1
+			if not pressed then
+				dockNeutral = true
+			end
+			-- 속도 막대: 멈출 때 0 으로 내려 두었으니, 다시 올리면 출발
+			local slider = cmd.throttleSet ~= nil and cmd.throttleSet > Flight.HOVER_ZONE
+			local go = (pressed and dockNeutral) or slider
+			if go and os.clock() - dockTime >= Flight.DOCK_MIN_TIME then
 				docked = false
 			else
 				cmd.throttleAxis = 0
 				cmd.throttleSet = if cmd.throttleSet ~= nil then 0 else nil
 				cmd.move = 0
 				state.throttle = 0
+				if os.clock() - dockTime < Flight.DOCK_MIN_TIME then
+					InputController:SyncThrottle(0) -- 멈춘 직후 잠깐은 막대를 0 에 붙잡아 둔다
+				end
 				orientation = FlightModel.step(state, cmd, stats, dt)
 				move.VectorVelocity = Vector3.zero
 				steer.CFrame = orientation
