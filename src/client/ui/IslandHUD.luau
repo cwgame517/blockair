@@ -21,6 +21,7 @@ local cargoBar: { set: (number) -> (), fill: Frame }
 local hpPanel: Frame
 local hpLabel: TextLabel
 local hpBar: { set: (number) -> (), fill: Frame }
+local fade: Frame
 local fuelPanel: Frame
 local fuelLabel: TextLabel
 local fuelBar: { set: (number) -> (), fill: Frame }
@@ -188,7 +189,24 @@ function IslandHUD.Mount(playerGui: Instance)
 		end
 	end)
 
+	-- 자동 입고 때 화면을 어둡게
+	fade = Instance.new("Frame")
+	fade.Size = UDim2.fromScale(1, 1)
+	fade.BackgroundColor3 = Color3.new(0, 0, 0)
+	fade.BackgroundTransparency = 1
+	fade.BorderSizePixel = 0
+	fade.ZIndex = 50
+	fade.Parent = gui
+
 	gui.Parent = playerGui
+end
+
+-- 화면이 seconds 동안 어두워졌다가 다시 밝아진다 (자동 입고)
+function IslandHUD.Fade(seconds: number)
+	TweenService:Create(fade, TweenInfo.new(seconds), { BackgroundTransparency = 0 }):Play()
+	task.delay(seconds + 1, function()
+		TweenService:Create(fade, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
+	end)
 end
 
 function IslandHUD.OnFly(fn: () -> ())
@@ -224,9 +242,9 @@ function IslandHUD.SetHp(hp: number, maxHp: number)
 end
 
 -- 연료: tank 0~1, reserve 저장분(탱크 몇 개 분량), gliding 활공 중
-function IslandHUD.SetFuel(tank: number, reserve: number, gliding: boolean)
+function IslandHUD.SetFuel(tank: number, reserve: number, gliding: boolean, towIn: number?)
 	local pct = math.floor(tank * 100 + 0.5)
-	local text = if gliding then "연료 0% 활공!" else `연료 {pct}%`
+	local text = if gliding then `연료 0%  자동 입고 {towIn or 0}초` else `연료 {pct}%`
 	if reserve > 0 then
 		text ..= `  +{math.floor(reserve * 100 + 0.5)}%`
 	end

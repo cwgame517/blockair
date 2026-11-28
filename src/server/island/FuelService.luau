@@ -4,6 +4,7 @@
 -- 탱크가 0 이면 비행기 속성 Gliding = true → 조종하는 클라이언트가 느린 활공으로 바꾼다.
 -- 석탄·석유·우라늄을 캐면 저장분이 쌓이고(CargoService 가 부름), 격납고에서는 최소량을 무료로 채운다.
 -- 원정마다 새로 시작한다 (저장하지 않음): 탱크 가득, 저장분 0.
+-- 자동 입고: 연료 0 으로 10초가 지나거나 섬 아래로 떨어지면 가장 가까운 격납고로 견인 (연료 30%, 화물 20% 잃음).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,15 +16,17 @@ local Fuel = Config.Fuel
 
 local FuelService = {}
 
-type State = { tank: number, reserve: number, gliding: boolean }
+type State = { tank: number, reserve: number, gliding: boolean, glideStart: number, towing: boolean }
 
 local PlaneService: any
+local CargoService: any
+local IslandService: any
 local states: { [Player]: State } = {}
 
 local function stateOf(player: Player): State
 	local st = states[player]
 	if not st then
-		st = { tank = 1, reserve = 0, gliding = false }
+		st = { tank = 1, reserve = 0, gliding = false, glideStart = 0, towing = false }
 		states[player] = st
 	end
 	return st
@@ -34,7 +37,8 @@ local function round(v: number): number
 end
 
 local function push(player: Player, st: State)
-	Net.event("Fuel"):FireClient(player, { tank = round(st.tank), reserve = round(st.reserve), gliding = st.gliding })
+	local towIn = if st.gliding then math.max(0, math.ceil(Fuel.TOW_TIME - (os.clock() - st.glideStart))) else nil
+	Net.event("Fuel"):FireClient(player, { tank = round(st.tank), reserve = round(st.reserve), gliding = st.gliding, towIn = towIn })
 end
 
 -- 활공 상태를 비행기 모델에 적는다 (조종하는 클라이언트가 읽음)
@@ -43,12 +47,15 @@ local function setGliding(player: Player, st: State, on: boolean)
 		return
 	end
 	st.gliding = on
+	if on then
+		st.glideStart = os.clock()
+	end
 	local model = PlaneService:Get(player)
 	if model then
 		model:SetAttribute("Gliding", on)
 	end
 	if on then
-		Net.event("Notify"):FireClient(player, "연료가 떨어졌어요! 활공 중... 격납고로 가거나 연료 블록을 캐세요", true)
+		Net.event("Notify"):FireClient(player, `연료가 떨어졌어요! {Fuel.TOW_TIME}초 안에 격납고에 못 가면 자동 입고돼요`, true)
 	end
 end
 
@@ -77,6 +84,34 @@ local function burnMul(stats: any): number
 	return math.clamp(perCell ^ Fuel.WEIGHT_EXP, Fuel.BURN_MUL_MIN, Fuel.BURN_MUL_MAX)
 end
 
+-- 자동 입고: 화면을 어둡게 → 화물 일부 잃음 → 가장 가까운 격납고로 → 연료 최소량 → 다시 태움
+local function tow(player: Player, st: State)
+	if st.towing then
+		return
+	end
+	st.towing = true
+	Net.event("Hangar"):FireClient(player, "tow", Fuel.TOW_FADE)
+	task.delay(Fuel.TOW_FADE, function()
+		if not player.Parent then
+			return
+		end
+		local lost = CargoService:LoseFraction(player, Fuel.TOW_CARGO_LOSS)
+		PlaneService:Despawn(player, true) -- 가장 가까운 격납고 스폰으로
+		st.tank = math.max(st.tank, Fuel.HANGAR_MIN)
+		setGliding(player, st, false)
+		push(player, st)
+		local pct = math.floor(Fuel.HANGAR_MIN * 100 + 0.5)
+		Net.event("Notify"):FireClient(player, if lost > 0
+			then `격납고로 자동 입고! 화물 {lost}개를 잃었어요. 연료 {pct}%`
+			else `격납고로 자동 입고! 연료 {pct}%`, true)
+		task.wait(1)
+		if player.Parent then
+			PlaneService:Spawn(player)
+		end
+		st.towing = false
+	end)
+end
+
 local warnedLow: { [Player]: boolean } = {}
 
 local function tick(dt: number)
@@ -95,6 +130,12 @@ local function tick(dt: number)
 		autoRefill(player, st)
 		if st.tank <= 0 then
 			setGliding(player, st, true)
+		end
+		if st.gliding and not st.towing then
+			local bottom = IslandService:GetGrid().corner.Y
+			if os.clock() - st.glideStart >= Fuel.TOW_TIME or root.Position.Y < bottom - Fuel.TOW_BELOW then
+				tow(player, st)
+			end
 		end
 		if st.tank < Fuel.LOW_WARN and st.reserve <= 0 and st.tank > 0 then
 			if not warnedLow[player] then
@@ -147,6 +188,8 @@ end
 
 function FuelService:Init(services)
 	PlaneService = services.PlaneService
+	CargoService = services.CargoService
+	IslandService = services.IslandService
 end
 
 function FuelService:Start()

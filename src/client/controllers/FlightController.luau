@@ -162,7 +162,14 @@ local function start(plane: Model)
 				minSpeed = glideSpeed,
 				turnRate = stats.turnRate * Fuel.GLIDE_TURN_MUL,
 			}
+			-- 기수를 크게 숙이거나 들지 못하게 (숙이면 빠르게 떨어지던 문제)
+			state.aimPitch = math.clamp(state.aimPitch, math.rad(-Fuel.GLIDE_PITCH_DOWN), math.rad(Fuel.GLIDE_PITCH_UP))
 			orientation, velocity = FlightModel.step(state, cmd, glide, dt)
+			-- 위아래 움직임은 기수 방향과 상관없이 아래 규칙으로만 정한다. 앞으로 가는 속도는 그대로
+			local flatV = Vector3.new(velocity.X, 0, velocity.Z)
+			if flatV.Magnitude > 0.1 then
+				flatV = flatV.Unit * glideSpeed
+			end
 			local pos = root.Position
 			local down = workspace:Raycast(pos, Vector3.new(0, -Fuel.GLIDE_PROBE, 0), s.params)
 			local height = if down then pos.Y - down.Position.Y else math.huge
@@ -175,9 +182,9 @@ local function start(plane: Model)
 			elseif height <= Fuel.GLIDE_CLEARANCE then
 				vy = math.clamp(velocity.Y, 0, Fuel.GLIDE_CLIMB) -- 땅 위 낮은 높이: 내려가지 않음 (기수를 들면 조금 올라감)
 			else
-				vy = math.min(velocity.Y, 0) - Fuel.GLIDE_SINK -- 높으면 천천히 내려감
+				vy = -Fuel.GLIDE_SINK -- 높으면 천천히 내려감 (기수를 숙여도 더 빨리 떨어지지 않음)
 			end
-			velocity = Vector3.new(velocity.X, vy, velocity.Z)
+			velocity = Vector3.new(flatV.X, vy, flatV.Z)
 		else
 			orientation, velocity = FlightModel.step(state, cmd, stats, dt)
 		end

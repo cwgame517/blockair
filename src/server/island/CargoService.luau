@@ -155,6 +155,36 @@ function CargoService:Deposit(player: Player): number
 	return n
 end
 
+-- 화물의 ratio 만큼을 잃는다 (자동 입고 벌칙). 잃은 개수를 돌려준다
+function CargoService:LoseFraction(player: Player, ratio: number): number
+	local c = cargo[player]
+	if not c or c.count == 0 then
+		return 0
+	end
+	local n = math.min(c.count, math.floor(c.count * ratio + 0.5))
+	local rng = Random.new()
+	for _ = 1, n do
+		local ids = {}
+		for id, k in c.items do
+			if k > 0 then
+				table.insert(ids, id)
+			end
+		end
+		if #ids == 0 then
+			break
+		end
+		local id = ids[rng:NextInteger(1, #ids)]
+		c.items[id] -= 1
+		if c.items[id] <= 0 then
+			c.items[id] = nil
+		end
+		c.count -= 1
+	end
+	ExpeditionService:AddStat(player, "lost", n)
+	push(player)
+	return n
+end
+
 -- 지금 화물칸에 든 블록 수
 function CargoService:GetCount(player: Player): number
 	local c = cargo[player]
