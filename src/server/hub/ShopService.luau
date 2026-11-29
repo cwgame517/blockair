@@ -2,6 +2,7 @@
 -- 허브 격납고 메뉴: 창고에 맡긴 블록 팔기(블록 판매가 × 개수 = 코인), 코인으로 강화(화물칸·채굴 폭탄).
 -- 강화 규칙: 한 번에 한 단계, 레벨이 열어 준 단계까지만, 값은 코인. 서버가 모두 검사한다.
 -- 섬에서 돌아오면 원정 결과(저장 데이터 lastRun)를 결과 화면으로 한 번 보여 준다.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -147,6 +148,23 @@ function ShopService:Start()
 		return if data then snapshot(data) else nil
 	end
 	Net.func("SellBlocks").OnServerInvoke = sell
+	-- 상점 (8단계): 게임패스 목록과 가졌는지
+	Net.func("GetShop").OnServerInvoke = function(player: Player)
+		local list = {}
+		for _, p in Config.Shop.PASSES do
+			local owned = false
+			if p.key == "freeFrame" then
+				owned = EditorService:HasPass(player)
+			elseif p.id ~= 0 then
+				local ok, has = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, p.id)
+				end)
+				owned = ok and has == true
+			end
+			table.insert(list, { key = p.key, name = p.name, desc = p.desc, id = p.id, price = p.price, owned = owned })
+		end
+		return list
+	end
 	Net.func("BuyUpgrade").OnServerInvoke = buy
 	Players.PlayerRemoving:Connect(function(player)
 		lastRequest[player] = nil

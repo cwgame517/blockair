@@ -59,6 +59,7 @@ local function textButton(parent: Instance, text: string, color: Color3, size: U
 	b.AutoButtonColor = true
 	b.Parent = parent
 	Widgets.corner(b, 8)
+	Widgets.polish(b)
 	return b
 end
 
@@ -228,6 +229,7 @@ function HangarMenu.Mount(playerGui: Instance)
 	win.Position = UDim2.fromScale(0.5, 0.52)
 	win.Size = UDim2.new(1, -32, 0.78, 0)
 	win.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(win)
 	win.Parent = gui
 	Widgets.corner(win, 14)
 	local limit = Instance.new("UISizeConstraint")

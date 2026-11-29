@@ -19,5 +19,9 @@ return {
 	Editor = require(script.Editor),
 	BlockShapes = require(script.BlockShapes),
 	Fuel = require(script.Fuel),
+	Art = require(script.Art),
+	Shop = require(script.Shop),
+	Ranking = require(script.Ranking),
+	Tutorial = require(script.Tutorial),
 	Build = require(script.Build),
 }

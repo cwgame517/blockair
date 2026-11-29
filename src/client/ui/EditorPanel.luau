@@ -64,6 +64,7 @@ local function button(parent: Instance, text: string, color: Color3, size: UDim2
 	b.AutoButtonColor = true
 	b.Parent = parent
 	Widgets.corner(b, 8)
+	Widgets.polish(b)
 	return b
 end
 
@@ -78,18 +79,7 @@ local function hlist(parent: Instance, padding: number): UIListLayout
 end
 
 local function stroke(obj: GuiObject, on: boolean)
-	local s = obj:FindFirstChildOfClass("UIStroke")
-	if on then
-		if not s then
-			s = Instance.new("UIStroke")
-			s.Color = Widgets.GOLD
-			s.Thickness = 3
-			s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			s.Parent = obj
-		end
-	elseif s then
-		s:Destroy()
-	end
+	Widgets.highlight(obj, on, 3) -- 고른 칸: 금색 테두리
 end
 
 -- 단축바 다시 그리기 (블록 모드: 빼기 + 가진 블록 / 색칠 모드: 색 목록)
@@ -302,6 +292,7 @@ function EditorPanel.Mount(playerGui: Instance)
 	bottom.Position = UDim2.new(0.5, 0, 1, -10)
 	bottom.Size = UDim2.fromOffset(640, 132)
 	bottom.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(bottom)
 	bottom.BackgroundTransparency = 0.15
 	bottom.Parent = gui
 	Widgets.corner(bottom, 12)
@@ -354,6 +345,7 @@ function EditorPanel.Mount(playerGui: Instance)
 	side.Position = UDim2.new(1, -10, 0.45, 0)
 	side.Size = UDim2.fromOffset(220, 376)
 	side.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(side)
 	side.BackgroundTransparency = 0.15
 	side.Parent = gui
 	Widgets.corner(side, 12)

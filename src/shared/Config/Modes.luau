@@ -7,6 +7,8 @@ return {
 	survival = {
 		name = "서바이벌", duration = 15 * 60, pvp = true, naturalRegen = false,
 		minPlayers = 4, minLevel = 5,
+		-- 여러 허브 서버의 대기자를 묶는 매칭 (8단계, 게시한 게임에서만. Studio 는 이 서버 안에서만)
+		globalMatch = true, matchPoll = 3, matchStartDelay = 3,
 		-- 격추되면 화물의 50% 가 낙하산 상자로 떨어진다 (초보·소량은 25%). 맡긴 블록은 안 잃음
 		dropRatio = 0.5, protectedDropRatio = 0.25, protectedBelowLevel = 10, protectedBelowCargo = 10,
 		respawnTimes = { 5, 8, 10 }, -- 연속으로 격추될수록 길어짐 (초)

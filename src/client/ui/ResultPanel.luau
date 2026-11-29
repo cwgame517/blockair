@@ -26,6 +26,7 @@ function ResultPanel.Mount(playerGui: Instance)
 	win.Position = UDim2.fromScale(0.5, 0.5)
 	win.Size = UDim2.new(1, -32, 0, 380)
 	win.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(win)
 	win.Parent = gui
 	Widgets.corner(win, 14)
 	local limit = Instance.new("UISizeConstraint")

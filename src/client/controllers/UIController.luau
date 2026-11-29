@@ -1,6 +1,7 @@
 --!strict
 -- 지금 어느 화면을 띄울지 관리하고, 서버 데이터를 화면에 넘겨 준다.
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -14,12 +15,14 @@ local FlightController: any
 local MiningController: any
 local EditorController: any
 local CombatController: any
+local TutorialController: any
 
 function UIController:Init(controllers)
 	FlightController = controllers.FlightController
 	MiningController = controllers.MiningController
 	EditorController = controllers.EditorController
 	CombatController = controllers.CombatController
+	TutorialController = controllers.TutorialController
 end
 
 function UIController:Start()
@@ -115,15 +118,42 @@ function UIController:Start()
 	else
 		local menu = require(ui:WaitForChild("HangarMenu") :: ModuleScript) :: any
 		menu.Mount(playerGui)
-		hud.OnSortie(function(mode: string)
+		-- 8단계: 랭킹·상점 창, 시작 화면
+		local rank = require(ui:WaitForChild("RankPanel") :: ModuleScript) :: any
+		rank.Mount(playerGui)
+		local shop = require(ui:WaitForChild("ShopPanel") :: ModuleScript) :: any
+		shop.Mount(playerGui)
+		local function closeAll()
 			menu.Close()
+			rank.Close()
+			shop.Close()
+		end
+		hud.OnRank(function()
+			menu.Close()
+			shop.Close()
+			rank.Toggle()
+		end)
+		hud.OnShop(function()
+			menu.Close()
+			rank.Close()
+			shop.Toggle()
+		end)
+		local start = require(ui:WaitForChild("StartScreen") :: ModuleScript) :: any
+		start.Mount(playerGui)
+		TutorialController:BindStartScreen(start, hud)
+
+		hud.OnSortie(function(mode: string)
+			closeAll()
+			TutorialController:Sortie(mode)
 			Net.event("Sortie"):FireServer(mode)
 		end)
 		hud.OnHangar(function()
+			rank.Close()
+			shop.Close()
 			menu.Toggle()
 		end)
 		hud.OnEditor(function()
-			menu.Close()
+			closeAll()
 			task.spawn(function()
 				EditorController:GoToPad()
 			end)
@@ -131,18 +161,30 @@ function UIController:Start()
 		EditorController.ZoneChanged:Connect(function(editing: boolean)
 			hud.SetEditing(editing)
 			if editing then
-				menu.Close()
+				closeAll()
 			end
 		end)
 		FlightController.FlyingChanged:Connect(function(flying: boolean)
 			if flying then
-				menu.Close()
+				closeAll()
 			end
 		end)
 		Net.event("StatsChanged").OnClientEvent:Connect(function(stats)
 			menu.SetCoins(stats.coins)
 		end)
 	end
+
+	TutorialController:BindHud(hud, kind)
+
+	-- 성능 표시 (8단계): PC 는 Shift+P, Studio 는 채팅 /perf
+	local perf = require(ui:WaitForChild("PerfOverlay") :: ModuleScript) :: any
+	perf.Mount(playerGui)
+	Net.event("PerfToggle").OnClientEvent:Connect(perf.Toggle)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.P and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+			perf.Toggle()
+		end
+	end)
 
 	-- 원정 결과 화면 (허브에 돌아왔을 때. Studio 섬에서는 허브로 버튼을 누르면 미리 보기)
 	local result = require(ui:WaitForChild("ResultPanel") :: ModuleScript) :: any

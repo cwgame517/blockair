@@ -61,6 +61,7 @@ local function button(parent: Instance, text: string, color: Color3, order: numb
 	b.AutoButtonColor = true
 	b.Parent = parent
 	Widgets.corner(b, 12)
+	Widgets.polish(b)
 	return b
 end
 
@@ -77,6 +78,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.Position = UDim2.new(0.5, 0, 0, 8)
 	panel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(panel)
 	panel.BackgroundTransparency = 0.15
 	panel.Parent = gui
 	Widgets.corner(panel, 12)
@@ -95,6 +97,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	cargo.AnchorPoint = Vector2.new(0.5, 0)
 	cargo.Position = UDim2.new(0.5, 0, 0, 98)
 	cargo.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(cargo)
 	cargo.BackgroundTransparency = 0.15
 	cargo.Parent = gui
 	Widgets.corner(cargo, 12)
@@ -107,6 +110,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	hpPanel.AnchorPoint = Vector2.new(0.5, 0)
 	hpPanel.Position = UDim2.new(0.5, 0, 0, 150)
 	hpPanel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(hpPanel)
 	hpPanel.BackgroundTransparency = 0.15
 	hpPanel.Visible = false
 	hpPanel.Parent = gui
@@ -120,6 +124,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	fuelPanel.AnchorPoint = Vector2.new(0.5, 0)
 	fuelPanel.Position = UDim2.new(0.5, 0, 0, 186)
 	fuelPanel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(fuelPanel)
 	fuelPanel.BackgroundTransparency = 0.15
 	fuelPanel.Visible = false
 	fuelPanel.Parent = gui
@@ -133,6 +138,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	repairPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 	repairPanel.Position = UDim2.fromScale(0.5, 0.62)
 	repairPanel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(repairPanel)
 	repairPanel.BackgroundTransparency = 0.15
 	repairPanel.Visible = false
 	repairPanel.Parent = gui
@@ -264,6 +270,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	weaponPanel.AnchorPoint = Vector2.new(1, 1)
 	weaponPanel.Position = UDim2.new(1, -124, 1, -128)
 	weaponPanel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(weaponPanel)
 	weaponPanel.BackgroundTransparency = 0.2
 	weaponPanel.Visible = false
 	weaponPanel.Parent = gui

@@ -36,6 +36,7 @@ local function summary(data: any)
 		xp = data.xp,
 		xpToNext = if data.level >= Config.Levels.MAX_LEVEL then 0 else Config.Levels.xpToNext(data.level), -- 0 = 최고 레벨
 		coins = data.coins,
+		tutorial = data.tutorial or 0,
 	}
 end
 

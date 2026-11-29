@@ -25,11 +25,17 @@
 --   /time 130     (섬) 남은 시간을 130초로 (마지막 2분 관전 시험은 /time 125)
 --   /endmatch     (섬) 경기 바로 끝내기 (순위표·결과)
 --   /minplayers 1 (허브) 서바이벌 출발 인원 바꾸기 (혼자서 대기·카운트다운 시험)
+--   ── 8단계 출시 준비 ──
+--   /tutorial 0   처음 온 사람 안내를 0단계부터 (섬 안내만 보려면 섬에서 /tutorial 3)
+--   /start        (허브) 시작 화면 다시 보기
+--   /rank         (허브) 랭킹을 바로 다시 읽기 (내 레벨도 바로 기록)
+--   /perf         성능 표시 켜기/끄기 + 출력 창에 서버 상태 (PC 는 Shift+P 로도 켜짐)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
 
 local DevService = {}
 local ProgressService
@@ -43,6 +49,9 @@ local SurvivalService
 local BotService
 local FuelCrystalService
 local MatchService
+local TutorialService
+local LeaderboardService
+local PerfService
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -194,6 +203,19 @@ local function onChat(player: Player, message: string)
 		end
 		MatchService:SetMinPlayers(if arg ~= "" then n else 4)
 		print(`[Dev] 서바이벌 출발 인원 {MatchService:GetMinPlayers()}명`)
+	elseif cmd == "tutorial" then
+		TutorialService:Set(player, if arg ~= "" then n else 0)
+		print(`[Dev] {player.Name} 안내 {if arg ~= "" then n else 0}단계부터`)
+	elseif cmd == "start" then
+		player:SetAttribute("FreshJoin", false)
+		player:SetAttribute("FreshJoin", true)
+		print("[Dev] 시작 화면 다시 보기")
+	elseif cmd == "rank" then
+		LeaderboardService:Refresh(player)
+		print("[Dev] 랭킹 다시 읽기 (랭킹 창을 다시 열어 보세요)")
+	elseif cmd == "perf" then
+		Net.event("PerfToggle"):FireClient(player)
+		print(`[Dev] {PerfService:Report()}`)
 	elseif cmd == "god" then
 		print(`[Dev] {player.Name} 무적 {if PlaneService:ToggleGod(player) then "켬" else "끔"}`)
 	elseif cmd == "hurt" then
@@ -244,6 +266,9 @@ function DevService:Init(services)
 	BotService = services.BotService -- 섬에만 있음
 	FuelCrystalService = services.FuelCrystalService -- 섬에만 있음
 	MatchService = services.MatchService -- 허브에만 있음
+	TutorialService = services.TutorialService
+	LeaderboardService = services.LeaderboardService
+	PerfService = services.PerfService
 end
 
 function DevService:Start()
