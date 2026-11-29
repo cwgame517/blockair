@@ -391,6 +391,22 @@ function PlaneService:SetInvincible(player: Player, seconds: number)
 	end)
 end
 
+-- 날고 있는 비행기의 HP 를 지금 모드 기준으로 다시 맞춘다 (서바이벌 시작: PvP HP 로 가득, 이름표).
+-- 내렸다 다시 태우면 좌석에 다시 앉지 못해 비행기가 사라질 수 있어서, 그대로 둔 채 값만 바꾼다
+function PlaneService:RefreshMode(player: Player)
+	local entry = planes[player]
+	if not entry then
+		return
+	end
+	local survival = isSurvival()
+	entry.maxHp = math.floor(if survival then entry.stats.pvpHp else entry.stats.hp)
+	entry.hp = entry.maxHp
+	if survival and not entry.tagBar then
+		entry.tagBar = addNameTag(player, entry.model)
+	end
+	pushHp(player, entry)
+end
+
 -- 기억해 둔 HP 를 모두 지운다 (모드가 바뀌면 HP 기준이 달라짐)
 function PlaneService:ClearSavedHp()
 	table.clear(savedHp)

@@ -570,13 +570,8 @@ function SurvivalService:StartMatch()
 		local s = scoreOf(player)
 		ensureLeaderstats(player, s)
 		addScore(player, 0)
-		-- 지금 날고 있으면 PvP HP 로 다시 태운다
-		local model = PlaneService:Get(player)
-		if model then
-			local cf = model:GetPivot()
-			PlaneService:Despawn(player, false)
-			PlaneService:Spawn(player, cf, true)
-		end
+		-- 지금 날고 있으면 그대로 두고 HP 만 PvP 기준으로 (내렸다 태우면 좌석에 못 앉아 비행기가 사라졌음)
+		PlaneService:RefreshMode(player)
 	end
 	Net.event("Survival"):FireAllClients("start", S.duration, S.prepTime)
 	notifyAll(`서바이벌 시작! {S.prepTime}초 뒤 전투가 시작돼요`)
