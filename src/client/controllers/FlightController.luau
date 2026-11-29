@@ -45,6 +45,18 @@ function FlightController:GetPlane(): Model?
 	return if s then s.plane else nil
 end
 
+-- 지금 조준 방향 (무기가 쏘는 방향). 제자리 비행 중에는 기수 방향
+function FlightController:GetAim(): Vector3?
+	local s = session
+	if not s then
+		return nil
+	end
+	if s.state.hover then
+		return s.root.CFrame.LookVector
+	end
+	return FlightModel.aimDirection(s.state)
+end
+
 -- 타기/내리기 버튼·F 키
 function FlightController:RequestToggle()
 	if requestPending then

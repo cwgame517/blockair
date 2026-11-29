@@ -27,13 +27,13 @@ local warnedAt: { [Player]: number } = {}
 
 type Run = {
 	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
-	startedAt: number, awarded: boolean,
+	kills: number, startedAt: number, awarded: boolean,
 }
 local runs: { [Player]: Run } = {}
 
 local function newRun(level: number): Run
 	return {
-		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level,
+		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0,
 		startedAt = os.clock(), awarded = false,
 	}
 end
@@ -59,6 +59,7 @@ local function resultOf(player: Player): any?
 		deposited = run.deposited,
 		coins = run.coins,
 		xp = run.xp,
+		kills = run.kills,
 		levelFrom = run.levelFrom,
 		levelTo = data.level,
 	}
@@ -84,7 +85,7 @@ local function writeResult(player: Player)
 	awardXp(player)
 	local data = DataService:Get(player)
 	local result = resultOf(player)
-	if data and result and result.mined > 0 then
+	if data and result and (result.mined > 0 or result.kills > 0) then
 		data.lastRun = result
 	end
 end

@@ -18,7 +18,10 @@ export type Stats = {
 	minSpeed: number,
 	turnRate: number, -- 도/초
 	minePower: number, -- 비행기 블록들의 평균 채굴력 (기본 나무 = 1)
-	firepower: number, -- 초당 피해 합 (무기 칸 수 × 무기 초당 피해). 무기는 6단계에서 실제로 쏜다
+	firepower: number, -- 초당 피해 합 (무기 칸 수 × 무기 초당 피해)
+	weapon: string, -- 공격 무기 (cannon | missile | laser)
+	weaponSlots: number, -- 무기 칸 수 (피해 배율)
+	hitSphere: number, -- 피격 구슬 지름 (스터드)
 	heavy: boolean, -- 너무 무거워서 느림 (에디터 경고)
 }
 
@@ -67,6 +70,9 @@ function PlaneStats.compute(rawDesign: any): Stats
 		turnRate = Flight.BASE_TURN_RATE * turnMul,
 		minePower = if count > 0 then power / count else 1,
 		firepower = frame.weaponSlots * weaponDps(design.weapon),
+		weapon = design.weapon,
+		weaponSlots = frame.weaponSlots,
+		hitSphere = frame.hitSphereDiameter * Flight.CELL_SIZE,
 		heavy = speedMul < Editor.HEAVY_WARN_MUL,
 	}
 end

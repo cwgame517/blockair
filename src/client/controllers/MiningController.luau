@@ -124,7 +124,7 @@ local function showExplosion(pos: Vector3, radiusStuds: number)
 end
 
 -- 내가 캔 블록이 비행기로 빨려 들어오는 모습. ok=false 면 빨갛게 변하며 사라짐 (화물칸 가득)
-local function showLoot(items: { any })
+local function showLoot(items: { any }, fromPos: Vector3?)
 	local grid = IslandController:GetGrid()
 	if not grid then
 		return
@@ -135,8 +135,13 @@ local function showLoot(items: { any })
 		end
 		local idx, id, ok = it[1], it[2], it[3]
 		local info = BlockInfo.byId[id]
-		local x, y, z = grid:coords(idx)
-		local from = grid:cellCenter(x, y, z)
+		local from
+		if fromPos then
+			from = fromPos + Vector3.new(math.random(-4, 4), math.random(-2, 2), math.random(-4, 4))
+		else
+			local x, y, z = grid:coords(idx)
+			from = grid:cellCenter(x, y, z)
+		end
 		local cube = fxPart(Vector3.one * grid.BS * 0.5, if info then info.color else Color3.new(1, 1, 1), if info then info.material else Enum.Material.SmoothPlastic)
 		cube.CFrame = CFrame.new(from)
 		cube.Parent = fxFolder

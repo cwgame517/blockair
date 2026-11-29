@@ -88,7 +88,8 @@ local function attachBox(player: Player, model: Model)
 end
 
 -- 캔 블록 받기. items = { {idx, id} }. 결과는 캔 사람 화면에 블록이 날아오는 연출로 보낸다.
-function CargoService:AddLoot(player: Player, items: { { number } })
+-- from 이 있으면 섬 칸 대신 그 위치에서 날아온다 (광석 도둑이 쏟은 블록. idx 는 아무 값)
+function CargoService:AddLoot(player: Player, items: { { number } }, from: Vector3?)
 	local c = stateOf(player)
 	local cap = CargoService:GetCap(player)
 	local result = {}
@@ -112,7 +113,7 @@ function CargoService:AddLoot(player: Player, items: { { number } })
 		end
 		table.insert(result, { idx, id, ok })
 	end
-	Net.event("BlockLoot"):FireClient(player, result)
+	Net.event("BlockLoot"):FireClient(player, result, from)
 	local mined = 0
 	for _, r in result do
 		if r[3] then

@@ -201,6 +201,23 @@ local function tick()
 	end
 end
 
+-- 격납고 발판 가운데 4곳
+function HangarService:GetCenters(): { Vector3 }
+	return centers
+end
+
+-- 격납고 근처 안전 구역인가 (몹이 들어오거나 쏘지 않음)
+function HangarService:InSafeZone(pos: Vector3): boolean
+	local r = Config.Mobs.HANGAR_SAFE
+	for _, c in centers do
+		local dx, dz = pos.X - c.X, pos.Z - c.Z
+		if dx * dx + dz * dz <= r * r then
+			return true
+		end
+	end
+	return false
+end
+
 function HangarService:Init(services)
 	IslandService = services.IslandService
 	PlaneService = services.PlaneService

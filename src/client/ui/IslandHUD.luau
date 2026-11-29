@@ -1,6 +1,7 @@
 --!strict
 -- 하늘 섬 UI: 레벨·코인, 화물칸 게이지("화물 32/50"), 비행기 HP, 연료(5단계), 격납고 수리 막대, 알림,
--- 내려 있을 때 "비행기 타기"·"허브로" 버튼, 날 때 폭탄 버튼(재장전 표시). 디자인은 8단계에서 다듬는다.
+-- 내려 있을 때 "비행기 타기"·"허브로" 버튼, 날 때 폭탄 버튼(재장전 표시), 공격 버튼·무기 막대(6단계), 보스 HP 막대.
+-- 디자인은 8단계에서 다듬는다.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -39,6 +40,14 @@ local bombShade: Frame
 local flyCallback: (() -> ())? = nil
 local homeCallback: (() -> ())? = nil
 local bombCallback: (() -> ())? = nil
+local fireButton: TextButton
+local fireCallback: ((boolean) -> ())? = nil
+local weaponPanel: Frame
+local weaponLabel: TextLabel
+local weaponBar: { set: (number) -> (), fill: Frame }
+local bossPanel: Frame
+local bossLabel: TextLabel
+local bossBar: { set: (number) -> (), fill: Frame }
 
 local function button(parent: Instance, text: string, color: Color3, order: number): TextButton
 	local b = Instance.new("TextButton")
@@ -219,6 +228,63 @@ function IslandHUD.Mount(playerGui: Instance)
 		end
 	end)
 
+	-- 날 때: 공격 버튼 (폭탄 버튼 왼쪽). 누르고 있는 동안 계속 쏨. PC 는 마우스 왼쪽·E 도 됨
+	fireButton = Instance.new("TextButton")
+	fireButton.Name = "Fire"
+	fireButton.Size = UDim2.fromOffset(96, 96)
+	fireButton.AnchorPoint = Vector2.new(1, 1)
+	fireButton.Position = UDim2.new(1, -220, 1, -24)
+	fireButton.BackgroundColor3 = Color3.fromRGB(220, 60, 70)
+	fireButton.Font = Widgets.FONT
+	fireButton.TextSize = 22
+	fireButton.TextColor3 = Color3.new(1, 1, 1)
+	fireButton.Text = "공격"
+	fireButton.Visible = false
+	fireButton.AutoButtonColor = true
+	fireButton.Parent = gui
+	Widgets.corner(fireButton, 48)
+	fireButton.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if fireCallback then
+				fireCallback(true)
+			end
+		end
+	end)
+	fireButton.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if fireCallback then
+				fireCallback(false)
+			end
+		end
+	end)
+
+	-- 공격·폭탄 버튼 위: 무기 이름과 과열·탄창 막대
+	weaponPanel = Instance.new("Frame")
+	weaponPanel.Size = UDim2.fromOffset(200, 44)
+	weaponPanel.AnchorPoint = Vector2.new(1, 1)
+	weaponPanel.Position = UDim2.new(1, -124, 1, -128)
+	weaponPanel.BackgroundColor3 = Widgets.PANEL
+	weaponPanel.BackgroundTransparency = 0.2
+	weaponPanel.Visible = false
+	weaponPanel.Parent = gui
+	Widgets.corner(weaponPanel, 10)
+	weaponLabel = Widgets.label(weaponPanel, "", UDim2.fromOffset(184, 20), UDim2.fromOffset(8, 3), 14)
+	weaponBar = Widgets.bar(weaponPanel, UDim2.fromOffset(184, 10), UDim2.fromOffset(8, 27), Color3.fromRGB(255, 200, 80))
+
+	-- 맨 위 가운데 아래쪽: 보스 HP (보스가 있을 때만)
+	bossPanel = Instance.new("Frame")
+	bossPanel.Size = UDim2.fromOffset(360, 44)
+	bossPanel.AnchorPoint = Vector2.new(0.5, 0)
+	bossPanel.Position = UDim2.new(0.5, 0, 0, 310)
+	bossPanel.BackgroundColor3 = Color3.fromRGB(60, 20, 20)
+	bossPanel.BackgroundTransparency = 0.15
+	bossPanel.Visible = false
+	bossPanel.Parent = gui
+	Widgets.corner(bossPanel, 10)
+	bossLabel = Widgets.label(bossPanel, "", UDim2.fromOffset(340, 20), UDim2.fromOffset(10, 2), 15)
+	bossLabel.TextXAlignment = Enum.TextXAlignment.Center
+	bossBar = Widgets.bar(bossPanel, UDim2.fromOffset(340, 12), UDim2.fromOffset(10, 26), Color3.fromRGB(230, 70, 60))
+
 	-- 자동 입고 때 화면을 어둡게
 	fade = Instance.new("Frame")
 	fade.Size = UDim2.fromScale(1, 1)
@@ -251,6 +317,30 @@ function IslandHUD.OnBomb(fn: () -> ())
 	bombCallback = fn
 end
 
+-- 공격 버튼 누름/뗌
+function IslandHUD.OnFire(fn: (boolean) -> ())
+	fireCallback = fn
+end
+
+-- 무기 막대: text 예) "기관포 (가까이)", ratio 남은 양 0~1, bad = 과열·재장전 중
+function IslandHUD.SetWeapon(text: string, ratio: number, bad: boolean)
+	weaponLabel.Text = text
+	weaponBar.set(ratio)
+	weaponBar.fill.BackgroundColor3 = if bad then RED else Color3.fromRGB(255, 200, 80)
+	weaponLabel.TextColor3 = if bad then RED else Color3.new(1, 1, 1)
+end
+
+-- 보스 HP 막대. name 이 nil 이면 숨김
+function IslandHUD.SetBoss(name: string?, hp: number?, maxHp: number?)
+	if not name or not hp or not maxHp then
+		bossPanel.Visible = false
+		return
+	end
+	bossPanel.Visible = true
+	bossLabel.Text = `{name}  {math.max(0, math.floor(hp))} / {math.floor(maxHp)}`
+	bossBar.set(hp / math.max(maxHp, 1))
+end
+
 local function refreshHome()
 	hangarHome.Visible = flyingNow and inHangar
 	hangarHint.Visible = flyingNow and inHangar
@@ -267,6 +357,11 @@ function IslandHUD.SetFlying(flying: boolean)
 	refreshHome()
 	buttons.Visible = not flying
 	bombButton.Visible = flying
+	fireButton.Visible = flying
+	weaponPanel.Visible = flying
+	if not flying and fireCallback then
+		fireCallback(false)
+	end
 	hpPanel.Visible = flying
 	fuelPanel.Visible = flying
 	if not flying then

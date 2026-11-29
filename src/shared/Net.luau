@@ -26,6 +26,13 @@ local EVENTS = {
 	"Hangar", -- 서버 → 클라 (섬): 격납고 일 ("deposit", 개수) | ("repairStart", 초) | ("repairStop") | ("repairDone")
 	"EditorState", -- 서버 → 클라 (허브): 에디터 상태가 바뀜 (테스트 명령으로 블록을 받았을 때 등)
 	"Fuel", -- 서버 → 주인 (섬): 연료 { tank(0~1), reserve(탱크 몇 개 분량), gliding }
+	"WeaponFire", -- 클라 → 서버 (섬): 무기 한 발 (조준 방향 Vector3)
+	"Missile", -- 서버 → 모두 (섬): 미사일 발사 (번호, 시작 위치, 속도, 노리는 모델 또는 nil, 적이 쏜 것인지)
+	"MissileEnd", -- 서버 → 모두 (섬): 미사일이 터지거나 사라짐 (번호, 위치)
+	"Hit", -- 서버 → 모두 (섬): 맞음 (맞은 모델, 위치, 피해, 쏜 사람 UserId 또는 0) → 피격 구슬이 잠깐 보임
+	"MobShot", -- 서버 → 모두 (섬): 몹이 쏨 (몹 모델, 노린 모델, 무기, 맞았는지)
+	"MobReward", -- 서버 → 보상 받는 사람 (섬): (몹 이름, 코인, XP)
+	"Boss", -- 서버 → 모두 (섬): 보스 소식 ("appear" | "dead", 이름)
 }
 
 local FUNCTIONS = {

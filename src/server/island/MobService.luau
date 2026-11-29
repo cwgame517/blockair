@@ -1,0 +1,845 @@
+--!strict
+-- 협동 모드의 적 (6단계). 수치는 Config/Mobs. 원본: 기획서 6장 'PvE: 협동 모드의 적'
+--   순찰 드론(기관포): 섬 위를 돌다 가까운 비행기를 쫓아 쏜다. 동시에 최대 '인원 수'만큼, 죽으면 60초 뒤 다시 나옴
+--   터렛(미사일): 섬 땅 위에 고정, 멀리서 유도 미사일. 다시 나오지 않음. 아래 블록을 캐면 떨어져 부서진다
+--   광석 도둑: 공격하지 않고 도망 다님. 잡으면 블록을 쏟는다 (가장 많이 때린 사람 화물칸으로)
+--   보호막 드론(레이저, 지원형): 다른 몹을 따라다니며 보호막을 씌운다. 자기도 보호막이 먼저 깎임
+--   섬 수호자(보스): 10분이 지나거나 섬이 30% 만 남으면 나타남. 참여한 사람 모두 보상
+-- 몹은 격납고 근처(안전 구역)에 들어오지 않고, 처음 3분은 약하게 쏜다. 몹 부품은 모두 고정(Anchored)이고
+-- 서버가 0.05초마다 옮긴다. 판정은 숫자(피격 구슬 반지름)로 하고, 부품은 비행 충돌 검사에 걸리지 않는다.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Combat = require(ReplicatedStorage.Shared.Combat)
+local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
+
+local Mobs = Config.Mobs
+local Islands = Config.Islands
+
+local MobService = {}
+
+local PlaneService: any
+local CombatService: any
+local IslandService: any
+local HangarService: any
+local ProgressService: any
+local ExpeditionService: any
+local CargoService: any
+
+type Mob = {
+	kind: string,
+	def: any,
+	model: Model,
+	root: BasePart,
+	pos: Vector3,
+	facing: Vector3,
+	hp: number,
+	maxHp: number,
+	shield: number,
+	maxShield: number,
+	scale: number, -- 섬 단계 배율 (보상)
+	damagers: { [Player]: number }, -- 마지막으로 때린 시각
+	dealt: { [Player]: number }, -- 준 피해 합 (도둑 블록·보스 참여)
+	nextShot: number,
+	nextCannon: number,
+	nextSupport: number,
+	goal: Vector3?,
+	goalUntil: number,
+	ground: number, -- 아래 땅 높이 (가끔 갱신)
+	groundAt: number,
+	base: Vector3?, -- 터렛이 올라앉은 칸 (x, y, z)
+	falling: number?, -- 터렛이 떨어지기 시작한 시각
+	orbit: number, -- 보스·드론이 도는 각도
+	dead: boolean,
+	bars: { hp: Frame, shield: Frame }?,
+}
+
+local folder: Folder
+local mobs: { Mob } = {}
+local byModel: { [Model]: Mob } = {}
+local startTime = 0
+local droneSlots: { number } = {} -- 드론이 다시 나올 수 있는 시각들
+local bossSpawned = false
+local rng = Random.new()
+
+local function islandRadius(): number
+	return IslandService:GetDiameter() / 2 * Islands.BLOCK_SIZE
+end
+
+-- 처음 3분은 약하게
+function MobService:DamageMul(): number
+	if os.clock() - startTime < Mobs.EARLY_TIME then
+		return Mobs.EARLY_DAMAGE_MUL
+	end
+	return 1
+end
+
+------------------------------------------------------------------ 모양
+
+local function newPart(model: Model, name: string, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = offset
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
+	end
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = model
+	return p
+end
+
+-- 이름표 + HP 막대 (+ 보호막 막대)
+local function addBillboard(mob: Mob)
+	local def = mob.def
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Bar"
+	gui.Size = UDim2.fromOffset(if def.isBoss then 220 else 120, if def.isBoss then 40 else 30)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, def.radius + 3, 0)
+	gui.MaxDistance = if def.isBoss then 2000 else 450
+	gui.LightInfluence = 0
+	gui.Adornee = mob.root
+	local name = Instance.new("TextLabel")
+	name.BackgroundTransparency = 1
+	name.Size = UDim2.new(1, 0, 0.55, 0)
+	name.Font = Enum.Font.GothamBold
+	name.TextScaled = true
+	name.TextColor3 = Color3.new(1, 1, 1)
+	name.TextStrokeTransparency = 0.3
+	name.Text = def.name
+	name.Parent = gui
+	local back = Instance.new("Frame")
+	back.Position = UDim2.fromScale(0, 0.62)
+	back.Size = UDim2.fromScale(1, 0.3)
+	back.BackgroundColor3 = Color3.fromRGB(40, 20, 20)
+	back.BorderSizePixel = 0
+	back.Parent = gui
+	local hp = Instance.new("Frame")
+	hp.Size = UDim2.fromScale(1, 1)
+	hp.BackgroundColor3 = Color3.fromRGB(230, 70, 60)
+	hp.BorderSizePixel = 0
+	hp.Parent = back
+	local shield = Instance.new("Frame")
+	shield.Size = UDim2.fromScale(0, 1)
+	shield.BackgroundColor3 = Color3.fromRGB(90, 200, 255)
+	shield.BackgroundTransparency = 0.15
+	shield.BorderSizePixel = 0
+	shield.Parent = back
+	gui.Parent = mob.root
+	mob.bars = { hp = hp, shield = shield }
+end
+
+local function refreshBars(mob: Mob)
+	mob.model:SetAttribute("HP", math.max(0, math.floor(mob.hp + 0.5)))
+	mob.model:SetAttribute("MaxHP", mob.maxHp)
+	mob.model:SetAttribute("Shield", math.floor(mob.shield + 0.5))
+	local bars = mob.bars
+	if bars then
+		bars.hp.Size = UDim2.fromScale(math.clamp(mob.hp / mob.maxHp, 0, 1), 1)
+		local cap = math.max(mob.maxShield, 1)
+		bars.shield.Size = UDim2.fromScale(math.clamp(mob.shield / cap, 0, 1), 1)
+	end
+	-- 보호막이 있으면 몸 주위에 푸른 막
+	local bubble = mob.model:FindFirstChild("Bubble") :: BasePart?
+	if bubble then
+		bubble.Transparency = if mob.shield > 0 then 0.75 else 1
+	end
+end
+
+local function buildModel(kind: string, def: any): (Model, BasePart)
+	local model = Instance.new("Model")
+	model.Name = def.name
+	local r = def.radius
+	local c = def.color
+	local root = newPart(model, "Root", Vector3.one * 1, CFrame.identity, c)
+	root.Transparency = 1
+	model.PrimaryPart = root
+	if kind == "patrolDrone" then
+		newPart(model, "Body", Vector3.one * r * 1.1, CFrame.identity, c, Enum.Material.Metal, Enum.PartType.Ball)
+		newPart(model, "Eye", Vector3.one * r * 0.45, CFrame.new(0, 0, -r * 0.45), Color3.fromRGB(255, 60, 40), Enum.Material.Neon, Enum.PartType.Ball)
+		for i = 0, 3 do
+			local a = i * math.pi / 2 + math.pi / 4
+			local off = Vector3.new(math.cos(a), 0, math.sin(a)) * r * 0.9
+			newPart(model, "Arm", Vector3.new(r * 0.9, 0.4, 0.4), CFrame.new(off / 2) * CFrame.Angles(0, -a, 0), Color3.fromRGB(60, 60, 66), Enum.Material.Metal)
+			newPart(model, "Rotor", Vector3.new(0.3, r * 0.8, r * 0.8), CFrame.new(off + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(30, 30, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		end
+		newPart(model, "Gun", Vector3.new(0.5, 0.5, r), CFrame.new(0, -r * 0.4, -r * 0.5), Color3.fromRGB(40, 40, 44), Enum.Material.Metal)
+	elseif kind == "turret" then
+		newPart(model, "Base", Vector3.new(r * 0.8, r * 1.6, r * 1.6), CFrame.new(0, -r * 0.6, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(80, 80, 92), Enum.Material.DiamondPlate, Enum.PartType.Cylinder)
+		newPart(model, "Head", Vector3.new(r * 1.2, r * 0.8, r * 1.2), CFrame.new(0, r * 0.2, 0), c, Enum.Material.Metal)
+		newPart(model, "Tube1", Vector3.new(0.9, 0.9, r * 1.2), CFrame.new(-0.8, r * 0.3, -r * 0.7), Color3.fromRGB(150, 60, 50), Enum.Material.Metal)
+		newPart(model, "Tube2", Vector3.new(0.9, 0.9, r * 1.2), CFrame.new(0.8, r * 0.3, -r * 0.7), Color3.fromRGB(150, 60, 50), Enum.Material.Metal)
+		newPart(model, "Light", Vector3.one * 0.8, CFrame.new(0, r * 0.7, 0), Color3.fromRGB(255, 60, 40), Enum.Material.Neon, Enum.PartType.Ball)
+	elseif kind == "oreThief" then
+		newPart(model, "Body", Vector3.new(r * 1.2, r * 0.7, r * 1.4), CFrame.identity, c, Enum.Material.Metal)
+		newPart(model, "Bag", Vector3.one * r * 0.9, CFrame.new(0, -r * 0.6, r * 0.2), Color3.fromRGB(140, 105, 60), Enum.Material.Fabric, Enum.PartType.Ball)
+		newPart(model, "Eye", Vector3.new(r * 0.9, 0.5, 0.3), CFrame.new(0, r * 0.1, -r * 0.7), Color3.fromRGB(255, 230, 80), Enum.Material.Neon)
+		newPart(model, "Rotor", Vector3.new(0.3, r * 1.6, r * 1.6), CFrame.new(0, r * 0.5, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(40, 30, 50), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	elseif kind == "shieldDrone" then
+		newPart(model, "Body", Vector3.one * r, CFrame.identity, c, Enum.Material.Glass, Enum.PartType.Ball)
+		newPart(model, "Core", Vector3.one * r * 0.5, CFrame.identity, Color3.fromRGB(200, 255, 255), Enum.Material.Neon, Enum.PartType.Ball)
+		newPart(model, "Ring", Vector3.new(0.4, r * 1.8, r * 1.8), CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(80, 200, 255), Enum.Material.Neon, Enum.PartType.Cylinder).Transparency = 0.4
+	else -- guardian (보스)
+		newPart(model, "Body", Vector3.new(r * 1.1, r * 0.7, r * 1.6), CFrame.identity, c, Enum.Material.Metal)
+		newPart(model, "WingL", Vector3.new(r * 1.6, r * 0.15, r * 0.7), CFrame.new(-r * 1.2, 0, r * 0.1), Color3.fromRGB(120, 90, 50), Enum.Material.Metal)
+		newPart(model, "WingR", Vector3.new(r * 1.6, r * 0.15, r * 0.7), CFrame.new(r * 1.2, 0, r * 0.1), Color3.fromRGB(120, 90, 50), Enum.Material.Metal)
+		newPart(model, "Core", Vector3.one * r * 0.45, CFrame.new(0, r * 0.3, -r * 0.5), Color3.fromRGB(255, 80, 40), Enum.Material.Neon, Enum.PartType.Ball)
+		newPart(model, "Crown", Vector3.new(r * 0.6, r * 0.4, r * 0.6), CFrame.new(0, r * 0.5, r * 0.2), Color3.fromRGB(255, 210, 80), Enum.Material.Foil)
+	end
+	-- 피격 구슬 (평소엔 안 보임, 맞으면 클라이언트가 잠깐 보여 줌)
+	local sphere = newPart(model, "HitSphere", Vector3.one * r * 2, CFrame.identity, Color3.fromRGB(255, 120, 120), Enum.Material.ForceField, Enum.PartType.Ball)
+	sphere.Transparency = 1
+	if def.shield or kind ~= "guardian" then
+		local bubble = newPart(model, "Bubble", Vector3.one * r * 2.3, CFrame.identity, Color3.fromRGB(90, 200, 255), Enum.Material.ForceField, Enum.PartType.Ball)
+		bubble.Transparency = 1
+	end
+	return model, root
+end
+
+------------------------------------------------------------------ 생성
+
+local function spawnMob(kind: string, pos: Vector3, extra: { base: Vector3? }?): Mob
+	local def = Mobs.TYPES[kind]
+	local scale = Mobs.scale(Mobs.STAGE)
+	local maxHp = if def.isBoss then Mobs.bossHp(math.max(#Players:GetPlayers(), 1)) else def.hp
+	maxHp = math.floor(maxHp * scale)
+	local model, root = buildModel(kind, def)
+	local mob: Mob = {
+		kind = kind,
+		def = def,
+		model = model,
+		root = root,
+		pos = pos,
+		facing = Vector3.new(0, 0, -1),
+		hp = maxHp,
+		maxHp = maxHp,
+		shield = def.shield or 0,
+		maxShield = if def.support then def.support.max else (def.shield or Mobs.TYPES.shieldDrone.support.max),
+		scale = scale,
+		damagers = {},
+		dealt = {},
+		nextShot = os.clock() + rng:NextNumber(1, 3),
+		nextCannon = 0,
+		nextSupport = os.clock() + 3,
+		goal = nil,
+		goalUntil = 0,
+		ground = 0,
+		groundAt = 0,
+		base = extra and extra.base,
+		falling = nil,
+		orbit = rng:NextNumber(0, math.pi * 2),
+		dead = false,
+		bars = nil,
+	}
+	model:SetAttribute("Kind", kind)
+	model:SetAttribute("Radius", def.radius)
+	model:SetAttribute("Boss", def.isBoss == true)
+	model:PivotTo(CFrame.new(pos))
+	addBillboard(mob)
+	refreshBars(mob)
+	model.Parent = folder
+	table.insert(mobs, mob)
+	byModel[model] = mob
+	return mob
+end
+
+-- 섬 위 무작위 땅 위치 (가장자리·격납고 쪽은 피함)
+local function randomGround(spread: number): Vector3?
+	local R = islandRadius() * spread
+	for _ = 1, 30 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = math.sqrt(rng:NextNumber()) * R
+		local x, z = math.cos(a) * d, math.sin(a) * d
+		local y = IslandService:SurfaceY(x, z)
+		if y then
+			return Vector3.new(x, y, z)
+		end
+	end
+	return nil
+end
+
+local function randomAir(lo: number, hi: number): Vector3
+	local g = randomGround(0.85)
+	local base = g or Vector3.zero
+	return base + Vector3.new(0, rng:NextNumber(lo, hi), 0)
+end
+
+local function spawnTurret(): Mob?
+	local grid = IslandService:GetGrid()
+	for _ = 1, 20 do
+		local g = randomGround(0.7)
+		if g then
+			-- 다른 터렛과 너무 붙지 않게
+			local ok = true
+			for _, m in mobs do
+				if m.kind == "turret" and (m.pos - g).Magnitude < 60 then
+					ok = false
+					break
+				end
+			end
+			if ok then
+				local x, y, z = grid:toCell(g - Vector3.new(0, grid.BS * 0.5, 0))
+				local r = Mobs.TYPES.turret.radius
+				return spawnMob("turret", g + Vector3.new(0, r * 0.9, 0), { base = Vector3.new(x, y, z) })
+			end
+		end
+	end
+	return nil
+end
+
+-- 64×64 칸마다 1마리
+local function densityCount(): number
+	local rCells = IslandService:GetDiameter() / 2
+	local area = math.pi * rCells * rCells
+	return math.max(1, math.floor(area / (Mobs.DENSITY_AREA * Mobs.DENSITY_AREA) + 0.5))
+end
+
+------------------------------------------------------------------ 피해·보상
+
+local function reward(mob: Mob, players: { Player })
+	local coins = math.floor(mob.def.coins * mob.scale + 0.5)
+	local xp = math.floor(mob.def.xp * mob.scale + 0.5)
+	for _, p in players do
+		if p.Parent then
+			ProgressService:AddCoins(p, coins)
+			ProgressService:AddXp(p, xp)
+			ExpeditionService:AddStat(p, "coins", coins)
+			ExpeditionService:AddStat(p, "xp", xp)
+			ExpeditionService:AddStat(p, "kills", 1)
+			Net.event("MobReward"):FireClient(p, mob.def.name, coins, xp)
+		end
+	end
+end
+
+local function topDamager(mob: Mob): Player?
+	local best, bestV = nil, -1
+	for p, v in mob.dealt do
+		if p.Parent and v > bestV then
+			best, bestV = p, v
+		end
+	end
+	return best
+end
+
+-- 광석 도둑: 섬 광맥 블록을 쏟는다
+local function dropOres(mob: Mob, player: Player)
+	local range = mob.def.dropBlocks
+	local n = rng:NextInteger(range[1], range[2])
+	local pool = {}
+	for _, ore in Islands.ORES do
+		local info = BlockInfo.byKey[ore.block]
+		if info then
+			table.insert(pool, info.id)
+		end
+	end
+	if #pool == 0 then
+		return
+	end
+	local items = {}
+	for i = 1, n do
+		table.insert(items, { i, pool[rng:NextInteger(1, #pool)] })
+	end
+	CargoService:AddLoot(player, items, mob.pos)
+end
+
+local function kill(mob: Mob, nearestFallback: boolean)
+	if mob.dead then
+		return
+	end
+	mob.dead = true
+	byModel[mob.model] = nil
+	local idx = table.find(mobs, mob)
+	if idx then
+		table.remove(mobs, idx)
+	end
+	-- 보상 받을 사람: 보스는 참여한 모두, 일반 몹은 마지막 10초 안에 때린 모두
+	local now = os.clock()
+	local list: { Player } = {}
+	for p, t in mob.damagers do
+		if mob.def.isBoss or now - t <= Mobs.REWARD_WINDOW then
+			table.insert(list, p)
+		end
+	end
+	if #list == 0 and nearestFallback then
+		-- 터렛이 떨어짐: 아무도 안 때렸으면 가장 가까운 사람 (아래 블록을 캔 사람일 가능성이 큼)
+		local best, bestD = nil, 250
+		for p, model in PlaneService:GetAll() do
+			local root = model.PrimaryPart
+			if root and (root.Position - mob.pos).Magnitude < bestD then
+				best, bestD = p, (root.Position - mob.pos).Magnitude
+			end
+		end
+		if best then
+			table.insert(list, best)
+		end
+	end
+	reward(mob, list)
+	if mob.kind == "oreThief" then
+		local who = topDamager(mob) or list[1]
+		if who then
+			dropOres(mob, who)
+		end
+	elseif mob.kind == "patrolDrone" then
+		table.insert(droneSlots, now + Mobs.DRONE_RESPAWN)
+	elseif mob.def.isBoss then
+		Net.event("Boss"):FireAllClients("dead", mob.def.name)
+	end
+	local e = Instance.new("Explosion")
+	e.Position = mob.pos
+	e.BlastRadius = mob.def.radius * 1.5
+	e.BlastPressure = 0
+	e.DestroyJointRadiusPercent = 0
+	e.ExplosionType = Enum.ExplosionType.NoCraters
+	e.Parent = workspace
+	mob.model:Destroy()
+end
+
+-- 몹에게 피해 (플레이어 무기). 보호막이 먼저 깎인다. 맞은 자리에 피격 구슬이 보인다
+function MobService:Damage(model: Model, amount: number, player: Player?, pos: Vector3?)
+	local mob = byModel[model]
+	if not mob or mob.dead or amount <= 0 then
+		return
+	end
+	local left = amount
+	if mob.shield > 0 then
+		local absorbed = math.min(mob.shield, left)
+		mob.shield -= absorbed
+		left -= absorbed
+	end
+	mob.hp -= left
+	if player then
+		mob.damagers[player] = os.clock()
+		mob.dealt[player] = (mob.dealt[player] or 0) + amount
+	end
+	refreshBars(mob)
+	Net.event("Hit"):FireAllClients(model, pos or mob.pos, math.floor(amount + 0.5), if player then player.UserId else 0)
+	if mob.hp <= 0 then
+		kill(mob, false)
+	end
+end
+
+-- 조준 도움 대상 목록
+function MobService:GetTargets(): { Combat.Target }
+	local list = {}
+	for _, m in mobs do
+		if not m.dead then
+			table.insert(list, { model = m.model, pos = m.pos, radius = m.def.radius })
+		end
+	end
+	return list
+end
+
+-- 위치에 닿은 몹 모델 (미사일 판정)
+function MobService:FindAt(pos: Vector3, pad: number): Model?
+	for _, m in mobs do
+		if not m.dead and (m.pos - pos).Magnitude <= m.def.radius + pad then
+			return m.model
+		end
+	end
+	return nil
+end
+
+------------------------------------------------------------------ 움직임·공격
+
+local function groundBelow(mob: Mob, now: number): number
+	if now - mob.groundAt > 0.5 then
+		mob.groundAt = now
+		mob.ground = IslandService:SurfaceY(mob.pos.X, mob.pos.Z) or 0
+	end
+	return mob.ground
+end
+
+-- 가장 가까운 비행기 (안전 구역 밖, 시야 안)
+local function findTarget(mob: Mob, range: number): (Player?, BasePart?, number)
+	local best, bestRoot, bestD = nil, nil, range
+	for p, model in PlaneService:GetAll() do
+		local root = model.PrimaryPart
+		if root and not HangarService:InSafeZone(root.Position) then
+			local d = (root.Position - mob.pos).Magnitude
+			if d < bestD then
+				best, bestRoot, bestD = p, root, d
+			end
+		end
+	end
+	return best, bestRoot, bestD
+end
+
+local function moveToward(mob: Mob, goal: Vector3, speed: number, dt: number)
+	local to = goal - mob.pos
+	local d = to.Magnitude
+	if d < 0.1 then
+		return
+	end
+	local step = math.min(d, speed * dt)
+	local nextPos = mob.pos + to.Unit * step
+	-- 격납고 안전 구역에 들어가지 않음
+	if HangarService:InSafeZone(nextPos) then
+		return
+	end
+	-- 섬 바깥으로 너무 멀리 가지 않음
+	local flat = Vector3.new(nextPos.X, 0, nextPos.Z)
+	local limit = islandRadius() * 1.15
+	if flat.Magnitude > limit then
+		flat = flat.Unit * limit
+		nextPos = Vector3.new(flat.X, nextPos.Y, flat.Z)
+	end
+	nextPos = Vector3.new(nextPos.X, math.min(nextPos.Y, Islands.CEILING - 20), nextPos.Z)
+	if (nextPos - mob.pos).Magnitude > 0.05 then
+		local flatDir = Vector3.new(to.X, 0, to.Z)
+		if flatDir.Magnitude > 0.1 then
+			mob.facing = flatDir.Unit
+		end
+	end
+	mob.pos = nextPos
+end
+
+local function face(mob: Mob, at: Vector3)
+	local d = at - mob.pos
+	local flat = Vector3.new(d.X, 0, d.Z)
+	if flat.Magnitude > 0.1 then
+		mob.facing = flat.Unit
+	end
+end
+
+-- 기관포·레이저: 바로 맞는지 굴려 본다 (빠르게 나는 비행기는 덜 맞음)
+local function hitscan(mob: Mob, player: Player, root: BasePart, weapon: string, damage: number, accuracy: number)
+	local model = root.Parent :: Model
+	local maxSpeed = model:GetAttribute("MaxSpeed") :: number? or 100
+	local speedRatio = math.clamp(root.AssemblyLinearVelocity.Magnitude / math.max(maxSpeed, 1), 0, 1)
+	local hit = rng:NextNumber() < accuracy * (1 - 0.5 * speedRatio)
+	Net.event("MobShot"):FireAllClients(mob.model, model, weapon, hit)
+	if hit then
+		CombatService:HitPlayer(player, damage, root.Position)
+	end
+end
+
+local function fireMissile(mob: Mob, player: Player, root: BasePart, damage: number)
+	local M = Mobs.MISSILE
+	local dir = (root.Position - mob.pos)
+	CombatService:SpawnMissile({
+		from = mob.pos + Vector3.new(0, mob.def.radius * 0.5, 0) + dir.Unit * (mob.def.radius + 1),
+		dir = dir + Vector3.new(0, dir.Magnitude * 0.3, 0), -- 살짝 위로 쏘아 올림
+		speed = M.speed,
+		turnRate = M.turnRate,
+		life = M.life,
+		damage = damage,
+		hostile = true,
+		targetPlayer = player,
+		hitRadius = M.hitRadius,
+	})
+end
+
+local function updateDrone(mob: Mob, now: number, dt: number)
+	local def = mob.def
+	local player, root, dist = findTarget(mob, def.sight)
+	local ground = groundBelow(mob, now)
+	if player and root then
+		-- 쫓아가서 근처를 돌며 쏜다
+		mob.orbit += dt * 0.8
+		local keep = def.range * 0.6
+		local goal = root.Position + Vector3.new(math.cos(mob.orbit) * keep, 8, math.sin(mob.orbit) * keep)
+		goal = Vector3.new(goal.X, math.max(goal.Y, ground + Mobs.FLY_HEIGHT[1]), goal.Z)
+		moveToward(mob, goal, def.speed, dt)
+		face(mob, root.Position)
+		if dist <= def.range and now >= mob.nextShot then
+			mob.nextShot = now + 1 / def.rate
+			hitscan(mob, player, root, def.weapon, def.damage, def.accuracy)
+		end
+	else
+		if not mob.goal or now > mob.goalUntil or (mob.goal - mob.pos).Magnitude < 5 then
+			mob.goal = randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2])
+			mob.goalUntil = now + 12
+		end
+		moveToward(mob, mob.goal :: Vector3, def.speed * 0.6, dt)
+	end
+end
+
+local function updateTurret(mob: Mob, now: number, dt: number)
+	local def = mob.def
+	if mob.falling then
+		mob.pos -= Vector3.new(0, 40 * dt, 0)
+		if now - mob.falling > 1.5 then
+			kill(mob, true)
+		end
+		return
+	end
+	-- 아래 블록이 사라졌으면 떨어진다
+	local base = mob.base
+	if base and now - mob.groundAt > 0.5 then
+		mob.groundAt = now
+		if IslandService:GetGrid():get(base.X, base.Y, base.Z) == 0 then
+			mob.falling = now
+			for p in PlaneService:GetAll() do
+				Net.event("Notify"):FireClient(p, "터렛 아래 블록이 사라져서 떨어졌어요!")
+			end
+			return
+		end
+	end
+	local player, root, dist = findTarget(mob, def.sight)
+	if player and root then
+		face(mob, root.Position)
+		if dist <= def.range and now >= mob.nextShot then
+			mob.nextShot = now + 1 / def.rate
+			fireMissile(mob, player, root, def.damage)
+		end
+	end
+end
+
+local function updateThief(mob: Mob, now: number, dt: number)
+	local def = mob.def
+	local ground = groundBelow(mob, now)
+	local player, root = findTarget(mob, def.flee)
+	if player and root then
+		-- 도망: 반대쪽으로, 낮게
+		local away = mob.pos - root.Position
+		away = Vector3.new(away.X, 0, away.Z)
+		if away.Magnitude < 0.1 then
+			away = Vector3.new(1, 0, 0)
+		end
+		local goal = mob.pos + away.Unit * 40
+		goal = Vector3.new(goal.X, ground + 12, goal.Z)
+		moveToward(mob, goal, def.speed, dt)
+		mob.goal = nil
+	else
+		if not mob.goal or now > mob.goalUntil or (mob.goal - mob.pos).Magnitude < 4 then
+			local g = randomGround(0.8)
+			mob.goal = (g or Vector3.zero) + Vector3.new(0, rng:NextNumber(8, 16), 0)
+			mob.goalUntil = now + 10
+		end
+		moveToward(mob, mob.goal :: Vector3, def.speed * 0.5, dt)
+	end
+end
+
+local function updateShield(mob: Mob, now: number, dt: number)
+	local def = mob.def
+	-- 가장 가까운 다른 몹을 따라다닌다
+	local ward: Mob? = nil
+	local bestD = math.huge
+	for _, m in mobs do
+		if m ~= mob and m.kind ~= "shieldDrone" and not m.dead then
+			local d = (m.pos - mob.pos).Magnitude
+			if d < bestD then
+				ward, bestD = m, d
+			end
+		end
+	end
+	if ward then
+		local goal = ward.pos + Vector3.new(0, ward.def.radius + 10, 0)
+		moveToward(mob, goal, def.speed, dt)
+	else
+		updateDrone(mob, now, dt)
+		return
+	end
+	-- 보호막 나눠 주기
+	local s = def.support
+	if now >= mob.nextSupport then
+		mob.nextSupport = now + s.every
+		for _, m in mobs do
+			if m ~= mob and not m.dead and (m.pos - mob.pos).Magnitude <= s.radius then
+				m.shield = math.min(m.shield + s.amount, s.max)
+				refreshBars(m)
+			end
+		end
+	end
+	-- 레이저로 견제
+	local player, root, dist = findTarget(mob, def.sight)
+	if player and root and dist <= def.range and now >= mob.nextShot then
+		mob.nextShot = now + 1 / def.rate
+		hitscan(mob, player, root, def.weapon, def.damage, def.accuracy)
+	end
+end
+
+local function updateBoss(mob: Mob, now: number, dt: number)
+	local def = mob.def
+	-- 섬 가운데 위를 천천히 돈다
+	mob.orbit += dt * 0.15
+	local r = islandRadius() * 0.35
+	local goal = Vector3.new(math.cos(mob.orbit) * r, 60, math.sin(mob.orbit) * r)
+	moveToward(mob, goal, def.speed, dt)
+	-- 미사일 일제 사격: 가까운 사람 최대 volley 명
+	if now >= mob.nextShot then
+		mob.nextShot = now + 1 / def.rate
+		local list = {}
+		for p, model in PlaneService:GetAll() do
+			local root = model.PrimaryPart
+			if root and not HangarService:InSafeZone(root.Position) then
+				local d = (root.Position - mob.pos).Magnitude
+				if d <= def.range then
+					table.insert(list, { p = p, root = root, d = d })
+				end
+			end
+		end
+		table.sort(list, function(a, b)
+			return a.d < b.d
+		end)
+		for i = 1, math.min(def.volley, #list) do
+			fireMissile(mob, list[i].p, list[i].root, def.damage)
+		end
+	end
+	-- 가까이 오면 기관포
+	local cannon = def.cannon
+	local player, root, dist = findTarget(mob, cannon.range)
+	if player and root then
+		face(mob, root.Position)
+		if dist <= cannon.range and now >= mob.nextCannon then
+			mob.nextCannon = now + 1 / cannon.rate
+			hitscan(mob, player, root, "cannon", cannon.damage, cannon.accuracy)
+		end
+	end
+end
+
+local UPDATE = {
+	patrolDrone = updateDrone,
+	turret = updateTurret,
+	oreThief = updateThief,
+	shieldDrone = updateShield,
+	guardian = updateBoss,
+}
+
+------------------------------------------------------------------ 등장 관리
+
+function MobService:SpawnBoss(): boolean
+	if bossSpawned then
+		return false
+	end
+	bossSpawned = true
+	spawnMob("guardian", Vector3.new(0, 90, 0))
+	Net.event("Boss"):FireAllClients("appear", Mobs.TYPES.guardian.name)
+	return true
+end
+
+-- 테스트 명령 /mob: 플레이어 앞에 몹 하나
+function MobService:SpawnNear(kind: string, at: Vector3): boolean
+	if not Mobs.TYPES[kind] or kind == "guardian" then
+		return false
+	end
+	if kind == "turret" then
+		local y = IslandService:SurfaceY(at.X, at.Z)
+		if not y then
+			return false
+		end
+		local grid = IslandService:GetGrid()
+		local x, cy, z = grid:toCell(Vector3.new(at.X, y - grid.BS * 0.5, at.Z))
+		spawnMob(kind, Vector3.new(at.X, y + Mobs.TYPES.turret.radius * 0.9, at.Z), { base = Vector3.new(x, cy, z) })
+	else
+		spawnMob(kind, at)
+	end
+	return true
+end
+
+-- 테스트 명령 /killall: 몹 모두 없애기 (보상 없음)
+function MobService:ClearAll()
+	for i = #mobs, 1, -1 do
+		local m = mobs[i]
+		m.dead = true
+		byModel[m.model] = nil
+		m.model:Destroy()
+	end
+	table.clear(mobs)
+end
+
+local function countKind(kind: string): number
+	local n = 0
+	for _, m in mobs do
+		if m.kind == kind and not m.dead then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- 1초마다: 드론 다시 내보내기, 보스 등장 조건
+local function manage(now: number)
+	local cap = math.min(densityCount(), #Players:GetPlayers())
+	local alive = countKind("patrolDrone")
+	if alive < cap then
+		table.sort(droneSlots)
+		if droneSlots[1] and droneSlots[1] <= now then
+			table.remove(droneSlots, 1)
+			spawnMob("patrolDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
+		end
+	end
+	if not bossSpawned and #Players:GetPlayers() > 0 then
+		local elapsed = now - startTime
+		if elapsed >= Mobs.BOSS_TIME or IslandService:GetRemainRatio() <= Mobs.BOSS_REMAIN then
+			MobService:SpawnBoss()
+		end
+	end
+end
+
+function MobService:Init(services)
+	PlaneService = services.PlaneService
+	CombatService = services.CombatService
+	IslandService = services.IslandService
+	HangarService = services.HangarService
+	ProgressService = services.ProgressService
+	ExpeditionService = services.ExpeditionService
+	CargoService = services.CargoService
+end
+
+function MobService:Start()
+	folder = Instance.new("Folder")
+	folder.Name = "Mobs"
+	folder.Parent = workspace
+	startTime = os.clock()
+
+	-- 처음 배치: 터렛(밀도만큼), 드론 자리(밀도만큼, 동시엔 인원 수까지), 광석 도둑 2~3, 보호막 드론
+	local n = densityCount()
+	task.delay(2, function()
+		for _ = 1, n do
+			spawnTurret()
+		end
+		for _ = 1, n do
+			table.insert(droneSlots, os.clock() + 5)
+		end
+		for _ = 1, rng:NextInteger(Mobs.THIEVES[1], Mobs.THIEVES[2]) do
+			spawnMob("oreThief", randomAir(10, 16))
+		end
+		for _ = 1, Mobs.SHIELD_DRONES do
+			spawnMob("shieldDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
+		end
+		print(`[Mob] 터렛 {n}, 드론 최대 {n}(인원 수까지), 광석 도둑·보호막 드론 배치`)
+	end)
+
+	local acc, manageAcc = 0, 0
+	RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		manageAcc += dt
+		if acc < Mobs.TICK then
+			return
+		end
+		local step = acc
+		acc = 0
+		local now = os.clock()
+		for i = #mobs, 1, -1 do
+			local m = mobs[i]
+			if m and not m.dead then
+				local fn = (UPDATE :: any)[m.kind]
+				local ok, err = pcall(fn, m, now, step)
+				if not ok then
+					warn(`[Mob] {m.kind} 오류: {err}`)
+				end
+				if not m.dead then
+					m.model:PivotTo(CFrame.lookAt(m.pos, m.pos + m.facing))
+				end
+			end
+		end
+		if manageAcc >= 1 then
+			manageAcc = 0
+			manage(now)
+		end
+	end)
+end
+
+return MobService
