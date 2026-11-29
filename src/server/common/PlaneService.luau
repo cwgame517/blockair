@@ -18,6 +18,7 @@ local PlaneService = {}
 PlaneService.Spawned = Signal.new() -- (player, model, stats)
 PlaneService.Despawned = Signal.new() -- (player)
 PlaneService.ShotDown = Signal.new() -- (player) HP 가 0 이 됨
+PlaneService.Damaged = Signal.new() -- (player, amount)
 
 type Entry = {
 	model: Model,
@@ -36,6 +37,7 @@ local folder: Folder
 local planes: { [Player]: Entry } = {}
 local lastRequest: { [Player]: number } = {}
 local speedMul = 1 -- Studio 테스트 명령 /speed 로 바꾸는 속도 배율
+local godMode: { [Player]: boolean } = {} -- Studio 테스트 명령 /god (안 다침)
 -- 내렸다 다시 타도 HP 가 그대로이도록 기억해 둔다 (수리는 격납고에서만). 격추되면 지움 → 다시 타면 가득
 local savedHp: { [Player]: number } = {}
 
@@ -74,10 +76,68 @@ local function homeCFrame(from: Vector3): CFrame?
 	return best
 end
 
+-- 손상 연출: HP 가 반 아래면 연기, 1/4 아래면 불꽃 (블록은 부서지지 않는다)
+local function updateDamageFx(entry: Entry)
+	local root = entry.model.PrimaryPart
+	if not root then
+		return
+	end
+	local ratio = entry.hp / math.max(entry.maxHp, 1)
+	local smoke = root:FindFirstChild("DamageSmoke") :: Smoke?
+	local fire = root:FindFirstChild("DamageFire") :: Fire?
+	if smoke then
+		smoke.Enabled = ratio < Config.Weapons.SMOKE_BELOW
+		smoke.Opacity = if ratio < Config.Weapons.FIRE_BELOW then 0.5 else 0.25
+	end
+	if fire then
+		fire.Enabled = ratio < Config.Weapons.FIRE_BELOW
+	end
+end
+
 local function pushHp(player: Player, entry: Entry)
 	entry.model:SetAttribute("HP", entry.hp)
 	entry.model:SetAttribute("MaxHP", entry.maxHp)
+	updateDamageFx(entry)
 	Net.event("PlaneHp"):FireClient(player, entry.hp, entry.maxHp)
+end
+
+-- 보이지 않는 피격 구슬 + 손상 연출(연기·불꽃, 처음엔 꺼짐). 구슬 크기는 틀 등급으로 정해진다.
+-- 판정은 서버가 숫자로 한다 (구슬은 맞았을 때 잠깐 보여 주는 용도). 비행 충돌 검사에 걸리지 않게 CanQuery 끔.
+local function addCombatParts(model: Model, stats: any)
+	local root = model.PrimaryPart :: BasePart
+	local sphere = Instance.new("Part")
+	sphere.Name = "HitSphere"
+	sphere.Shape = Enum.PartType.Ball
+	sphere.Size = Vector3.one * stats.hitSphere
+	sphere.CFrame = root.CFrame
+	sphere.Transparency = 1
+	sphere.Color = Color3.fromRGB(120, 200, 255)
+	sphere.Material = Enum.Material.ForceField
+	sphere.CanCollide = false
+	sphere.CanQuery = false
+	sphere.CanTouch = false
+	sphere.CastShadow = false
+	sphere.Massless = true
+	sphere.Parent = model
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = root
+	w.Part1 = sphere
+	w.Parent = sphere
+	model:SetAttribute("HitRadius", stats.hitSphere / 2)
+
+	local smoke = Instance.new("Smoke")
+	smoke.Name = "DamageSmoke"
+	smoke.Color = Color3.fromRGB(60, 60, 60)
+	smoke.Size = 3
+	smoke.RiseVelocity = 4
+	smoke.Enabled = false
+	smoke.Parent = root
+	local fire = Instance.new("Fire")
+	fire.Name = "DamageFire"
+	fire.Size = 4
+	fire.Heat = 6
+	fire.Enabled = false
+	fire.Parent = root
 end
 
 function PlaneService:Despawn(player: Player, sendHome: boolean)
@@ -125,6 +185,7 @@ function PlaneService:Spawn(player: Player): boolean
 	model:SetAttribute("MaxSpeed", stats.maxSpeed)
 	model:SetAttribute("MinSpeed", stats.minSpeed)
 	model:SetAttribute("TurnRate", stats.turnRate)
+	addCombatParts(model, stats)
 
 	-- 서 있는 곳 위, 바라보는 방향(수평)으로 놓는다
 	local look = hrp.CFrame.LookVector * Vector3.new(1, 0, 1)
@@ -226,15 +287,20 @@ function PlaneService:SetSpeedPercent(percent: number)
 end
 
 -- HP 깎기. 0 이 되면 격추: 비행기가 사라지고 가장 가까운 격납고(스폰)로 돌아간다.
--- (무기·몹은 6단계. 지금은 Studio 테스트 명령 /hurt 로만 깎인다)
-function PlaneService:Damage(player: Player, amount: number)
+-- 몹의 무기(CombatService·MobService)와 Studio 테스트 명령 /hurt 가 부른다. 협동 모드는 격추돼도 화물을 잃지 않는다.
+function PlaneService:Damage(player: Player, amount: number, ignoreGod: boolean?)
 	local entry = planes[player]
 	if not entry or amount <= 0 then
 		return
 	end
-	entry.hp = math.max(0, entry.hp - math.floor(amount))
+	if godMode[player] and not ignoreGod then
+		return
+	end
+	local dmg = math.max(1, math.floor(amount + 0.5))
+	entry.hp = math.max(0, entry.hp - dmg)
 	entry.lastHit = os.clock()
 	pushHp(player, entry)
+	PlaneService.Damaged:Fire(player, dmg)
 	if entry.hp <= 0 then
 		savedHp[player] = nil
 		PlaneService.ShotDown:Fire(player)
@@ -270,6 +336,21 @@ function PlaneService:Get(player: Player): (Model?, any)
 		return nil, nil
 	end
 	return entry.model, entry.stats
+end
+
+-- 날고 있는 모든 비행기 { [player] = model }
+function PlaneService:GetAll(): { [Player]: Model }
+	local out = {}
+	for player, entry in planes do
+		out[player] = entry.model
+	end
+	return out
+end
+
+-- Studio 테스트 명령 /god: 켜면 몹에게 맞아도 HP 가 줄지 않음
+function PlaneService:ToggleGod(player: Player): boolean
+	godMode[player] = not godMode[player] or nil
+	return godMode[player] == true
 end
 
 function PlaneService:GetSpeedPercent(): number
@@ -314,6 +395,7 @@ function PlaneService:Start()
 		PlaneService:Despawn(player, false)
 		lastRequest[player] = nil
 		savedHp[player] = nil
+		godMode[player] = nil
 	end)
 
 	local acc = 0

@@ -62,7 +62,7 @@ function ResultPanel.Mount(playerGui: Instance)
 	gui.Parent = playerGui
 end
 
--- r = { mined, lost, deposited, coins, xp, levelFrom, levelTo }
+-- r = { mined, lost, deposited, coins, xp, kills, levelFrom, levelTo }
 function ResultPanel.Show(r: any)
 	if type(r) ~= "table" then
 		return
@@ -74,7 +74,10 @@ function ResultPanel.Show(r: any)
 	if (r.lost or 0) > 0 then
 		table.insert(lines, `사라진 블록  {comma(r.lost)}개`)
 	end
-	table.insert(lines, `보물 코인  +{comma(r.coins or 0)}`)
+	if (r.kills or 0) > 0 then
+		table.insert(lines, `물리친 적  {comma(r.kills)}마리`)
+	end
+	table.insert(lines, `코인  +{comma(r.coins or 0)}`)
 	table.insert(lines, `XP  +{comma(r.xp or 0)}`)
 	body.Text = table.concat(lines, "\n")
 	if (r.levelTo or 1) > (r.levelFrom or 1) then

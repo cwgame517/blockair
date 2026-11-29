@@ -17,6 +17,7 @@ for _, c in classes do
 	byId[c.id] = c
 end
 
+-- hitSphereDiameter: 보이지 않는 피격 구슬 지름 (칸 수. 스터드 = × Flight.CELL_SIZE). 맞으면 잠깐 보인다
 -- PvE HP = 기본 HP + Σ(칸마다 블록 단단함 × 2)
 local PVE_HP_PER_HARDNESS = 2
 

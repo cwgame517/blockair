@@ -230,7 +230,8 @@ function PlaneBuilder.sanitize(design: any): any
 		end
 	end
 	local weapon = d.weapon
-	if type(weapon) ~= "string" or weapon == "bomb" or not Config.Weapons[weapon] then
+	local wdef = if type(weapon) == "string" then (Config.Weapons :: any)[weapon] else nil
+	if type(wdef) ~= "table" or not wdef.rangeMax then -- 공격 무기 3종만 (폭탄·설정값 제외)
 		weapon = Shapes.DEFAULT_DESIGN.weapon
 	end
 	return { frameId = frameId, parts = parts, cells = cells, colors = colors, cellColors = cellColors, cellShapes = cellShapes, weapon = weapon, free = free }

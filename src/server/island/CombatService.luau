@@ -1,0 +1,354 @@
+--!strict
+-- 무기와 전투 (6단계, 원정 섬). 서버가 정답을 가진다.
+--   플레이어 무기: 클라이언트가 "한 발" 요청(조준 방향) → 서버가 연사 간격·과열·탄창을 검사하고,
+--     조준 도움(Combat.pickTarget)으로 대상 몹을 골라 피해를 준다.
+--     기관포·레이저는 즉시 맞고, 미사일은 서버가 날려 보내 대상에 닿으면 터진다(유도).
+--   몹 미사일도 여기서 날린다 (MobService 가 부름). 비행기가 피하면 안 맞는다.
+--   맞으면 Hit 신호 → 모든 화면에서 맞은 쪽의 피격 구슬이 잠깐 보인다. 블록은 부서지지 않고 HP 막대만 준다.
+-- 6단계 협동 섬에서는 플레이어끼리 맞지 않는다 (PvP 는 7단계 서바이벌).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Combat = require(ReplicatedStorage.Shared.Combat)
+
+local Weapons = Config.Weapons :: any
+local Mobs = Config.Mobs
+
+local CombatService = {}
+
+local DataService: any
+local PlaneService: any
+local MobService: any
+local IslandService: any
+local HangarService: any
+
+type GunState = {
+	weapon: string,
+	slots: number,
+	lastShot: number,
+	heat: number, -- 기관포·레이저: 쏜 시간 (초), useTime 이 되면 과열
+	overheated: boolean,
+	ammo: number, -- 미사일
+	reloadEnd: number,
+	lastTick: number,
+	fireClear: thread?,
+}
+
+type Missile = {
+	id: number,
+	pos: Vector3,
+	vel: Vector3,
+	speed: number,
+	turn: number, -- 라디안/초
+	expire: number,
+	damage: number,
+	hostile: boolean, -- 몹이 쏜 것
+	owner: Player?, -- 플레이어가 쏜 것
+	weapon: string,
+	targetModel: Model?, -- 플레이어 미사일: 몹 모델
+	targetPlayer: Player?, -- 몹 미사일: 노리는 사람
+	hitRadius: number,
+}
+
+local guns: { [Player]: GunState } = {}
+local missiles: { [number]: Missile } = {}
+local nextMissileId = 0
+
+local function newGun(weapon: string, slots: number): GunState
+	local w = Combat.weapon(weapon)
+	return {
+		weapon = weapon, slots = slots, lastShot = 0, heat = 0, overheated = false,
+		ammo = w.magazine or 0, reloadEnd = 0, lastTick = os.clock(), fireClear = nil,
+	}
+end
+
+-- 시간이 지난 만큼 열을 식히고 미사일을 채운다
+local function cool(g: GunState, now: number)
+	local w = Combat.weapon(g.weapon)
+	local dt = now - g.lastTick
+	g.lastTick = now
+	if w.useTime then
+		g.heat = math.max(0, g.heat - dt * (w.useTime / w.cooldown))
+		if g.overheated and g.heat <= 0 then
+			g.overheated = false
+		end
+	elseif w.magazine then
+		if g.ammo <= 0 and g.reloadEnd > 0 and now >= g.reloadEnd then
+			g.ammo = w.magazine
+			g.reloadEnd = 0
+		elseif g.ammo > 0 and g.ammo < w.magazine and now - g.lastShot >= Weapons.MISSILE_REFILL_IDLE then
+			g.ammo += 1
+			g.lastShot = now - Weapons.MISSILE_REFILL_IDLE * 0.5 -- 다음 1발은 조금 더 기다림
+		end
+	end
+end
+
+-- 다른 사람 화면에서 총구 불빛·레이저가 보이도록 비행기 모델에 적는다
+local function markFiring(player: Player, g: GunState, model: Model, aim: Vector3, dist: number)
+	model:SetAttribute("Firing", true)
+	model:SetAttribute("AimDir", aim)
+	model:SetAttribute("AimDist", dist)
+	if g.fireClear then
+		task.cancel(g.fireClear)
+	end
+	g.fireClear = task.delay(0.25, function()
+		g.fireClear = nil
+		if model.Parent then
+			model:SetAttribute("Firing", false)
+		end
+	end)
+end
+
+local function upgradesOf(player: Player): any
+	local data = DataService:Get(player)
+	return data and data.upgrades
+end
+
+function CombatService:SpawnMissile(m: {
+	from: Vector3, dir: Vector3, speed: number, turnRate: number, life: number, damage: number,
+	hostile: boolean, owner: Player?, weapon: string?, targetModel: Model?, targetPlayer: Player?, hitRadius: number?,
+})
+	nextMissileId += 1
+	local id = nextMissileId
+	local dir = if m.dir.Magnitude > 0 then m.dir.Unit else Vector3.new(0, 0, -1)
+	local missile: Missile = {
+		id = id,
+		pos = m.from,
+		vel = dir * m.speed,
+		speed = m.speed,
+		turn = math.rad(m.turnRate),
+		expire = os.clock() + m.life,
+		damage = m.damage,
+		hostile = m.hostile,
+		owner = m.owner,
+		weapon = m.weapon or "missile",
+		targetModel = m.targetModel,
+		targetPlayer = m.targetPlayer,
+		hitRadius = m.hitRadius or Mobs.MISSILE.hitRadius,
+	}
+	missiles[id] = missile
+	local targetModel: Model? = m.targetModel
+	if m.targetPlayer then
+		targetModel = PlaneService:Get(m.targetPlayer)
+	end
+	Net.event("Missile"):FireAllClients(id, m.from, missile.vel, targetModel, m.hostile)
+end
+
+local function endMissile(id: number, pos: Vector3, boom: boolean)
+	missiles[id] = nil
+	Net.event("MissileEnd"):FireAllClients(id, pos)
+	if boom then
+		local e = Instance.new("Explosion")
+		e.Position = pos
+		e.BlastRadius = 6
+		e.BlastPressure = 0 -- 연출만
+		e.DestroyJointRadiusPercent = 0
+		e.ExplosionType = Enum.ExplosionType.NoCraters
+		e.Parent = workspace
+	end
+end
+
+-- 몹(또는 몹 미사일)이 플레이어를 맞힘. 처음 3분은 약하게. 격납고 근처는 안전.
+function CombatService:HitPlayer(player: Player, amount: number, pos: Vector3?)
+	local model = PlaneService:Get(player)
+	local root = model and model.PrimaryPart
+	if not model or not root then
+		return
+	end
+	if HangarService:InSafeZone(root.Position) then
+		return
+	end
+	local dmg = amount * MobService:DamageMul()
+	PlaneService:Damage(player, dmg)
+	Net.event("Hit"):FireAllClients(model, pos or root.Position, math.floor(dmg + 0.5), 0)
+end
+
+local function steer(m: Missile, goal: Vector3, dt: number)
+	local want = goal - m.pos
+	if want.Magnitude < 0.01 then
+		return
+	end
+	local cur = m.vel.Unit
+	local target = want.Unit
+	local angle = math.acos(math.clamp(cur:Dot(target), -1, 1))
+	local maxTurn = m.turn * dt
+	local dir
+	if angle <= maxTurn or angle < 1e-4 then
+		dir = target
+	else
+		-- 한 프레임에 돌 수 있는 만큼만 돈다
+		local axis = cur:Cross(target)
+		if axis.Magnitude < 1e-6 then
+			dir = cur
+		else
+			dir = CFrame.fromAxisAngle(axis.Unit, maxTurn) * cur
+		end
+	end
+	m.vel = dir * m.speed
+end
+
+local function updateMissiles(dt: number)
+	local now = os.clock()
+	local grid = IslandService:GetGrid()
+	for id, m in missiles do
+		if now >= m.expire then
+			endMissile(id, m.pos, true)
+			continue
+		end
+		-- 유도
+		if m.hostile and m.targetPlayer then
+			local model = PlaneService:Get(m.targetPlayer)
+			local root = model and model.PrimaryPart
+			if root and not HangarService:InSafeZone(root.Position) then
+				steer(m, root.Position, dt)
+			else
+				m.targetPlayer = nil -- 내렸거나 격납고에 숨으면 똑바로 날아감
+			end
+		elseif not m.hostile and m.targetModel then
+			local root = m.targetModel.PrimaryPart
+			if root and m.targetModel.Parent and (m.targetModel:GetAttribute("HP") :: number? or 0) > 0 then
+				steer(m, root.Position, dt)
+			else
+				m.targetModel = nil
+			end
+		end
+		local prev = m.pos
+		m.pos += m.vel * dt
+		-- 섬에 부딪힘
+		if grid and grid:solidAt(m.pos) then
+			endMissile(id, prev, true)
+			continue
+		end
+		if m.hostile then
+			-- 몹 미사일: 날고 있는 비행기에 닿으면 (노린 사람이 아니어도)
+			for player, model in PlaneService:GetAll() do
+				local root = model.PrimaryPart
+				if root then
+					local r = (model:GetAttribute("HitRadius") :: number? or 6) + m.hitRadius
+					if (root.Position - m.pos).Magnitude <= r then
+						CombatService:HitPlayer(player, m.damage, m.pos)
+						endMissile(id, m.pos, true)
+						break
+					end
+				end
+			end
+		else
+			-- 플레이어 미사일: 몹에 닿으면
+			local hit = MobService:FindAt(m.pos, m.hitRadius)
+			if hit then
+				MobService:Damage(hit, m.damage, m.owner, m.pos)
+				endMissile(id, m.pos, true)
+			end
+		end
+	end
+end
+
+-- 플레이어의 한 발
+local function onFire(player: Player, aim: any)
+	if typeof(aim) ~= "Vector3" or aim.Magnitude < 0.5 or aim.Magnitude ~= aim.Magnitude then
+		return
+	end
+	aim = aim.Unit
+	local model, stats = PlaneService:Get(player)
+	local root = model and model.PrimaryPart
+	if not model or not root or not stats then
+		return
+	end
+	local g = guns[player]
+	if not g or g.weapon ~= stats.weapon then
+		g = newGun(stats.weapon, stats.weaponSlots)
+		guns[player] = g
+	end
+	local w = Combat.weapon(g.weapon)
+	local now = os.clock()
+	cool(g, now)
+	-- 연사 간격 (통신이 몰려 오는 것을 봐줌)
+	if now - g.lastShot < (1 / w.fireRate) * Weapons.FIRE_TOLERANCE then
+		return
+	end
+	if w.useTime then
+		if g.overheated then
+			return
+		end
+	elseif w.magazine then
+		if g.ammo <= 0 then
+			return
+		end
+	end
+	g.lastShot = now
+
+	local origin = root.Position
+	local target = Combat.pickTarget(origin, aim, g.weapon, MobService:GetTargets(), 4)
+	local dmg = Combat.shotDamage(g.weapon, g.slots, upgradesOf(player))
+
+	if w.useTime then
+		g.heat += 1 / w.fireRate
+		if g.heat >= w.useTime then
+			g.heat = w.useTime
+			g.overheated = true
+		end
+		local dist = w.rangeMax
+		if target then
+			local d = (target.pos - origin).Magnitude
+			dist = d
+			local mul = Combat.rangeMul(g.weapon, d - target.radius)
+			if mul > 0 then
+				local hitPos = target.pos - (target.pos - origin).Unit * target.radius
+				MobService:Damage(target.model, dmg * mul, player, hitPos)
+			end
+		end
+		markFiring(player, g, model, if target then (target.pos - origin).Unit else aim, dist)
+	else
+		-- 미사일: 탄창에서 1발. 다 쓰면 재장전
+		g.ammo -= 1
+		if g.ammo <= 0 then
+			g.reloadEnd = now + w.reload
+		end
+		local dir = aim
+		local targetModel: Model? = nil
+		local damage = dmg
+		if target then
+			targetModel = target.model
+			local d = (target.pos - origin).Magnitude - target.radius
+			damage = dmg * math.max(Combat.rangeMul(g.weapon, d), w.closeMul or 0.4) -- 사거리 밖이어도 날아가서 맞으면 피해
+		end
+		local hitRadius = model:GetAttribute("HitRadius") :: number? or 6
+		CombatService:SpawnMissile({
+			from = origin + dir * (hitRadius + 2),
+			dir = dir,
+			speed = w.speed,
+			turnRate = w.turnRate,
+			life = w.life,
+			damage = damage,
+			hostile = false,
+			owner = player,
+			weapon = g.weapon,
+			targetModel = targetModel,
+			hitRadius = 2,
+		})
+	end
+end
+
+function CombatService:Init(services)
+	DataService = services.DataService
+	PlaneService = services.PlaneService
+	MobService = services.MobService
+	IslandService = services.IslandService
+	HangarService = services.HangarService
+end
+
+function CombatService:Start()
+	Net.event("WeaponFire").OnServerEvent:Connect(onFire)
+	PlaneService.Spawned:Connect(function(player: Player, _model: Model, stats: any)
+		guns[player] = newGun(stats.weapon, stats.weaponSlots) -- 탈 때마다 탄창 가득, 열 0
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		guns[player] = nil
+	end)
+	RunService.Heartbeat:Connect(updateMissiles)
+end
+
+return CombatService

@@ -12,6 +12,11 @@
 --   /allblocks 20 (허브) 36종 블록을 종류마다 20개씩 창고에 넣기 (에디터 테스트)
 --   /fuel 10      (섬) 연료 탱크를 10% 로 (0 이면 바로 활공)
 --   /reserve 50   (섬) 연료 저장분에 50% 더하기 (자동 충전 테스트)
+--   /mob drone    (섬) 내 앞에 몹 하나 (drone · turret · thief · shield)
+--   /boss         (섬) 섬 수호자 바로 나오게
+--   /killall      (섬) 몹 모두 없애기 (보상 없음)
+--   /nomob        (섬) 몹이 저절로 나오는 것 끄기/켜기 (끌 때 몹 모두 없앰. /mob 으로 하나씩 테스트)
+--   /god          (섬) 무적 켜기/끄기 (몹에게 맞아도 HP 그대로, /hurt 는 됨)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,6 +30,9 @@ local PlaneService
 local MiningService
 local EditorService
 local FuelService
+local MobService
+
+local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
 -- 허브 에디터 화면이 바뀐 창고·레벨을 바로 보이게
 local function refreshEditor(player: Player)
@@ -34,6 +42,24 @@ local function refreshEditor(player: Player)
 end
 
 local function onChat(player: Player, message: string)
+	local mobArg = string.match(message, "^/mob%s*(%a*)")
+	if mobArg then
+		if not MobService then
+			print("[Dev] /mob 은 원정 섬에서만 됩니다")
+			return
+		end
+		local kind = MOB_KINDS[mobArg ~= "" and mobArg or "drone"]
+		local model = PlaneService:Get(player)
+		local root = (model and model.PrimaryPart) or (player.Character and player.Character:FindFirstChild("HumanoidRootPart")) :: BasePart?
+		if not kind or not root then
+			print("[Dev] /mob drone | turret | thief | shield (비행 중에)")
+			return
+		end
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		local at = root.Position + (if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)) * 70
+		print(`[Dev] 몹 {kind} {if MobService:SpawnNear(kind, at) then "나옴" else "실패(아래에 섬이 없음)"}`)
+		return
+	end
 	local cmd, arg = string.match(message, "^/(%a+)%s*(%-?%d*)")
 	if not cmd then
 		return
@@ -98,8 +124,28 @@ local function onChat(player: Player, message: string)
 		ProgressService:SetLevel(player, if arg ~= "" then n else 5)
 		print(`[Dev] {player.Name} 레벨 {ProgressService:GetLevel(player)}`)
 		refreshEditor(player)
+	elseif cmd == "nomob" then
+		if not MobService then
+			print("[Dev] /nomob 은 원정 섬에서만 됩니다")
+			return
+		end
+		local on = MobService:ToggleAuto()
+		print(`[Dev] 몹 자동 등장 {if on then "켬" else "끔 (몹 모두 없앰, /mob 으로 하나씩)"}`)
+	elseif cmd == "boss" or cmd == "killall" then
+		if not MobService then
+			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
+			return
+		end
+		if cmd == "boss" then
+			print(`[Dev] 섬 수호자 {if MobService:SpawnBoss() then "등장" else "이미 있음"}`)
+		else
+			MobService:ClearAll()
+			print("[Dev] 몹 모두 없앰")
+		end
+	elseif cmd == "god" then
+		print(`[Dev] {player.Name} 무적 {if PlaneService:ToggleGod(player) then "켬" else "끔"}`)
 	elseif cmd == "hurt" then
-		PlaneService:Damage(player, if arg ~= "" then n else 300)
+		PlaneService:Damage(player, if arg ~= "" then n else 300, true)
 		local hp, maxHp = PlaneService:GetHp(player)
 		print(`[Dev] {player.Name} HP {hp or 0}/{maxHp or 0}`)
 	elseif cmd == "fuel" or cmd == "reserve" then
@@ -133,6 +179,7 @@ function DevService:Init(services)
 	MiningService = services.MiningService -- 섬에만 있음
 	EditorService = services.EditorService -- 허브에만 있음
 	FuelService = services.FuelService -- 섬에만 있음
+	MobService = services.MobService -- 섬에만 있음
 end
 
 function DevService:Start()

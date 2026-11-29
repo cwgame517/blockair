@@ -13,11 +13,13 @@ local hud: any = nil
 local FlightController: any
 local MiningController: any
 local EditorController: any
+local CombatController: any
 
 function UIController:Init(controllers)
 	FlightController = controllers.FlightController
 	MiningController = controllers.MiningController
 	EditorController = controllers.EditorController
+	CombatController = controllers.CombatController
 end
 
 function UIController:Start()
@@ -47,6 +49,42 @@ function UIController:Start()
 		end)
 		MiningController.CooldownStarted:Connect(function(seconds: number)
 			hud.StartCooldown(seconds)
+		end)
+		-- 무기 (6단계)
+		CombatController:BindHud(hud)
+		hud.OnFire(function(held: boolean)
+			CombatController:SetButton(held)
+		end)
+		Net.event("MobReward").OnClientEvent:Connect(function(name: string, coins: number, xp: number)
+			hud.Toast(`{name} 격추!  +{coins} 코인  +{xp} XP`)
+		end)
+		Net.event("Boss").OnClientEvent:Connect(function(what: string, name: string)
+			if what == "appear" then
+				hud.Toast(`{name} 등장! 모두 힘을 모아 물리쳐요`, true)
+			else
+				hud.Toast(`{name}를 물리쳤어요!`)
+			end
+		end)
+		-- 보스 HP 막대: 보스가 있으면 0.2초마다 갱신
+		task.spawn(function()
+			local mobs = workspace:WaitForChild("Mobs", 60)
+			while true do
+				task.wait(0.2)
+				local boss: Model? = nil
+				if mobs then
+					for _, m in mobs:GetChildren() do
+						if m:GetAttribute("Boss") == true then
+							boss = m :: Model
+							break
+						end
+					end
+				end
+				if boss then
+					hud.SetBoss(boss.Name, boss:GetAttribute("HP") :: number?, boss:GetAttribute("MaxHP") :: number?)
+				else
+					hud.SetBoss(nil)
+				end
+			end
 		end)
 		Net.event("CargoChanged").OnClientEvent:Connect(function(c)
 			hud.SetCargo(c.count, c.cap)

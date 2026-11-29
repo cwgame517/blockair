@@ -21,6 +21,7 @@ local InputController = {}
 InputController.ToggleRequested = Signal.new() -- F 키 또는 화면의 내리기 버튼
 InputController.ModeChanged = Signal.new() -- 마우스 조준 ↔ 화면 스틱
 InputController.BombPressed = Signal.new() -- 비행 중 Space (모바일은 화면의 폭탄 버튼)
+InputController.FireChanged = Signal.new() -- (누름: boolean) 비행 중 마우스 왼쪽 또는 E (섬). 모바일은 화면의 공격 버튼
 
 local flying = false
 local mobile = false
@@ -48,7 +49,7 @@ function InputController:GetHint(): string?
 	if mobile then
 		return nil
 	end
-	local bomb = if onIsland then "   Space: 폭탄" else ""
+	local bomb = if onIsland then "   클릭/E: 공격   Space: 폭탄" else ""
 	local exit = if onIsland then "" else "   F: 내리기" -- 원정 섬에서는 내리기 없음
 	if screenStick then
 		return "화면 스틱·WASD: 방향   Shift/Ctrl: 속도(맨 아래=정지)" .. bomb .. "   M: 마우스 조준" .. exit
@@ -176,8 +177,21 @@ function InputController:Start()
 	TouchControls.ExitPressed:Connect(function()
 		InputController.ToggleRequested:Fire()
 	end)
+	-- 공격: 마우스 왼쪽(화면 버튼·스틱을 누른 건 제외) 또는 E, 누르고 있는 동안 계속 쏨
+	local function isFire(input: InputObject): boolean
+		return input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.E
+	end
+	UserInputService.InputEnded:Connect(function(input)
+		if isFire(input) then
+			InputController.FireChanged:Fire(false)
+		end
+	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
+			return
+		end
+		if isFire(input) and flying and onIsland then
+			InputController.FireChanged:Fire(true)
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.F and not (onIsland and flying) then

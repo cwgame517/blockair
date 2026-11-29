@@ -21,6 +21,7 @@ local checksum = 0
 local removed: { number } = {} -- 지금까지 사라진 칸 번호 (늦게 들어온 사람에게 보냄)
 local damaged: { [number]: number } = {} -- 금 간 칸 번호 → 균열 단계
 local dataAsked: { [Player]: boolean } = {}
+local solidStart = 1 -- 처음 섬 블록 수 (보스 등장 조건: 남은 비율)
 
 function IslandService:GetGrid(): IslandGrid.Grid
 	return grid
@@ -29,6 +30,26 @@ end
 -- 섬 지름 (칸)
 function IslandService:GetDiameter(): number
 	return diameter
+end
+
+-- 섬 블록이 처음보다 얼마나 남았나 (0~1)
+function IslandService:GetRemainRatio(): number
+	return math.clamp(1 - #removed / solidStart, 0, 1)
+end
+
+-- 월드 X·Z 위치의 땅 표면 높이 (월드 Y). 칸이 하나도 없으면 nil
+function IslandService:SurfaceY(x: number, z: number): number?
+	local cx = math.floor((x - grid.corner.X) / grid.BS)
+	local cz = math.floor((z - grid.corner.Z) / grid.BS)
+	if cx < 0 or cz < 0 or cx >= grid.W or cz >= grid.D then
+		return nil
+	end
+	for y = grid.H - 1, 0, -1 do
+		if grid:get(cx, y, cz) ~= 0 then
+			return grid.corner.Y + (y + 1) * grid.BS
+		end
+	end
+	return nil
 end
 
 -- 칸을 없애고 금 간 칸을 표시한 뒤 모두에게 알린다
@@ -88,6 +109,13 @@ function IslandService:Init(_services)
 	grid = IslandGenerator.generate(diameter, seed)
 	local ms = math.floor((os.clock() - t0) * 1000 + 0.5)
 	checksum = grid:checksum()
+	local solid = 0
+	for i = 0, buffer.len(grid.data) - 1 do
+		if buffer.readu8(grid.data, i) ~= 0 then
+			solid += 1
+		end
+	end
+	solidStart = math.max(solid, 1)
 	print(`[Island] 섬 만들기 {ms}ms (지름 {diameter}, 씨앗 {seed})`)
 
 	-- 비행 경계 (클라이언트 비행 코드가 읽음)
