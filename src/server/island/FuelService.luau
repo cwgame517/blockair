@@ -1,10 +1,10 @@
 --!strict
 -- 연료 (5단계, 원정 섬 전용). 수치는 Config/Fuel.
--- 비행하는 동안 탱크가 줄고(무거울수록 빨리, 제자리 비행은 절반), 20% 아래면 저장분에서 자동 충전.
+-- 비행하는 동안 탱크가 줄고(무거울수록 빨리, 제자리 비행은 절반), 연료 결정을 먹으면 바로 찬다(FuelCrystalService).
 -- 탱크가 0 이면 비행기 속성 Gliding = true → 조종하는 클라이언트가 느린 활공으로 바꾼다.
--- 석탄·석유·우라늄을 캐면 저장분이 쌓이고(CargoService 가 부름), 격납고에서는 최소량을 무료로 채운다.
--- 원정마다 새로 시작한다 (저장하지 않음): 탱크 가득, 저장분 0.
+-- 격납고에서는 최소량을 무료로 채운다. 원정마다 새로 시작한다 (저장하지 않음): 탱크 가득.
 -- 자동 입고: 연료 0 으로 10초가 지나거나 섬 아래로 떨어지면 가장 가까운 격납고로 견인 (연료 30%, 화물 20% 잃음).
+-- 서바이벌(7단계): 섬 붕괴가 시작돼 격납고가 닫힌 뒤 연료가 0 이 되면 바로 탈락 → 관전 (SurvivalService).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,17 +16,18 @@ local Fuel = Config.Fuel
 
 local FuelService = {}
 
-type State = { tank: number, reserve: number, gliding: boolean, glideStart: number, towing: boolean }
+type State = { tank: number, gliding: boolean, glideStart: number, towing: boolean }
 
 local PlaneService: any
 local CargoService: any
 local IslandService: any
+local SurvivalService: any
 local states: { [Player]: State } = {}
 
 local function stateOf(player: Player): State
 	local st = states[player]
 	if not st then
-		st = { tank = 1, reserve = 0, gliding = false, glideStart = 0, towing = false }
+		st = { tank = 1, gliding = false, glideStart = 0, towing = false }
 		states[player] = st
 	end
 	return st
@@ -38,7 +39,7 @@ end
 
 local function push(player: Player, st: State)
 	local towIn = if st.gliding then math.max(0, math.ceil(Fuel.TOW_TIME - (os.clock() - st.glideStart))) else nil
-	Net.event("Fuel"):FireClient(player, { tank = round(st.tank), reserve = round(st.reserve), gliding = st.gliding, towIn = towIn })
+	Net.event("Fuel"):FireClient(player, { tank = round(st.tank), reserve = 0, gliding = st.gliding, towIn = towIn })
 end
 
 -- 활공 상태를 비행기 모델에 적는다 (조종하는 클라이언트가 읽음)
@@ -57,22 +58,6 @@ local function setGliding(player: Player, st: State, on: boolean)
 	if on then
 		Net.event("Notify"):FireClient(player, `연료가 떨어졌어요! {Fuel.TOW_TIME}초 안에 격납고에 못 가면 자동 입고돼요`, true)
 	end
-end
-
--- 탱크가 낮으면 저장분에서 채운다. 채웠으면 true
-local function autoRefill(player: Player, st: State): boolean
-	if st.tank >= Fuel.AUTO_REFILL_BELOW or st.reserve <= 0 then
-		return false
-	end
-	local move = math.min(st.reserve, 1 - st.tank)
-	st.tank += move
-	st.reserve -= move
-	if st.reserve < 1e-4 then
-		st.reserve = 0
-	end
-	setGliding(player, st, false)
-	Net.event("Notify"):FireClient(player, `저장 연료로 자동 충전! 연료 {math.floor(st.tank * 100 + 0.5)}%`)
-	return true
 end
 
 -- 무게에 따른 연료 소모 배율 (가벼우면 덜, 무거우면 더)
@@ -127,8 +112,12 @@ local function tick(dt: number)
 			local rate = burnMul(stats) / Fuel.TANK_TIME * (if hover then Fuel.HOVER_BURN else 1)
 			st.tank = math.max(0, st.tank - rate * dt)
 		end
-		autoRefill(player, st)
 		if st.tank <= 0 then
+			if SurvivalService and SurvivalService:FuelOutEliminates() then
+				SurvivalService:EliminateFuel(player) -- 격납고가 닫혀 갈 곳이 없음: 탈락
+				st.tank = 1
+				continue
+			end
 			setGliding(player, st, true)
 		end
 		if st.gliding and not st.towing then
@@ -137,10 +126,10 @@ local function tick(dt: number)
 				tow(player, st)
 			end
 		end
-		if st.tank < Fuel.LOW_WARN and st.reserve <= 0 and st.tank > 0 then
+		if st.tank < Fuel.LOW_WARN and st.tank > 0 then
 			if not warnedLow[player] then
 				warnedLow[player] = true
-				Net.event("Notify"):FireClient(player, "연료가 얼마 안 남았어요! 격납고나 연료 블록(석탄·석유·우라늄)을 찾으세요", true)
+				Net.event("Notify"):FireClient(player, "연료가 얼마 안 남았어요! 하늘의 빛나는 연료 결정을 지나가세요", true)
 			end
 		elseif st.tank >= Fuel.LOW_WARN then
 			warnedLow[player] = nil
@@ -149,14 +138,14 @@ local function tick(dt: number)
 	end
 end
 
--- 연료 블록을 캤을 때: 저장분에 더한다 (amount = 탱크의 몇 배, 석탄 0.1 = 10%)
-function FuelService:AddReserve(player: Player, amount: number)
+-- 연료 결정을 먹었을 때: 탱크에 바로 더한다 (amount = 탱크의 몇 배, 0.35 = 35%). 가득이면 넘치는 건 버림
+function FuelService:AddFuel(player: Player, amount: number)
 	if amount <= 0 then
 		return
 	end
 	local st = stateOf(player)
-	st.reserve += amount
-	autoRefill(player, st)
+	st.tank = math.min(1, st.tank + amount)
+	setGliding(player, st, false)
 	push(player, st)
 end
 
@@ -180,16 +169,16 @@ function FuelService:SetTank(player: Player, percent: number)
 	push(player, st)
 end
 
--- (탱크 0~1, 저장분)
-function FuelService:Get(player: Player): (number, number)
-	local st = stateOf(player)
-	return st.tank, st.reserve
+-- 탱크 (0~1)
+function FuelService:Get(player: Player): number
+	return stateOf(player).tank
 end
 
 function FuelService:Init(services)
 	PlaneService = services.PlaneService
 	CargoService = services.CargoService
 	IslandService = services.IslandService
+	SurvivalService = services.SurvivalService
 end
 
 function FuelService:Start()

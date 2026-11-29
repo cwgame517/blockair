@@ -606,6 +606,34 @@ function SurvivalService:GetStormRadius(): number?
 	return stormRadius
 end
 
+-- 연료가 0 이 되면 탈락인가: 서바이벌 중이고 섬 붕괴로 격납고가 닫힌 뒤 (갈 곳이 없음)
+function SurvivalService:FuelOutEliminates(): boolean
+	return active and stormRadius ~= nil
+end
+
+-- 연료 바닥으로 탈락 (FuelService): 화물 일부가 상자로 떨어지고 바로 관전
+function SurvivalService:EliminateFuel(player: Player)
+	local s = scoreOf(player)
+	local model = PlaneService:Get(player)
+	local pos = model and model:GetPivot().Position
+	local data = DataService:Get(player)
+	local level = data and data.level or 1
+	local count = CargoService:GetCount(player)
+	local ratio = if level < S.protectedBelowLevel or count < S.protectedBelowCargo then S.protectedDropRatio else S.dropRatio
+	local items, n = CargoService:TakeFraction(player, ratio)
+	if n > 0 and pos then
+		ExpeditionService:AddStat(player, "lost", n)
+		makeBox(pos, items, n, nil)
+	end
+	s.deaths += 1
+	s.respawnAt = nil
+	s.spectating = true
+	PlaneService:Despawn(player, true)
+	Net.event("Survival"):FireAllClients("kill", "연료 바닥", player.DisplayName)
+	Net.event("Survival"):FireClient(player, "spectate", n, "fuel")
+	notify(player, "연료가 떨어졌어요! 격납고가 닫혀서 탈락이에요", true)
+end
+
 -- 봇이 격추됨 (BotService): 상자 떨어뜨리고, 격추한 사람에게 점수
 function SurvivalService:OnBotDown(name: string, pos: Vector3, cargo: { [number]: number }, attacker: any)
 	local owner = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker else nil

@@ -15,6 +15,7 @@ local Upgrades = Config.Upgrades
 local MiningService = {}
 
 local DataService: any
+local FuelCrystalService: any
 local PlaneService: any
 local IslandService: any
 local CargoService: any
@@ -124,12 +125,19 @@ local function onDrop(player: Player)
 	local start, vel = Trajectory.launch(root.Position, root.AssemblyLinearVelocity)
 	Net.event("BombDropped"):FireAllClients(player.UserId, start, vel)
 	local hit, t = Trajectory.impact(IslandService:GetGrid(), start, vel)
+	-- 연료 결정에 맞으면 연료 (7단계). 결정은 하늘에 떠 있으니 땅에 닿기 전까지 (못 닿으면 3초)
+	if FuelCrystalService then
+		FuelCrystalService:CheckBomb(player, function(tt: number): Vector3
+			return Trajectory.at(start, vel, tt)
+		end, if hit then t else 3)
+	end
 	if hit then
 		task.delay(t, explode, player, hit, radius, power)
 	end
 end
 
 function MiningService:Init(services)
+	FuelCrystalService = services.FuelCrystalService
 	DataService = services.DataService
 	PlaneService = services.PlaneService
 	IslandService = services.IslandService

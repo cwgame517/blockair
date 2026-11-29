@@ -4,7 +4,7 @@
 -- 그래서 서버는 씨앗만 알려 주고, 클라이언트가 직접 만들어 그린다 (내려받을 것이 거의 없음).
 --
 -- 순서: 1) 노이즈로 섬 모양(위는 언덕, 아래는 뾰족한 뿌리)  2) 깊이별 바탕 층
---       3) 광맥(석탄·구리·금광석…)  4) 나무
+--       3) 광맥(구리·금광석…)  4) 나무
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)

@@ -31,6 +31,7 @@ local boardFoot: TextLabel
 local respawnUntil: number? = nil
 local respawnLost = 0
 local spectating = false
+local spectateWhy: string? = nil
 local flashText: string? = nil
 local flashUntil = 0
 local boardUntil: number? = nil
@@ -180,6 +181,7 @@ local function onEvent(kind: string, a: any, b: any)
 		respawnUntil = nil
 		spectating = true
 		respawnLost = a or respawnLost
+		spectateWhy = b
 	elseif kind == "respawned" then
 		respawnUntil = nil
 		spectating = false
@@ -218,7 +220,8 @@ local function update()
 		bigLabel.Text = `격추됐어요! {lost}{left}초 뒤 다시 출격`
 		bigLabel.TextColor3 = Color3.new(1, 1, 1)
 	elseif spectating then
-		bigLabel.Text = "격추됐어요! 관전 중\n경기가 끝나면 결과가 나와요"
+		bigLabel.Text = if spectateWhy == "fuel" then "연료가 떨어져 탈락! 관전 중\n경기가 끝나면 결과가 나와요"
+			else "격추됐어요! 관전 중\n경기가 끝나면 결과가 나와요"
 		bigLabel.TextColor3 = Color3.fromRGB(200, 210, 230)
 	elseif flashText and t < flashUntil then
 		bigLabel.Text = flashText

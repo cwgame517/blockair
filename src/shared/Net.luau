@@ -25,7 +25,7 @@ local EVENTS = {
 	"RunResult", -- 서버 → 클라: 원정 결과 { mined, lost, deposited, coins, xp, levelFrom, levelTo }
 	"Hangar", -- 서버 → 클라 (섬): 격납고 일 ("deposit", 개수) | ("repairStart", 초) | ("repairStop") | ("repairDone")
 	"EditorState", -- 서버 → 클라 (허브): 에디터 상태가 바뀜 (테스트 명령으로 블록을 받았을 때 등)
-	"Fuel", -- 서버 → 주인 (섬): 연료 { tank(0~1), reserve(탱크 몇 개 분량), gliding }
+	"Fuel", -- 서버 → 주인 (섬): 연료 { tank(0~1), reserve(늘 0), gliding, towIn }
 	"WeaponFire", -- 클라 → 서버 (섬): 무기 한 발 (조준 방향 Vector3)
 	"Missile", -- 서버 → 모두 (섬): 미사일 발사 (번호, 시작 위치, 속도, 노리는 모델 또는 nil, 적이 쏜 것인지)
 	"MissileEnd", -- 서버 → 모두 (섬): 미사일이 터지거나 사라짐 (번호, 위치)
@@ -33,6 +33,7 @@ local EVENTS = {
 	"MobShot", -- 서버 → 모두 (섬): 몹이 쏨 (몹 모델, 노린 모델, 무기, 맞았는지)
 	"MobReward", -- 서버 → 보상 받는 사람 (섬): (몹 이름, 코인, XP)
 	"Boss", -- 서버 → 모두 (섬): 보스 소식 ("appear" | "dead", 이름)
+	"FuelCrystal", -- 서버 → 먹은 사람 (섬): 연료 결정을 먹음 (위치, 채운 양 0~1)
 	"Survival", -- 서버 → 클라 (섬): 서바이벌 소식 ("start" | "pvp" | "kill", 격추한 이름, 격추된 이름 | "respawn", 초 | "spectate" | "respawned" | "end", 순위표, 허브까지 초)
 }
 

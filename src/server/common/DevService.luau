@@ -11,7 +11,7 @@
 --   /freepass     (허브) 자유틀 게임패스를 가진 것처럼 켜기/끄기
 --   /allblocks 20 (허브) 36종 블록을 종류마다 20개씩 창고에 넣기 (에디터 테스트)
 --   /fuel 10      (섬) 연료 탱크를 10% 로 (0 이면 바로 활공)
---   /reserve 50   (섬) 연료 저장분에 50% 더하기 (자동 충전 테스트)
+--   /crystal      (섬) 내 앞에 연료 결정 하나 (지나가면 연료 +35%)
 --   /mob drone    (섬) 내 앞에 몹 하나 (drone · turret · thief · shield)
 --   /boss         (섬) 섬 수호자 바로 나오게
 --   /killall      (섬) 몹 모두 없애기 (보상 없음)
@@ -41,6 +41,7 @@ local FuelService
 local MobService
 local SurvivalService
 local BotService
+local FuelCrystalService
 local MatchService
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
@@ -199,18 +200,26 @@ local function onChat(player: Player, message: string)
 		PlaneService:Damage(player, if arg ~= "" then n else 300, true)
 		local hp, maxHp = PlaneService:GetHp(player)
 		print(`[Dev] {player.Name} HP {hp or 0}/{maxHp or 0}`)
-	elseif cmd == "fuel" or cmd == "reserve" then
+	elseif cmd == "fuel" then
 		if not FuelService then
-			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
+			print("[Dev] /fuel 은 원정 섬에서만 됩니다")
 			return
 		end
-		if cmd == "fuel" then
-			FuelService:SetTank(player, if arg ~= "" then n else 100)
-		else
-			FuelService:AddReserve(player, (if arg ~= "" then n else 50) / 100)
+		FuelService:SetTank(player, if arg ~= "" then n else 100)
+		print(`[Dev] {player.Name} 연료 {math.floor(FuelService:Get(player) * 100 + 0.5)}%`)
+	elseif cmd == "crystal" then
+		if not FuelCrystalService then
+			print("[Dev] /crystal 은 원정 섬에서만 됩니다")
+			return
 		end
-		local tank, reserve = FuelService:Get(player)
-		print(`[Dev] {player.Name} 연료 {math.floor(tank * 100 + 0.5)}%, 저장 {math.floor(reserve * 100 + 0.5)}%`)
+		local model = PlaneService:Get(player)
+		local root = model and model.PrimaryPart
+		if not root then
+			print("[Dev] /crystal 은 날고 있을 때")
+			return
+		end
+		FuelCrystalService:SpawnAt(root.Position + root.CFrame.LookVector * 60)
+		print("[Dev] 연료 결정 하나 (앞 60 스터드)")
 	elseif cmd == "stats" then
 		local d = DataService:Get(player)
 		if d then
@@ -233,6 +242,7 @@ function DevService:Init(services)
 	MobService = services.MobService -- 섬에만 있음
 	SurvivalService = services.SurvivalService -- 섬에만 있음
 	BotService = services.BotService -- 섬에만 있음
+	FuelCrystalService = services.FuelCrystalService -- 섬에만 있음
 	MatchService = services.MatchService -- 허브에만 있음
 end
 
