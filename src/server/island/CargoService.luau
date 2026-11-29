@@ -1,6 +1,6 @@
 --!strict
 -- 화물칸: 캔 몸통 블록이 들어가는 곳. 가득 차면 더 못 담고 블록은 사라진다.
--- 보물(금광석·보석)은 화물칸 대신 바로 코인, 연료 블록(석탄·석유·우라늄)은 연료 저장분으로 (FuelService).
+-- 보물(금광석·보석)은 화물칸 대신 바로 코인. (연료 블록은 7단계에서 없앰 → 하늘의 연료 결정)
 -- 비행기 아래에 작은 상자가 매달려 차오를수록 커지고, 가득 차면 금빛이 된다 (남들도 보임).
 -- 격납고의 빛나는 구역에 들어가면 화물이 창고(저장 데이터 inventory)로 맡겨진다 (HangarService).
 -- 맡기지 않고 허브로 돌아가거나 게임을 나가면 화물은 사라진다.
@@ -22,7 +22,6 @@ local DataService: any
 local PlaneService: any
 local ProgressService: any
 local ExpeditionService: any
-local FuelService: any
 local cargo: { [Player]: Cargo } = {}
 
 local function stateOf(player: Player): Cargo
@@ -94,7 +93,6 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 	local cap = CargoService:GetCap(player)
 	local result = {}
 	local coins = 0
-	local fuel = 0
 	local lost = false
 	for _, it in items do
 		local idx, id = it[1], it[2]
@@ -102,8 +100,6 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 		local ok = true
 		if info and info.kind == "treasure" then
 			coins += info.coins or 0
-		elseif info and info.kind == "fuel" then
-			fuel += info.fuel or 0 -- 화물칸을 차지하지 않고 연료 저장분으로
 		elseif c.count < cap then
 			c.count += 1
 			c.items[id] = (c.items[id] or 0) + 1
@@ -127,9 +123,6 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 	end
 	if coins > 0 then
 		ProgressService:AddCoins(player, coins)
-	end
-	if fuel > 0 then
-		FuelService:AddReserve(player, fuel)
 	end
 	if lost and os.clock() - c.warnedAt > FULL_WARN_INTERVAL then
 		c.warnedAt = os.clock()
@@ -186,6 +179,65 @@ function CargoService:LoseFraction(player: Player, ratio: number): number
 	return n
 end
 
+-- 서바이벌 격추: 화물의 ratio 만큼을 꺼내 돌려준다 ({ [블록 id] = 개수 }, 개수 합). 낙하산 상자에 담긴다
+function CargoService:TakeFraction(player: Player, ratio: number): ({ [number]: number }, number)
+	local c = cargo[player]
+	local out: { [number]: number } = {}
+	if not c or c.count == 0 then
+		return out, 0
+	end
+	local n = math.min(c.count, math.floor(c.count * ratio + 0.5))
+	local rng = Random.new()
+	for _ = 1, n do
+		local ids = {}
+		for id, k in c.items do
+			if k > 0 then
+				table.insert(ids, id)
+			end
+		end
+		if #ids == 0 then
+			break
+		end
+		local id = ids[rng:NextInteger(1, #ids)]
+		c.items[id] -= 1
+		if c.items[id] <= 0 then
+			c.items[id] = nil
+		end
+		c.count -= 1
+		out[id] = (out[id] or 0) + 1
+	end
+	push(player)
+	return out, n
+end
+
+-- 낙하산 상자 줍기: 화물칸에 들어가는 만큼만 담고, 못 담은 것을 돌려준다 (상자에 남음)
+function CargoService:AddFromBox(player: Player, items: { [number]: number }, from: Vector3): ({ [number]: number }, number)
+	local c = stateOf(player)
+	local free = CargoService:GetCap(player) - c.count
+	local left: { [number]: number } = {}
+	local fx = {}
+	local taken = 0
+	for id, k in items do
+		local take = math.clamp(free - taken, 0, k)
+		if take > 0 then
+			c.items[id] = (c.items[id] or 0) + take
+			taken += take
+			for _ = 1, math.min(take, 12) do -- 날아오는 연출은 몇 개만
+				table.insert(fx, { #fx + 1, id, true })
+			end
+		end
+		if k - take > 0 then
+			left[id] = k - take
+		end
+	end
+	c.count += taken
+	if taken > 0 then
+		Net.event("BlockLoot"):FireClient(player, fx, from)
+		push(player)
+	end
+	return left, taken
+end
+
 -- 지금 화물칸에 든 블록 수
 function CargoService:GetCount(player: Player): number
 	local c = cargo[player]
@@ -197,7 +249,6 @@ function CargoService:Init(services)
 	PlaneService = services.PlaneService
 	ProgressService = services.ProgressService
 	ExpeditionService = services.ExpeditionService
-	FuelService = services.FuelService
 end
 
 function CargoService:Start()

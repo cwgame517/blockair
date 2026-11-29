@@ -64,6 +64,7 @@ local startTime = 0
 local nextDroneAt = math.huge -- 다음 드론이 나올 수 있는 시각 (한 마리 나올 때마다, 격추될 때마다 늦춰짐)
 local bossSpawned = false
 local autoSpawn = true -- false 면 몹이 저절로 나오지 않음 (테스트 명령 /nomob)
+local survival = false -- 서바이벌 모드: 터렛만 (드론·도둑·보호막 드론·보스 없음)
 local rng = Random.new()
 
 local function islandRadius(): number
@@ -771,9 +772,20 @@ function MobService:ToggleAuto(): boolean
 	return autoSpawn
 end
 
+-- 서바이벌 모드로 바꾸기: 몹을 모두 없애고 터렛만 다시 놓는다 (기획서 6장: 서바이벌은 터렛만)
+function MobService:SetSurvival()
+	survival = true
+	MobService:ClearAll()
+	if autoSpawn then
+		for _ = 1, densityCount() do
+			spawnTurret()
+		end
+	end
+end
+
 -- 1초마다: 드론 다시 내보내기, 보스 등장 조건
 local function manage(now: number)
-	if not autoSpawn then
+	if not autoSpawn or survival then
 		return
 	end
 	local cap = math.min(densityCount(), #Players:GetPlayers())
@@ -811,7 +823,7 @@ function MobService:Start()
 	-- 처음 배치: 터렛(밀도만큼), 드론 자리(밀도만큼, 동시엔 인원 수까지), 광석 도둑 2~3, 보호막 드론
 	local n = densityCount()
 	task.delay(2, function()
-		if not autoSpawn then
+		if not autoSpawn or survival then
 			return
 		end
 		for _ = 1, n do

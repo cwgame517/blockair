@@ -379,13 +379,10 @@ function IslandHUD.SetHp(hp: number, maxHp: number)
 		else RED
 end
 
--- 연료: tank 0~1, reserve 저장분(탱크 몇 개 분량), gliding 활공 중
-function IslandHUD.SetFuel(tank: number, reserve: number, gliding: boolean, towIn: number?)
+-- 연료: tank 0~1, gliding 활공 중 (reserve 는 7단계부터 안 씀, 늘 0)
+function IslandHUD.SetFuel(tank: number, _reserve: number, gliding: boolean, towIn: number?)
 	local pct = math.floor(tank * 100 + 0.5)
 	local text = if gliding then `연료 0%  자동 입고 {towIn or 0}초` else `연료 {pct}%`
-	if reserve > 0 then
-		text ..= `  +{math.floor(reserve * 100 + 0.5)}%`
-	end
 	fuelLabel.Text = text
 	fuelBar.set(tank)
 	local low = tank < Config.Fuel.LOW_WARN

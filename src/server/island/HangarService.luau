@@ -25,6 +25,8 @@ local ExpeditionService: any
 local FuelService: any
 local centers: { Vector3 } = {} -- 각 격납고 발판 윗면 가운데
 local states: { [Player]: State } = {}
+local closed: { [number]: boolean } = {} -- 서바이벌 섬 붕괴로 닫힌 격납고 (맡기기·수리·보호 안 됨)
+local models: { [number]: Model } = {}
 
 local function part(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, parent: Instance): Part
 	local p = Instance.new("Part")
@@ -45,6 +47,7 @@ local function buildOne(index: number, center: Vector3, folder: Instance)
 	local model = Instance.new("Model")
 	model.Name = "Hangar" .. index
 	model.Parent = folder
+	models[index] = model
 
 	local toIsland = (Vector3.new(0, center.Y, 0) - center).Unit
 	local facing = CFrame.lookAt(center, center + toIsland) -- 섬 쪽을 본다
@@ -123,13 +126,43 @@ local function build()
 end
 
 local function inZone(pos: Vector3): boolean
-	for _, c in centers do
+	for i, c in centers do
 		local dx, dz = pos.X - c.X, pos.Z - c.Z
-		if dx * dx + dz * dz <= Hangars.ZONE_RADIUS ^ 2 and pos.Y >= c.Y - 4 and pos.Y <= c.Y + Hangars.ZONE_HEIGHT then
+		if not closed[i] and dx * dx + dz * dz <= Hangars.ZONE_RADIUS ^ 2 and pos.Y >= c.Y - 4 and pos.Y <= c.Y + Hangars.ZONE_HEIGHT then
 			return true
 		end
 	end
 	return false
+end
+
+-- 서바이벌: 격납고 닫기/열기. 닫히면 빛 기둥이 빨갛게 바뀌고 이름표가 "닫힘"
+function HangarService:SetClosed(index: number, on: boolean)
+	if (closed[index] == true) == on then
+		return
+	end
+	closed[index] = on or nil
+	local model = models[index]
+	if not model then
+		return
+	end
+	local color = if on then Color3.fromRGB(255, 80, 70) else Hangars.ZONE_COLOR
+	for _, name in { "Zone", "Ring" } do
+		local p = model:FindFirstChild(name) :: BasePart?
+		if p then
+			p.Color = color
+		end
+	end
+	local zone = model:FindFirstChild("Zone")
+	local tag = zone and zone:FindFirstChild("Tag")
+	local label = tag and tag:FindFirstChildOfClass("TextLabel")
+	if label then
+		label.Text = if on then "격납고 닫힘" else "격납고"
+		label.TextColor3 = color
+	end
+end
+
+function HangarService:IsClosed(index: number): boolean
+	return closed[index] == true
 end
 
 local function stopRepair(player: Player, st: State)
@@ -150,6 +183,9 @@ local function tick()
 		local model = PlaneService:Get(player)
 		local root = model and model.PrimaryPart
 		local inside = root ~= nil and inZone(root.Position)
+		if model and (model:GetAttribute("Safe") == true) ~= inside then
+			model:SetAttribute("Safe", inside) -- 열린 격납고 안: PvP 로 맞지 않고, 쏘지도 못함
+		end
 		if not inside then
 			if st.inside then
 				Net.event("Hangar"):FireClient(player, "leave")

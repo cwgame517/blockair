@@ -10,12 +10,14 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 
 local ARRIVE_DELAY = 1.5 -- 캐릭터가 나타난 뒤 비행기에 태우기까지
 local HOME_COOLDOWN = 3
 local HOME_CONFIRM_TIME = 6 -- 화물이 있을 때 "한 번 더 누르면 출발" 을 기다리는 시간
 
 local ExpeditionService = {}
+ExpeditionService.StatAdded = Signal.new() -- (player, key, n) 서바이벌 점수가 듣는다
 
 local DataService: any
 local PlaneService: any
@@ -28,6 +30,7 @@ local warnedAt: { [Player]: number } = {}
 type Run = {
 	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
 	kills: number, startedAt: number, awarded: boolean,
+	extra: { [string]: any }?, -- 서바이벌 결과 (등수·점수)
 }
 local runs: { [Player]: Run } = {}
 
@@ -43,6 +46,15 @@ function ExpeditionService:AddStat(player: Player, key: string, n: number)
 	local run = runs[player] :: any
 	if run and n ~= 0 then
 		run[key] += n
+		ExpeditionService.StatAdded:Fire(player, key, n)
+	end
+end
+
+-- 결과 화면에 더 보여 줄 값 (서바이벌: mode, rank, players, score)
+function ExpeditionService:SetExtra(player: Player, extra: { [string]: any })
+	local run = runs[player]
+	if run then
+		run.extra = extra
 	end
 end
 
@@ -53,7 +65,7 @@ local function resultOf(player: Player): any?
 	if not run or not data then
 		return nil
 	end
-	return {
+	local out = {
 		mined = run.mined,
 		lost = run.lost + CargoService:GetCount(player),
 		deposited = run.deposited,
@@ -63,6 +75,12 @@ local function resultOf(player: Player): any?
 		levelFrom = run.levelFrom,
 		levelTo = data.level,
 	}
+	if run.extra then
+		for k, v in run.extra do
+			(out :: any)[k] = v
+		end
+	end
+	return out
 end
 
 -- 원정 XP 주기 (한 판에 한 번)
@@ -85,7 +103,7 @@ local function writeResult(player: Player)
 	awardXp(player)
 	local data = DataService:Get(player)
 	local result = resultOf(player)
-	if data and result and (result.mined > 0 or result.kills > 0) then
+	if data and result and (result.mined > 0 or result.kills > 0 or result.mode ~= nil) then
 		data.lastRun = result
 	end
 end
@@ -134,20 +152,7 @@ function ExpeditionService:Start()
 		end
 		lastHome[player] = now
 		warnedAt[player] = nil
-		awardXp(player)
-		if RunService:IsStudio() then
-			-- Studio 에서는 이동이 안 되니 결과 화면만 미리 보여 준다
-			Net.event("RunResult"):FireClient(player, resultOf(player))
-		end
-		writeResult(player)
-		TravelService:Send(player, "hub")
-		if RunService:IsStudio() then
-			-- Studio 는 이동하지 않고 남으니 여기서 새 원정을 시작한 것으로 친다 (원정 XP 를 다시 시험할 수 있게)
-			local data = DataService:Get(player)
-			if data then
-				runs[player] = newRun(data.level)
-			end
-		end
+		ExpeditionService:FinishRun(player)
 	end)
 	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
 		runs[player] = newRun(data.level)
@@ -162,6 +167,24 @@ function ExpeditionService:Start()
 		lastHome[player] = nil
 		warnedAt[player] = nil
 	end)
+end
+
+-- 원정 끝내고 허브로 (허브로 버튼, 서바이벌 경기 끝). 결과를 적고 이동한다
+function ExpeditionService:FinishRun(player: Player)
+	awardXp(player)
+	if RunService:IsStudio() then
+		-- Studio 에서는 이동이 안 되니 결과 화면만 미리 보여 준다
+		Net.event("RunResult"):FireClient(player, resultOf(player))
+	end
+	writeResult(player)
+	TravelService:Send(player, "hub")
+	if RunService:IsStudio() then
+		-- Studio 는 이동하지 않고 남으니 여기서 새 원정을 시작한 것으로 친다 (원정 XP 를 다시 시험할 수 있게)
+		local data = DataService:Get(player)
+		if data then
+			runs[player] = newRun(data.level)
+		end
+	end
 end
 
 return ExpeditionService

@@ -72,33 +72,54 @@ local function failed(player: Player, why: string)
 	notify(player, "이동하지 못했어요. 잠시 후 다시 해 주세요.", true)
 end
 
--- dest: "island" (원정 섬, 나만의 새 서버) | "hub"
-function TravelService:Send(player: Player, dest: string)
-	if traveling[player] then
+-- dest: "island" (원정 섬, 새 서버) | "hub". data: 섬 서버에 넘길 값 (예: { mode = "survival" })
+function TravelService:Send(player: Player, dest: string, data: { [string]: any }?)
+	TravelService:SendGroup({ player }, dest, data)
+end
+
+-- 여러 명을 같은 새 서버로 (서바이벌: 대기열에 모인 사람 모두 같은 섬으로)
+function TravelService:SendGroup(group: { Player }, dest: string, data: { [string]: any }?)
+	local list = {}
+	for _, p in group do
+		if p.Parent and not traveling[p] then
+			table.insert(list, p)
+		end
+	end
+	if #list == 0 then
 		return
 	end
 	if RunService:IsStudio() then
-		notify(player, "Studio 테스트에서는 플레이스 이동이 안 돼요. 게시 후 Roblox 앱에서 해 보세요.", true)
+		for _, p in list do
+			notify(p, "Studio 테스트에서는 플레이스 이동이 안 돼요. 게시 후 Roblox 앱에서 해 보세요.", true)
+		end
 		return
 	end
 	local placeId = targetOf(dest)
 	if not placeId then
-		notify(player, if dest == "island" then "원정 섬 플레이스를 찾지 못했어요." else "허브 플레이스를 찾지 못했어요.", true)
+		for _, p in list do
+			notify(p, if dest == "island" then "원정 섬 플레이스를 찾지 못했어요." else "허브 플레이스를 찾지 못했어요.", true)
+		end
 		return
 	end
-	traveling[player] = true
-	notify(player, if dest == "island" then "하늘 섬으로 출발!" else "허브로 돌아가요")
-
-	services.PlaneService:Despawn(player, false)
-	services.DataService:SaveAndRelease(player)
+	for _, p in list do
+		traveling[p] = true
+		notify(p, if dest == "island" then "하늘 섬으로 출발!" else "허브로 돌아가요")
+		services.PlaneService:Despawn(p, false)
+		services.DataService:SaveAndRelease(p)
+	end
 
 	local options = Instance.new("TeleportOptions")
 	options.ShouldReserveServer = dest == "island"
+	if data then
+		options:SetTeleportData(data)
+	end
 	local ok, err = pcall(function()
-		TeleportService:TeleportAsync(placeId, { player }, options)
+		TeleportService:TeleportAsync(placeId, list, options)
 	end)
 	if not ok then
-		failed(player, tostring(err))
+		for _, p in list do
+			failed(p, tostring(err))
+		end
 	end
 end
 

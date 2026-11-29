@@ -42,13 +42,10 @@ return {
 	-- 광맥: 지름 96 섬 기준 개수. minDepth~maxDepth 깊이에 size 칸 정도로 뭉친다.
 	-- block 은 Blocks 또는 MapBlocks 의 key
 	ORES = {
-		{ block = "coal", veins = 14, minDepth = 2, maxDepth = 14, size = 7 },
 		{ block = "Copper_1", veins = 10, minDepth = 5, maxDepth = 22, size = 6 },
 		{ block = "goldOre", veins = 7, minDepth = 6, maxDepth = 30, size = 4 },
-		{ block = "oil", veins = 5, minDepth = 10, maxDepth = 30, size = 6 },
 		{ block = "Iron_1", veins = 8, minDepth = 14, maxDepth = 99, size = 5 },
 		{ block = "gem", veins = 4, minDepth = 18, maxDepth = 99, size = 3 },
-		{ block = "uranium", veins = 3, minDepth = 20, maxDepth = 99, size = 3 },
 		{ block = "bigGem", veins = 1, minDepth = 26, maxDepth = 99, size = 2 },
 	},
 }

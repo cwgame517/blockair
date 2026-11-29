@@ -38,6 +38,23 @@ function Combat.pvpBonus(upgrades: any, id: string): number
 	return math.min(t[math.clamp(step, 1, #t)], 0.2)
 end
 
+-- 좋은 블록 보너스 (PvP): 비행기 블록 채굴력이 높을수록 최대 +10% (나무 = 0)
+function Combat.blockBonus(minePower: number?): number
+	local mp = math.max(minePower or 1, 1)
+	return math.clamp(math.log(mp) / math.log(30), 0, 1) * 0.1
+end
+
+-- PvP 피해 보너스 합: 무기 강화 + 좋은 블록, 합쳐서 최대 +20%
+function Combat.pvpTotalBonus(upgrades: any, id: string, minePower: number?): number
+	return math.min(Combat.pvpBonus(upgrades, id) + Combat.blockBonus(minePower), 0.2)
+end
+
+-- PvP 한 발 피해: 무기 기본 피해 × (1 + 보너스). 무기 칸 수는 곱하지 않는다 (큰 틀과 작은 틀 차이를 작게)
+function Combat.pvpDamage(id: string, upgrades: any, minePower: number?): number
+	local w = Combat.weapon(id)
+	return w.damage * (1 + Combat.pvpTotalBonus(upgrades, id, minePower))
+end
+
 -- 한 발 피해 (몹에게): 무기 피해 × 무기 칸 수 × (1 + 강화)
 function Combat.shotDamage(id: string, slots: number, upgrades: any): number
 	local w = Combat.weapon(id)
@@ -104,6 +121,41 @@ function Combat.mobTargets(): { Target }
 	for _, m in folder:GetChildren() do
 		if m:IsA("Model") and m.PrimaryPart and (m:GetAttribute("HP") :: number? or 0) > 0 then
 			table.insert(list, { model = m, pos = m.PrimaryPart.Position, radius = m:GetAttribute("Radius") :: number? or 4 })
+		end
+	end
+	return list
+end
+
+-- 지금 서로 쏠 수 있나 (서바이벌, 준비 시간이 지난 뒤). 서버가 ReplicatedStorage 속성 PvP 로 알려 준다
+function Combat.pvpOn(): boolean
+	return ReplicatedStorage:GetAttribute("PvP") == true
+end
+
+-- 다른 비행기 목록 (사람 비행기 workspace.Planes + 봇 workspace.Bots). mine 은 뺀다.
+-- 무적(다시 나온 직후)·안전(열린 격납고 안)인 비행기도 뺀다
+function Combat.planeTargets(mine: Model?): { Target }
+	local list: { Target } = {}
+	for _, name in { "Planes", "Bots" } do
+		local folder = workspace:FindFirstChild(name)
+		if not folder then
+			continue
+		end
+		for _, m in folder:GetChildren() do
+			if m ~= mine and m:IsA("Model") and m.PrimaryPart and (m:GetAttribute("HP") :: number? or 0) > 0
+				and m:GetAttribute("Invincible") ~= true and m:GetAttribute("Safe") ~= true then
+				table.insert(list, { model = m, pos = m.PrimaryPart.Position, radius = m:GetAttribute("HitRadius") :: number? or 6 })
+			end
+		end
+	end
+	return list
+end
+
+-- 내가 노릴 수 있는 모든 적 (몹 + PvP 가 켜져 있으면 다른 비행기)
+function Combat.enemyTargets(mine: Model?): { Target }
+	local list = Combat.mobTargets()
+	if Combat.pvpOn() and not (mine and mine:GetAttribute("Safe") == true) then
+		for _, t in Combat.planeTargets(mine) do
+			table.insert(list, t)
 		end
 	end
 	return list

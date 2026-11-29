@@ -11,12 +11,20 @@
 --   /freepass     (허브) 자유틀 게임패스를 가진 것처럼 켜기/끄기
 --   /allblocks 20 (허브) 36종 블록을 종류마다 20개씩 창고에 넣기 (에디터 테스트)
 --   /fuel 10      (섬) 연료 탱크를 10% 로 (0 이면 바로 활공)
---   /reserve 50   (섬) 연료 저장분에 50% 더하기 (자동 충전 테스트)
+--   /crystal      (섬) 내 앞에 연료 결정 하나 (지나가면 연료 +35%)
 --   /mob drone    (섬) 내 앞에 몹 하나 (drone · turret · thief · shield)
 --   /boss         (섬) 섬 수호자 바로 나오게
 --   /killall      (섬) 몹 모두 없애기 (보상 없음)
 --   /nomob        (섬) 몹이 저절로 나오는 것 끄기/켜기 (끌 때 몹 모두 없앰. /mob 으로 하나씩 테스트)
 --   /god          (섬) 무적 켜기/끄기 (몹에게 맞아도 HP 그대로, /hurt 는 됨)
+--   ── 7단계 서바이벌 ──
+--   /survival     (섬) 서바이벌 경기를 바로 시작 (이미 하는 중이면 처음부터)
+--   /bot 3        (섬) PvP 상대 봇 3대 (0 이면 모두 없앰). 봇을 격추하면 화물 상자가 떨어짐
+--   /botfire      (섬) 봇이 쏘는 것 끄기/켜기 (상자 줍기만 시험할 때)
+--   /collapse     (섬) 섬 붕괴 바로 시작 (남은 시간 6분으로)
+--   /time 130     (섬) 남은 시간을 130초로 (마지막 2분 관전 시험은 /time 125)
+--   /endmatch     (섬) 경기 바로 끝내기 (순위표·결과)
+--   /minplayers 1 (허브) 서바이벌 출발 인원 바꾸기 (혼자서 대기·카운트다운 시험)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -31,6 +39,10 @@ local MiningService
 local EditorService
 local FuelService
 local MobService
+local SurvivalService
+local BotService
+local FuelCrystalService
+local MatchService
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -142,24 +154,72 @@ local function onChat(player: Player, message: string)
 			MobService:ClearAll()
 			print("[Dev] 몹 모두 없앰")
 		end
+	elseif cmd == "survival" or cmd == "collapse" or cmd == "time" or cmd == "endmatch" then
+		if not SurvivalService then
+			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
+			return
+		end
+		if cmd == "survival" then
+			SurvivalService:StartMatch()
+			print("[Dev] 서바이벌 경기 시작 (봇 상대는 /bot 3)")
+		elseif not SurvivalService:IsActive() then
+			print("[Dev] 서바이벌 경기 중이 아니에요. 먼저 /survival")
+		elseif cmd == "collapse" then
+			SurvivalService:SkipToCollapse()
+			print("[Dev] 섬 붕괴 시작")
+		elseif cmd == "time" then
+			SurvivalService:SetRemaining(if arg ~= "" then math.max(n, 1) else 130)
+			print(`[Dev] 남은 시간 {if arg ~= "" then n else 130}초`)
+		else
+			SurvivalService:EndNow()
+			print("[Dev] 경기 끝")
+		end
+	elseif cmd == "bot" then
+		if not BotService then
+			print("[Dev] /bot 은 원정 섬에서만 됩니다")
+			return
+		end
+		BotService:SetCount(if arg ~= "" then n else 3)
+		print(`[Dev] 봇 {BotService:GetCount()}대{if SurvivalService and not SurvivalService:IsActive() then " (서로 쏘려면 /survival)" else ""}`)
+	elseif cmd == "botfire" then
+		if not BotService then
+			print("[Dev] /botfire 는 원정 섬에서만 됩니다")
+			return
+		end
+		print(`[Dev] 봇 공격 {if BotService:ToggleFire() then "켬" else "끔"}`)
+	elseif cmd == "minplayers" then
+		if not MatchService then
+			print("[Dev] /minplayers 는 허브에서만 됩니다")
+			return
+		end
+		MatchService:SetMinPlayers(if arg ~= "" then n else 4)
+		print(`[Dev] 서바이벌 출발 인원 {MatchService:GetMinPlayers()}명`)
 	elseif cmd == "god" then
 		print(`[Dev] {player.Name} 무적 {if PlaneService:ToggleGod(player) then "켬" else "끔"}`)
 	elseif cmd == "hurt" then
 		PlaneService:Damage(player, if arg ~= "" then n else 300, true)
 		local hp, maxHp = PlaneService:GetHp(player)
 		print(`[Dev] {player.Name} HP {hp or 0}/{maxHp or 0}`)
-	elseif cmd == "fuel" or cmd == "reserve" then
+	elseif cmd == "fuel" then
 		if not FuelService then
-			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
+			print("[Dev] /fuel 은 원정 섬에서만 됩니다")
 			return
 		end
-		if cmd == "fuel" then
-			FuelService:SetTank(player, if arg ~= "" then n else 100)
-		else
-			FuelService:AddReserve(player, (if arg ~= "" then n else 50) / 100)
+		FuelService:SetTank(player, if arg ~= "" then n else 100)
+		print(`[Dev] {player.Name} 연료 {math.floor(FuelService:Get(player) * 100 + 0.5)}%`)
+	elseif cmd == "crystal" then
+		if not FuelCrystalService then
+			print("[Dev] /crystal 은 원정 섬에서만 됩니다")
+			return
 		end
-		local tank, reserve = FuelService:Get(player)
-		print(`[Dev] {player.Name} 연료 {math.floor(tank * 100 + 0.5)}%, 저장 {math.floor(reserve * 100 + 0.5)}%`)
+		local model = PlaneService:Get(player)
+		local root = model and model.PrimaryPart
+		if not root then
+			print("[Dev] /crystal 은 날고 있을 때")
+			return
+		end
+		FuelCrystalService:SpawnAt(root.Position + root.CFrame.LookVector * 60)
+		print("[Dev] 연료 결정 하나 (앞 60 스터드)")
 	elseif cmd == "stats" then
 		local d = DataService:Get(player)
 		if d then
@@ -180,6 +240,10 @@ function DevService:Init(services)
 	EditorService = services.EditorService -- 허브에만 있음
 	FuelService = services.FuelService -- 섬에만 있음
 	MobService = services.MobService -- 섬에만 있음
+	SurvivalService = services.SurvivalService -- 섬에만 있음
+	BotService = services.BotService -- 섬에만 있음
+	FuelCrystalService = services.FuelCrystalService -- 섬에만 있음
+	MatchService = services.MatchService -- 허브에만 있음
 end
 
 function DevService:Start()

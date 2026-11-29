@@ -14,6 +14,7 @@ export type Stats = {
 	weight: number,
 	speedMul: number, -- 무게로 정해지는 속도 배율 (1 = 기준 무게)
 	hp: number,
+	pvpHp: number, -- 서바이벌(PvP) HP: 틀 등급으로만 정해짐 (1000 ~ 1500)
 	maxSpeed: number,
 	minSpeed: number,
 	turnRate: number, -- 도/초
@@ -65,6 +66,7 @@ function PlaneStats.compute(rawDesign: any): Stats
 		weight = weight,
 		speedMul = speedMul,
 		hp = frame.pveBaseHp + hardness * Config.Frames.PVE_HP_PER_HARDNESS,
+		pvpHp = frame.pvpHp,
 		maxSpeed = Flight.BASE_MAX_SPEED * speedMul,
 		minSpeed = Flight.MIN_SPEED,
 		turnRate = Flight.BASE_TURN_RATE * turnMul,

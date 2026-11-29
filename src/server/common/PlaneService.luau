@@ -17,7 +17,9 @@ local CHECK_INTERVAL = 0.5
 local PlaneService = {}
 PlaneService.Spawned = Signal.new() -- (player, model, stats)
 PlaneService.Despawned = Signal.new() -- (player)
-PlaneService.ShotDown = Signal.new() -- (player) HP 가 0 이 됨
+PlaneService.ShotDown = Signal.new() -- (player, attacker, pos) HP 가 0 이 됨. attacker = Player | 봇 Model | nil
+-- 서바이벌(7단계): 다시 탈 수 있는지 묻는 함수. (player) -> (ok, 안 될 때 알림 문구). SurvivalService 가 정한다
+PlaneService.CanSpawn = nil :: ((Player) -> (boolean, string?))?
 PlaneService.Damaged = Signal.new() -- (player, amount)
 
 type Entry = {
@@ -30,6 +32,8 @@ type Entry = {
 	hp: number,
 	maxHp: number,
 	lastHit: number,
+	invincibleUntil: number,
+	tagBar: Frame?,
 }
 
 local DataService: any
@@ -94,10 +98,17 @@ local function updateDamageFx(entry: Entry)
 	end
 end
 
+local function isSurvival(): boolean
+	return ReplicatedStorage:GetAttribute("Mode") == "survival"
+end
+
 local function pushHp(player: Player, entry: Entry)
 	entry.model:SetAttribute("HP", entry.hp)
 	entry.model:SetAttribute("MaxHP", entry.maxHp)
 	updateDamageFx(entry)
+	if entry.tagBar then
+		entry.tagBar.Size = UDim2.fromScale(math.clamp(entry.hp / math.max(entry.maxHp, 1), 0, 1), 1)
+	end
 	Net.event("PlaneHp"):FireClient(player, entry.hp, entry.maxHp)
 end
 
@@ -140,6 +151,41 @@ local function addCombatParts(model: Model, stats: any)
 	fire.Parent = root
 end
 
+-- 서바이벌: 비행기 위에 이름과 HP 막대 (남들에게만 보임). 막대를 돌려준다
+local function addNameTag(player: Player, model: Model): Frame
+	local root = model.PrimaryPart :: BasePart
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "NameTag"
+	tag.Size = UDim2.fromOffset(120, 34)
+	tag.StudsOffsetWorldSpace = Vector3.new(0, (model:GetAttribute("HitRadius") :: number? or 6) + 3, 0)
+	tag.AlwaysOnTop = true
+	tag.MaxDistance = 400
+	tag.LightInfluence = 0
+	tag.PlayerToHideFrom = player
+	local name = Instance.new("TextLabel")
+	name.Size = UDim2.new(1, 0, 0, 20)
+	name.BackgroundTransparency = 1
+	name.Font = Enum.Font.GothamBold
+	name.TextScaled = true
+	name.TextColor3 = Color3.fromRGB(255, 120, 110)
+	name.TextStrokeTransparency = 0.3
+	name.Text = player.DisplayName
+	name.Parent = tag
+	local back = Instance.new("Frame")
+	back.Size = UDim2.new(1, 0, 0, 8)
+	back.Position = UDim2.fromOffset(0, 24)
+	back.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+	back.BorderSizePixel = 0
+	back.Parent = tag
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromScale(1, 1)
+	bar.BackgroundColor3 = Color3.fromRGB(240, 80, 70)
+	bar.BorderSizePixel = 0
+	bar.Parent = back
+	tag.Parent = root
+	return bar
+end
+
 function PlaneService:Despawn(player: Player, sendHome: boolean)
 	local entry = planes[player]
 	if not entry then
@@ -166,13 +212,23 @@ function PlaneService:Despawn(player: Player, sendHome: boolean)
 	end
 end
 
-function PlaneService:Spawn(player: Player): boolean
+-- at: 비행기를 놓을 곳 (없으면 서 있는 곳 위). force: CanSpawn 검사 건너뛰기 (서바이벌이 다시 내보낼 때)
+function PlaneService:Spawn(player: Player, at: CFrame?, force: boolean?): boolean
 	if planes[player] then
 		return false
 	end
 	local hum, hrp = humanoidOf(player)
 	if not hum or not hrp then
 		return false
+	end
+	if PlaneService.CanSpawn and not force then
+		local ok, why = PlaneService.CanSpawn(player)
+		if not ok then
+			if why then
+				Net.event("Notify"):FireClient(player, why, true)
+			end
+			return false
+		end
 	end
 
 	local design = PlaneBuilder.sanitize(designOf(player))
@@ -193,7 +249,7 @@ function PlaneService:Spawn(player: Player): boolean
 		look = Vector3.new(0, 0, -1)
 	end
 	local pos = hrp.Position + Vector3.new(0, Flight.SPAWN_HEIGHT, 0)
-	local cf = CFrame.lookAt(pos, pos + look.Unit)
+	local cf = at or CFrame.lookAt(pos, pos + look.Unit)
 	model:PivotTo(cf)
 	local root = model.PrimaryPart :: BasePart
 	local steer = root:FindFirstChild("Steer") :: AlignOrientation
@@ -204,7 +260,9 @@ function PlaneService:Spawn(player: Player): boolean
 	seat:Sit(hum)
 	root:SetNetworkOwner(player)
 
-	local maxHp = math.floor(stats.hp)
+	-- 서바이벌(PvP)은 틀 등급으로 정해진 HP (1000 ~ 1500, 최대 1.5배 차이). 협동은 블록 단단함 합
+	local survival = isSurvival()
+	local maxHp = math.floor(if survival then stats.pvpHp else stats.hp)
 	local hp = math.clamp(savedHp[player] or maxHp, 1, maxHp)
 	local entry: Entry = {
 		model = model,
@@ -216,6 +274,8 @@ function PlaneService:Spawn(player: Player): boolean
 		hp = hp,
 		maxHp = maxHp,
 		lastHit = 0,
+		invincibleUntil = 0,
+		tagBar = if survival then addNameTag(player, model) else nil,
 	}
 	planes[player] = entry
 	pushHp(player, entry)
@@ -288,13 +348,17 @@ end
 
 -- HP 깎기. 0 이 되면 격추: 비행기가 사라지고 가장 가까운 격납고(스폰)로 돌아간다.
 -- 몹의 무기(CombatService·MobService)와 Studio 테스트 명령 /hurt 가 부른다. 협동 모드는 격추돼도 화물을 잃지 않는다.
-function PlaneService:Damage(player: Player, amount: number, ignoreGod: boolean?)
+-- attacker: 격추한 쪽 (Player 또는 봇 Model). 서바이벌 점수·상자 우선권에 쓴다
+function PlaneService:Damage(player: Player, amount: number, ignoreGod: boolean?, attacker: any?)
 	local entry = planes[player]
 	if not entry or amount <= 0 then
 		return
 	end
 	if godMode[player] and not ignoreGod then
 		return
+	end
+	if os.clock() < entry.invincibleUntil and not ignoreGod then
+		return -- 다시 나온 직후 무적
 	end
 	local dmg = math.max(1, math.floor(amount + 0.5))
 	entry.hp = math.max(0, entry.hp - dmg)
@@ -303,10 +367,61 @@ function PlaneService:Damage(player: Player, amount: number, ignoreGod: boolean?
 	PlaneService.Damaged:Fire(player, dmg)
 	if entry.hp <= 0 then
 		savedHp[player] = nil
-		PlaneService.ShotDown:Fire(player)
+		PlaneService.ShotDown:Fire(player, attacker, entry.model:GetPivot().Position)
 		PlaneService:Despawn(player, true)
-		Net.event("Notify"):FireClient(player, "격추됐어요! 다시 타면 HP 가 가득 차요", true)
+		if not isSurvival() then
+			Net.event("Notify"):FireClient(player, "격추됐어요! 다시 타면 HP 가 가득 차요", true)
+		end
 	end
+end
+
+-- 잠깐 무적 (서바이벌에서 다시 나온 직후). 모델 속성 Invincible 이 켜져 있으면 조준 대상에서도 빠진다
+function PlaneService:SetInvincible(player: Player, seconds: number)
+	local entry = planes[player]
+	if not entry then
+		return
+	end
+	local untilT = os.clock() + seconds
+	entry.invincibleUntil = untilT
+	entry.model:SetAttribute("Invincible", true)
+	task.delay(seconds, function()
+		if planes[player] == entry and entry.invincibleUntil == untilT then
+			entry.model:SetAttribute("Invincible", false)
+		end
+	end)
+end
+
+-- 날고 있는 비행기의 HP 를 지금 모드 기준으로 다시 맞춘다 (서바이벌 시작: PvP HP 로 가득, 이름표).
+-- 내렸다 다시 태우면 좌석에 다시 앉지 못해 비행기가 사라질 수 있어서, 그대로 둔 채 값만 바꾼다
+function PlaneService:RefreshMode(player: Player)
+	local entry = planes[player]
+	if not entry then
+		return
+	end
+	local survival = isSurvival()
+	entry.maxHp = math.floor(if survival then entry.stats.pvpHp else entry.stats.hp)
+	entry.hp = entry.maxHp
+	if survival and not entry.tagBar then
+		entry.tagBar = addNameTag(player, entry.model)
+	end
+	pushHp(player, entry)
+end
+
+-- 기억해 둔 HP 를 모두 지운다 (모드가 바뀌면 HP 기준이 달라짐)
+function PlaneService:ClearSavedHp()
+	table.clear(savedHp)
+end
+
+-- HP 를 최대 HP 의 ratio 만큼 채운다 (연료 결정 덤). 채운 양을 돌려준다
+function PlaneService:Heal(player: Player, ratio: number): number
+	local entry = planes[player]
+	if not entry then
+		return 0
+	end
+	local before = entry.hp
+	entry.hp = math.min(entry.maxHp, entry.hp + math.floor(entry.maxHp * ratio + 0.5))
+	pushHp(player, entry)
+	return entry.hp - before
 end
 
 -- HP 가득 채우기 (격납고 수리)

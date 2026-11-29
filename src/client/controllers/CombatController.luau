@@ -420,7 +420,7 @@ local function step(dt: number)
 	cool(now)
 
 	local aim = FlightController:GetAim() or root.CFrame.LookVector
-	local target = Combat.pickTarget(root.Position, aim, gun.weapon, Combat.mobTargets(), 4)
+	local target = Combat.pickTarget(root.Position, aim, gun.weapon, Combat.enemyTargets(plane), 4)
 	-- 조준 표시
 	if target then
 		local camera = workspace.CurrentCamera
