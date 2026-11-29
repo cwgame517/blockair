@@ -61,7 +61,7 @@ local folder: Folder
 local mobs: { Mob } = {}
 local byModel: { [Model]: Mob } = {}
 local startTime = 0
-local droneSlots: { number } = {} -- 드론이 다시 나올 수 있는 시각들
+local nextDroneAt = math.huge -- 다음 드론이 나올 수 있는 시각 (한 마리 나올 때마다, 격추될 때마다 늦춰짐)
 local bossSpawned = false
 local rng = Random.new()
 
@@ -391,7 +391,7 @@ local function kill(mob: Mob, nearestFallback: boolean)
 			dropOres(mob, who)
 		end
 	elseif mob.kind == "patrolDrone" then
-		table.insert(droneSlots, now + Mobs.DRONE_RESPAWN)
+		nextDroneAt = math.max(nextDroneAt, now + Mobs.DRONE_RESPAWN)
 	elseif mob.def.isBoss then
 		Net.event("Boss"):FireAllClients("dead", mob.def.name)
 	end
@@ -764,9 +764,8 @@ local function manage(now: number)
 	local cap = math.min(densityCount(), #Players:GetPlayers())
 	local alive = countKind("patrolDrone")
 	if alive < cap then
-		table.sort(droneSlots)
-		if droneSlots[1] and droneSlots[1] <= now then
-			table.remove(droneSlots, 1)
+		if now >= nextDroneAt then
+			nextDroneAt = now + Mobs.DRONE_SPAWN_GAP -- 여러 마리가 한꺼번에 나오지 않게
 			spawnMob("patrolDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
 		end
 	end
@@ -800,9 +799,7 @@ function MobService:Start()
 		for _ = 1, n do
 			spawnTurret()
 		end
-		for _ = 1, n do
-			table.insert(droneSlots, os.clock() + 5)
-		end
+		nextDroneAt = os.clock() + Mobs.DRONE_FIRST
 		for _ = 1, rng:NextInteger(Mobs.THIEVES[1], Mobs.THIEVES[2]) do
 			spawnMob("oreThief", randomAir(10, 16))
 		end
