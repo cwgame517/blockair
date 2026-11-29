@@ -10,6 +10,7 @@ local noseMark: Frame
 local speedLabel: TextLabel
 local speedBar: { set: (number) -> () }
 local hint: TextLabel
+local hangarMark: TextLabel
 
 local function ring(parent: Instance, size: number, color: Color3, thickness: number): Frame
 	local f = Instance.new("Frame")
@@ -50,7 +51,39 @@ function FlightHUD.Mount(playerGui: Instance)
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextStrokeTransparency = 0.5
 
+	-- 연료 0(비상 엔진)일 때 가장 가까운 격납고 표시. 화면 밖이면 그쪽 가장자리에 붙는다
+	hangarMark = Widgets.label(gui, "", UDim2.fromOffset(150, 44), UDim2.new(), 18)
+	hangarMark.AnchorPoint = Vector2.new(0.5, 0.5)
+	hangarMark.TextXAlignment = Enum.TextXAlignment.Center
+	hangarMark.TextColor3 = Color3.fromRGB(90, 220, 255)
+	hangarMark.TextStrokeTransparency = 0.2
+	hangarMark.Visible = false
+
 	gui.Parent = playerGui
+end
+
+-- 격납고 표시: pos = 화면 좌표(픽셀), onScreen = 화면 안인지, dist = 거리(스터드). pos 가 nil 이면 숨김
+function FlightHUD.SetHangarMark(pos: Vector2?, onScreen: boolean, dist: number)
+	if not pos then
+		hangarMark.Visible = false
+		return
+	end
+	local view = workspace.CurrentCamera.ViewportSize
+	local margin = 80
+	local p = pos
+	if not onScreen then
+		-- 화면 가운데에서 그 방향으로 가장자리까지
+		local c = view / 2
+		local d = pos - c
+		if d.Magnitude < 1 then
+			d = Vector2.new(0, -1)
+		end
+		local k = math.min((c.X - margin) / math.max(math.abs(d.X), 1e-3), (c.Y - margin) / math.max(math.abs(d.Y), 1e-3))
+		p = c + d * k
+	end
+	hangarMark.Position = UDim2.fromOffset(math.clamp(p.X, margin, view.X - margin), math.clamp(p.Y, margin, view.Y - margin))
+	hangarMark.Text = `{if onScreen then "▼" else "◆"} 격납고\n{math.floor(dist + 0.5)}`
+	hangarMark.Visible = true
 end
 
 -- 아래쪽 조작 안내. nil 이면 숨김 (모바일)

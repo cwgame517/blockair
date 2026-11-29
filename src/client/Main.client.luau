@@ -1,6 +1,7 @@
 --!strict
 -- 클라이언트 시작점. controllers 폴더의 컨트롤러를 모두 Init 한 뒤 Start 한다.
 local Client = script.Parent
+print(`[Client] 버전 {require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Build}`)
 
 local controllers: { [string]: any } = {}
 local order: { string } = {}

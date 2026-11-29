@@ -1,7 +1,8 @@
 --!strict
 -- 원정 섬 격납고 4곳: 섬 가장자리 바깥 동서남북에 섬 크기에 맞춰 놓는다.
--- 하는 일 세 가지: 화물 맡기기(빛나는 구역에 들어가면 바로), 무료 수리(구역 안에서 3초), 재출격 지점(스폰).
--- 착륙은 필요 없다. 날아서 들어가거나 제자리 비행으로 머물면 된다.
+-- 하는 일 네 가지: 화물 맡기기(빛나는 구역에 들어가면 바로), 무료 수리(구역 안에서 3초), 재출격 지점(스폰),
+-- 연료 최소량 무료 보충(탱크가 30% 아래면 30% 까지, 5단계).
+-- 착륙은 필요 없다. 구역에 날아 들어가면 비행기가 그 자리에 멈춘다(FlightController). 다시 조종하면 출발.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,6 +22,7 @@ local PlaneService: any
 local CargoService: any
 local ProgressService: any
 local ExpeditionService: any
+local FuelService: any
 local centers: { Vector3 } = {} -- 각 격납고 발판 윗면 가운데
 local states: { [Player]: State } = {}
 
@@ -149,9 +151,15 @@ local function tick()
 		local root = model and model.PrimaryPart
 		local inside = root ~= nil and inZone(root.Position)
 		if not inside then
+			if st.inside then
+				Net.event("Hangar"):FireClient(player, "leave")
+			end
 			st.inside = false
 			stopRepair(player, st)
 			continue
+		end
+		if not st.inside then
+			Net.event("Hangar"):FireClient(player, "enter") -- 격납고 안: 허브로 버튼이 보임
 		end
 		st.inside = true
 
@@ -165,6 +173,11 @@ local function tick()
 				ExpeditionService:AddStat(player, "deposited", n)
 				ExpeditionService:AddStat(player, "xp", xp)
 			end
+		end
+
+		-- 연료: 최소량까지 무료로 (갇히지 않게)
+		if FuelService:RefillTo(player, Config.Fuel.HANGAR_MIN) then
+			Net.event("Hangar"):FireClient(player, "refuel", math.floor(Config.Fuel.HANGAR_MIN * 100 + 0.5))
 		end
 
 		-- 수리: HP 가 덜 찼고, 맞은 지 5초가 지났으면 3초 뒤 가득
@@ -194,6 +207,7 @@ function HangarService:Init(services)
 	CargoService = services.CargoService
 	ProgressService = services.ProgressService
 	ExpeditionService = services.ExpeditionService
+	FuelService = services.FuelService
 end
 
 function HangarService:Start()

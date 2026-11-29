@@ -41,4 +41,5 @@ for _, name in order do
 	end
 end
 
+print(`[Server] 버전 {require(game:GetService("ReplicatedStorage").Shared.Config).Build}`)
 print(`[Server] 서비스 {#order}개 시작: {table.concat(order, ", ")}`)
