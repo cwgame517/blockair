@@ -15,6 +15,7 @@
 --   /mob drone    (섬) 내 앞에 몹 하나 (drone · turret · thief · shield)
 --   /boss         (섬) 섬 수호자 바로 나오게
 --   /killall      (섬) 몹 모두 없애기 (보상 없음)
+--   /nomob        (섬) 몹이 저절로 나오는 것 끄기/켜기 (끌 때 몹 모두 없앰. /mob 으로 하나씩 테스트)
 --   /god          (섬) 무적 켜기/끄기 (몹에게 맞아도 HP 그대로, /hurt 는 됨)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -123,13 +124,20 @@ local function onChat(player: Player, message: string)
 		ProgressService:SetLevel(player, if arg ~= "" then n else 5)
 		print(`[Dev] {player.Name} 레벨 {ProgressService:GetLevel(player)}`)
 		refreshEditor(player)
+	elseif cmd == "nomob" then
+		if not MobService then
+			print("[Dev] /nomob 은 원정 섬에서만 됩니다")
+			return
+		end
+		local on = MobService:ToggleAuto()
+		print(`[Dev] 몹 자동 등장 {if on then "켬" else "끔 (몹 모두 없앰, /mob 으로 하나씩)"}`)
 	elseif cmd == "boss" or cmd == "killall" then
 		if not MobService then
 			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
 			return
 		end
 		if cmd == "boss" then
-			print(`[Dev] 섬 수호자 {if MobService:SpawnBoss() then "등장" else "이미 나왔음"}`)
+			print(`[Dev] 섬 수호자 {if MobService:SpawnBoss() then "등장" else "이미 있음"}`)
 		else
 			MobService:ClearAll()
 			print("[Dev] 몹 모두 없앰")

@@ -63,6 +63,7 @@ local byModel: { [Model]: Mob } = {}
 local startTime = 0
 local nextDroneAt = math.huge -- 다음 드론이 나올 수 있는 시각 (한 마리 나올 때마다, 격추될 때마다 늦춰짐)
 local bossSpawned = false
+local autoSpawn = true -- false 면 몹이 저절로 나오지 않음 (테스트 명령 /nomob)
 local rng = Random.new()
 
 local function islandRadius(): number
@@ -709,9 +710,19 @@ local UPDATE = {
 
 ------------------------------------------------------------------ 등장 관리
 
+local function countKind(kind: string): number
+	local n = 0
+	for _, m in mobs do
+		if m.kind == kind and not m.dead then
+			n += 1
+		end
+	end
+	return n
+end
+
 function MobService:SpawnBoss(): boolean
-	if bossSpawned then
-		return false
+	if bossSpawned and countKind("guardian") > 0 then
+		return false -- 이미 살아 있음 (잡은 뒤에는 테스트로 다시 부를 수 있음)
 	end
 	bossSpawned = true
 	spawnMob("guardian", Vector3.new(0, 90, 0))
@@ -749,18 +760,22 @@ function MobService:ClearAll()
 	table.clear(mobs)
 end
 
-local function countKind(kind: string): number
-	local n = 0
-	for _, m in mobs do
-		if m.kind == kind and not m.dead then
-			n += 1
-		end
+-- 테스트 명령 /nomob: 몹이 저절로 나오는 것(드론 다시 나오기·보스 자동 등장) 끄기/켜기. 끌 때 몹을 모두 없앤다
+function MobService:ToggleAuto(): boolean
+	autoSpawn = not autoSpawn
+	if not autoSpawn then
+		MobService:ClearAll()
+	else
+		nextDroneAt = os.clock() + Mobs.DRONE_FIRST
 	end
-	return n
+	return autoSpawn
 end
 
 -- 1초마다: 드론 다시 내보내기, 보스 등장 조건
 local function manage(now: number)
+	if not autoSpawn then
+		return
+	end
 	local cap = math.min(densityCount(), #Players:GetPlayers())
 	local alive = countKind("patrolDrone")
 	if alive < cap then
@@ -796,6 +811,9 @@ function MobService:Start()
 	-- 처음 배치: 터렛(밀도만큼), 드론 자리(밀도만큼, 동시엔 인원 수까지), 광석 도둑 2~3, 보호막 드론
 	local n = densityCount()
 	task.delay(2, function()
+		if not autoSpawn then
+			return
+		end
 		for _ = 1, n do
 			spawnTurret()
 		end
