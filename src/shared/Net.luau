@@ -12,7 +12,7 @@ local EVENTS = {
 	"LevelUp", -- 서버 → 클라: 새 레벨
 	"PlaneRequest", -- 클라 → 서버: 비행기 타기(true) / 내리기(false)
 	"Notify", -- 서버 → 클라: 화면 가운데 알림 문구 (문구, 경고인지)
-	"Sortie", -- 클라 → 서버 (허브): 출격 (원정 섬으로 이동)
+	"Sortie", -- 클라 → 서버 (허브): 출격 (모드 "coop" | "survival"). 서바이벌은 4명이 모일 때까지 대기 (다시 누르면 취소)
 	"GoHome", -- 클라 → 서버 (섬): 허브로 돌아가기
 	"BombDrop", -- 클라 → 서버 (섬): 채굴 폭탄 떨어뜨리기
 	"BombDropped", -- 서버 → 모두: 누가 폭탄을 떨어뜨림 (주인 UserId, 시작 위치, 속도)
@@ -33,6 +33,7 @@ local EVENTS = {
 	"MobShot", -- 서버 → 모두 (섬): 몹이 쏨 (몹 모델, 노린 모델, 무기, 맞았는지)
 	"MobReward", -- 서버 → 보상 받는 사람 (섬): (몹 이름, 코인, XP)
 	"Boss", -- 서버 → 모두 (섬): 보스 소식 ("appear" | "dead", 이름)
+	"Survival", -- 서버 → 클라 (섬): 서바이벌 소식 ("start" | "pvp" | "kill", 격추한 이름, 격추된 이름 | "respawn", 초 | "spectate" | "respawned" | "end", 순위표, 허브까지 초)
 }
 
 local FUNCTIONS = {

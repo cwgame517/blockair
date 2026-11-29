@@ -5,7 +5,8 @@
 --     기관포·레이저는 즉시 맞고, 미사일은 서버가 날려 보내 대상에 닿으면 터진다(유도).
 --   몹 미사일도 여기서 날린다 (MobService 가 부름). 비행기가 피하면 안 맞는다.
 --   맞으면 Hit 신호 → 모든 화면에서 맞은 쪽의 피격 구슬이 잠깐 보인다. 블록은 부서지지 않고 HP 막대만 준다.
--- 6단계 협동 섬에서는 플레이어끼리 맞지 않는다 (PvP 는 7단계 서바이벌).
+-- 7단계 서바이벌: PvP 가 켜지면(ReplicatedStorage 속성 PvP) 다른 사람 비행기와 봇도 조준 대상이 된다.
+--   PvP 피해 = 무기 기본 피해 × (1 + 무기 강화·좋은 블록 보너스, 최대 +20%) × 거리 배율. 무기 칸 수는 곱하지 않는다.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -24,6 +25,7 @@ local PlaneService: any
 local MobService: any
 local IslandService: any
 local HangarService: any
+local BotService: any
 
 type GunState = {
 	weapon: string,
@@ -44,13 +46,16 @@ type Missile = {
 	speed: number,
 	turn: number, -- 라디안/초
 	expire: number,
-	damage: number,
+	damage: number, -- 몹에게 주는 피해
+	pvpDamage: number, -- 비행기(사람·봇)에게 주는 피해 (PvP 일 때만)
 	hostile: boolean, -- 몹이 쏜 것
 	owner: Player?, -- 플레이어가 쏜 것
 	weapon: string,
 	targetModel: Model?, -- 플레이어 미사일: 몹 모델
 	targetPlayer: Player?, -- 몹 미사일: 노리는 사람
 	hitRadius: number,
+	bot: Model?, -- 봇이 쏜 것 (서바이벌 테스트)
+	shooterModel: Model?, -- 쏜 비행기 (자기 미사일에 맞지 않게)
 }
 
 local guns: { [Player]: GunState } = {}
@@ -110,6 +115,7 @@ end
 function CombatService:SpawnMissile(m: {
 	from: Vector3, dir: Vector3, speed: number, turnRate: number, life: number, damage: number,
 	hostile: boolean, owner: Player?, weapon: string?, targetModel: Model?, targetPlayer: Player?, hitRadius: number?,
+	pvpDamage: number?, bot: Model?, shooterModel: Model?,
 })
 	nextMissileId += 1
 	local id = nextMissileId
@@ -122,19 +128,22 @@ function CombatService:SpawnMissile(m: {
 		turn = math.rad(m.turnRate),
 		expire = os.clock() + m.life,
 		damage = m.damage,
+		pvpDamage = m.pvpDamage or 0,
 		hostile = m.hostile,
 		owner = m.owner,
 		weapon = m.weapon or "missile",
 		targetModel = m.targetModel,
 		targetPlayer = m.targetPlayer,
 		hitRadius = m.hitRadius or Mobs.MISSILE.hitRadius,
+		bot = m.bot,
+		shooterModel = m.shooterModel,
 	}
 	missiles[id] = missile
 	local targetModel: Model? = m.targetModel
 	if m.targetPlayer then
 		targetModel = PlaneService:Get(m.targetPlayer)
 	end
-	Net.event("Missile"):FireAllClients(id, m.from, missile.vel, targetModel, m.hostile)
+	Net.event("Missile"):FireAllClients(id, m.from, missile.vel, targetModel, m.hostile or m.bot ~= nil)
 end
 
 local function endMissile(id: number, pos: Vector3, boom: boolean)
@@ -162,8 +171,60 @@ function CombatService:HitPlayer(player: Player, amount: number, pos: Vector3?)
 		return
 	end
 	local dmg = amount * MobService:DamageMul()
-	PlaneService:Damage(player, dmg)
+	PlaneService:Damage(player, dmg, false, "터렛")
 	Net.event("Hit"):FireAllClients(model, pos or root.Position, math.floor(dmg + 0.5), 0)
+end
+
+-- 비행기(사람 또는 봇)가 PvP 피해를 받음. attacker = 쏜 사람(Player) 또는 봇 Model.
+-- PvP 가 꺼져 있거나, 맞는 쪽이 무적·안전(열린 격납고 안)이면 무시
+function CombatService:DamagePlane(model: Model, amount: number, attacker: any, pos: Vector3?)
+	if not Combat.pvpOn() or amount <= 0 or not model.Parent then
+		return
+	end
+	if model:GetAttribute("Invincible") == true or model:GetAttribute("Safe") == true then
+		return
+	end
+	local shooter = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker.UserId else 0
+	local root = model.PrimaryPart
+	local at = pos or (root and root.Position) or model:GetPivot().Position
+	if BotService and BotService:IsBot(model) then
+		BotService:Damage(model, amount, attacker, at)
+		Net.event("Hit"):FireAllClients(model, at, math.floor(amount + 0.5), shooter)
+		return
+	end
+	local ownerId = model:GetAttribute("OwnerId") :: number?
+	local victim = if ownerId then Players:GetPlayerByUserId(ownerId) else nil
+	if not victim or victim == attacker then
+		return
+	end
+	Net.event("Hit"):FireAllClients(model, at, math.floor(amount + 0.5), shooter)
+	PlaneService:Damage(victim, amount, false, attacker)
+end
+
+-- 위치에 닿은 비행기 (미사일 판정, 쏜 비행기는 뺌)
+local function planeAt(pos: Vector3, pad: number, except: Model?): Model?
+	for _, t in Combat.planeTargets(except) do
+		if (t.pos - pos).Magnitude <= t.radius + pad then
+			return t.model
+		end
+	end
+	return nil
+end
+
+-- 쏜 사람이 지금 노릴 수 있는 대상 (몹 + PvP 면 다른 비행기)
+function CombatService:TargetsFor(model: Model?): { Combat.Target }
+	local list = MobService:GetTargets()
+	if Combat.pvpOn() and not (model and model:GetAttribute("Safe") == true) then
+		for _, t in Combat.planeTargets(model) do
+			table.insert(list, t)
+		end
+	end
+	return list
+end
+
+local function isPlane(model: Model): boolean
+	local parent = model.Parent
+	return parent ~= nil and (parent.Name == "Planes" or parent.Name == "Bots")
 end
 
 local function steer(m: Missile, goal: Vector3, dt: number)
@@ -209,7 +270,8 @@ local function updateMissiles(dt: number)
 			end
 		elseif not m.hostile and m.targetModel then
 			local root = m.targetModel.PrimaryPart
-			if root and m.targetModel.Parent and (m.targetModel:GetAttribute("HP") :: number? or 0) > 0 then
+			if root and m.targetModel.Parent and (m.targetModel:GetAttribute("HP") :: number? or 0) > 0
+				and m.targetModel:GetAttribute("Safe") ~= true then
 				steer(m, root.Position, dt)
 			else
 				m.targetModel = nil
@@ -236,11 +298,17 @@ local function updateMissiles(dt: number)
 				end
 			end
 		else
-			-- 플레이어 미사일: 몹에 닿으면
-			local hit = MobService:FindAt(m.pos, m.hitRadius)
+			-- 플레이어(또는 봇) 미사일: 몹에 닿으면, PvP 면 다른 비행기에 닿아도
+			local hit = if m.damage > 0 then MobService:FindAt(m.pos, m.hitRadius) else nil
 			if hit then
 				MobService:Damage(hit, m.damage, m.owner, m.pos)
 				endMissile(id, m.pos, true)
+			elseif m.pvpDamage > 0 and Combat.pvpOn() then
+				local plane = planeAt(m.pos, m.hitRadius, m.shooterModel)
+				if plane then
+					CombatService:DamagePlane(plane, m.pvpDamage, m.owner or m.bot, m.pos)
+					endMissile(id, m.pos, true)
+				end
 			end
 		end
 	end
@@ -281,8 +349,9 @@ local function onFire(player: Player, aim: any)
 	g.lastShot = now
 
 	local origin = root.Position
-	local target = Combat.pickTarget(origin, aim, g.weapon, MobService:GetTargets(), 4)
+	local target = Combat.pickTarget(origin, aim, g.weapon, CombatService:TargetsFor(model), 4)
 	local dmg = Combat.shotDamage(g.weapon, g.slots, upgradesOf(player))
+	local pvpDmg = Combat.pvpDamage(g.weapon, upgradesOf(player), stats.minePower)
 
 	if w.useTime then
 		g.heat += 1 / w.fireRate
@@ -297,7 +366,11 @@ local function onFire(player: Player, aim: any)
 			local mul = Combat.rangeMul(g.weapon, d - target.radius)
 			if mul > 0 then
 				local hitPos = target.pos - (target.pos - origin).Unit * target.radius
-				MobService:Damage(target.model, dmg * mul, player, hitPos)
+				if isPlane(target.model) then
+					CombatService:DamagePlane(target.model, pvpDmg * mul, player, hitPos)
+				else
+					MobService:Damage(target.model, dmg * mul, player, hitPos)
+				end
 			end
 		end
 		markFiring(player, g, model, if target then (target.pos - origin).Unit else aim, dist)
@@ -310,10 +383,13 @@ local function onFire(player: Player, aim: any)
 		local dir = aim
 		local targetModel: Model? = nil
 		local damage = dmg
+		local pvpDamage = pvpDmg
 		if target then
 			targetModel = target.model
 			local d = (target.pos - origin).Magnitude - target.radius
-			damage = dmg * math.max(Combat.rangeMul(g.weapon, d), w.closeMul or 0.4) -- 사거리 밖이어도 날아가서 맞으면 피해
+			local mul = math.max(Combat.rangeMul(g.weapon, d), w.closeMul or 0.4) -- 사거리 밖이어도 날아가서 맞으면 피해
+			damage = dmg * mul
+			pvpDamage = pvpDmg * mul
 		end
 		local hitRadius = model:GetAttribute("HitRadius") :: number? or 6
 		CombatService:SpawnMissile({
@@ -328,6 +404,8 @@ local function onFire(player: Player, aim: any)
 			weapon = g.weapon,
 			targetModel = targetModel,
 			hitRadius = 2,
+			pvpDamage = pvpDamage,
+			shooterModel = model,
 		})
 	end
 end
@@ -338,6 +416,7 @@ function CombatService:Init(services)
 	MobService = services.MobService
 	IslandService = services.IslandService
 	HangarService = services.HangarService
+	BotService = services.BotService
 end
 
 function CombatService:Start()

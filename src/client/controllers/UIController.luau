@@ -115,9 +115,9 @@ function UIController:Start()
 	else
 		local menu = require(ui:WaitForChild("HangarMenu") :: ModuleScript) :: any
 		menu.Mount(playerGui)
-		hud.OnSortie(function()
+		hud.OnSortie(function(mode: string)
 			menu.Close()
-			Net.event("Sortie"):FireServer()
+			Net.event("Sortie"):FireServer(mode)
 		end)
 		hud.OnHangar(function()
 			menu.Toggle()

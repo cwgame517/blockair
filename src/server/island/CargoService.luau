@@ -186,6 +186,65 @@ function CargoService:LoseFraction(player: Player, ratio: number): number
 	return n
 end
 
+-- 서바이벌 격추: 화물의 ratio 만큼을 꺼내 돌려준다 ({ [블록 id] = 개수 }, 개수 합). 낙하산 상자에 담긴다
+function CargoService:TakeFraction(player: Player, ratio: number): ({ [number]: number }, number)
+	local c = cargo[player]
+	local out: { [number]: number } = {}
+	if not c or c.count == 0 then
+		return out, 0
+	end
+	local n = math.min(c.count, math.floor(c.count * ratio + 0.5))
+	local rng = Random.new()
+	for _ = 1, n do
+		local ids = {}
+		for id, k in c.items do
+			if k > 0 then
+				table.insert(ids, id)
+			end
+		end
+		if #ids == 0 then
+			break
+		end
+		local id = ids[rng:NextInteger(1, #ids)]
+		c.items[id] -= 1
+		if c.items[id] <= 0 then
+			c.items[id] = nil
+		end
+		c.count -= 1
+		out[id] = (out[id] or 0) + 1
+	end
+	push(player)
+	return out, n
+end
+
+-- 낙하산 상자 줍기: 화물칸에 들어가는 만큼만 담고, 못 담은 것을 돌려준다 (상자에 남음)
+function CargoService:AddFromBox(player: Player, items: { [number]: number }, from: Vector3): ({ [number]: number }, number)
+	local c = stateOf(player)
+	local free = CargoService:GetCap(player) - c.count
+	local left: { [number]: number } = {}
+	local fx = {}
+	local taken = 0
+	for id, k in items do
+		local take = math.clamp(free - taken, 0, k)
+		if take > 0 then
+			c.items[id] = (c.items[id] or 0) + take
+			taken += take
+			for _ = 1, math.min(take, 12) do -- 날아오는 연출은 몇 개만
+				table.insert(fx, { #fx + 1, id, true })
+			end
+		end
+		if k - take > 0 then
+			left[id] = k - take
+		end
+	end
+	c.count += taken
+	if taken > 0 then
+		Net.event("BlockLoot"):FireClient(player, fx, from)
+		push(player)
+	end
+	return left, taken
+end
+
 -- 지금 화물칸에 든 블록 수
 function CargoService:GetCount(player: Player): number
 	local c = cargo[player]
