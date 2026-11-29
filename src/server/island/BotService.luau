@@ -217,6 +217,11 @@ local function moveToward(bot: Bot, goal: Vector3, dt: number)
 	if ground and nextPos.Y < ground + 12 then
 		nextPos = Vector3.new(nextPos.X, ground + 12, nextPos.Z)
 	end
+	-- 천장(서바이벌 높이 제한) 아래로
+	local ceiling = (ReplicatedStorage:GetAttribute("Ceiling") :: number? or 400) - 15
+	if nextPos.Y > ceiling then
+		nextPos = Vector3.new(nextPos.X, ceiling, nextPos.Z)
+	end
 	bot.pos = nextPos
 	bot.facing = bot.facing:Lerp(to.Unit, math.min(1, dt * 4))
 	if bot.facing.Magnitude < 0.01 then

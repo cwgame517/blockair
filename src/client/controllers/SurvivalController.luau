@@ -37,6 +37,47 @@ local flashUntil = 0
 local boardUntil: number? = nil
 
 local RED = Color3.fromRGB(255, 90, 80)
+local lastWallFx = 0
+local lastWallToast = 0
+
+-- 경계 벽·천장에 막혔을 때: 닿은 자리에 빨간 물결이 퍼지고, 가끔 "더 못 가요" 문구
+local function wallFx(at: Vector3, out: Vector3)
+	if ReplicatedStorage:GetAttribute("Mode") ~= "survival" then
+		return
+	end
+	local t = os.clock()
+	if t - lastWallFx < 0.12 then
+		return
+	end
+	lastWallFx = t
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Cylinder
+	p.Size = Vector3.new(0.4, 6, 6)
+	p.CFrame = CFrame.lookAt(at, at + out) * CFrame.Angles(0, math.pi / 2, 0)
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = Color3.fromRGB(255, 80, 90)
+	p.Transparency = 0.2
+	p.Parent = workspace
+	local tw = game:GetService("TweenService"):Create(p, TweenInfo.new(0.5), { Size = Vector3.new(0.4, 26, 26), Transparency = 1 })
+	tw.Completed:Connect(function()
+		p:Destroy()
+	end)
+	tw:Play()
+	if t - lastWallToast > 4 then
+		lastWallToast = t
+		warnLabel.Text = if out.Y > 0.5 then "더 높이 못 올라가요" else "빨간 벽! 더 못 나가요"
+		task.delay(1.5, function()
+			if os.clock() - lastWallToast >= 1.4 then
+				warnLabel.Text = ""
+			end
+		end)
+	end
+end
 
 local function mmss(sec: number): string
 	sec = math.max(0, math.floor(sec))
@@ -230,14 +271,14 @@ local function update()
 		bigLabel.Text = ""
 	end
 
-	-- 빨간 벽 밖
+	-- 빨간 벽 밖 (보통은 벽에 막혀 못 나감)
 	local r = attr("StormRadius")
 	local plane = FlightController:GetPlane()
 	local root = plane and plane.PrimaryPart
-	if r > 0 and root and Vector2.new(root.Position.X, root.Position.Z).Magnitude > r then
+	if r > 0 and root and Vector2.new(root.Position.X, root.Position.Z).Magnitude > r + 10 then
 		local out = Vector2.new(root.Position.X, root.Position.Z).Magnitude - r
 		warnLabel.Text = `빨간 벽 밖! 안쪽으로 {math.floor(out)}m`
-	else
+	elseif t - lastWallToast > 1.5 then
 		warnLabel.Text = ""
 	end
 
@@ -260,6 +301,7 @@ function SurvivalController:Start()
 	end
 	mount()
 	Net.event("Survival").OnClientEvent:Connect(onEvent)
+	FlightController.WallHit:Connect(wallFx)
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt

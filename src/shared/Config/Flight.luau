@@ -62,7 +62,10 @@ return {
 	FLOOR = -300,
 
 	-- 소환
-	SPAWN_HEIGHT = 40, -- 타는 곳에서 이만큼 위에 비행기가 나타남
+	WALL_PAD = 6, -- 경계 벽·천장 이만큼 앞에서 막힘 (스터드)
+	WALL_PUSH = 3, -- 벽 밖에 남으면 안쪽으로 미는 세기 (넘은 스터드 × 이 값 = 스터드/초)
+	WALL_PUSH_MAX = 60,
+		SPAWN_HEIGHT = 40, -- 타는 곳에서 이만큼 위에 비행기가 나타남
 	REQUEST_COOLDOWN = 1, -- 타기/내리기 요청 간격
 
 	-- 서버 속도 감시

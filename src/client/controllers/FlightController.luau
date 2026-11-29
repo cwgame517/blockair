@@ -17,6 +17,7 @@ local player = Players.LocalPlayer
 
 local FlightController = {}
 FlightController.FlyingChanged = Signal.new() -- (flying: boolean)
+FlightController.WallHit = Signal.new() -- (닿은 곳 Vector3, 바깥쪽 방향 Vector3) 경계 벽·천장에 막힘 (서바이벌 화면이 효과를 그림)
 
 local InputController: any
 local CameraController: any
@@ -88,16 +89,33 @@ local function avoid(s: Session, velocity: Vector3, dt: number): Vector3
 	local radius = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or Flight.WORLD_RADIUS
 	local ceiling = ReplicatedStorage:GetAttribute("Ceiling") :: number? or Flight.CEILING
 	local floor = ReplicatedStorage:GetAttribute("Floor") :: number? or Flight.FLOOR
+	-- 서바이벌 빨간 벽(안전 원)도 같은 단단한 벽: 닿으면 바깥쪽으로는 못 가고 벽을 따라 미끄러진다.
+	-- 벽이 줄어들어 밖에 남게 되면 안쪽으로 밀어 준다
+	local storm = ReplicatedStorage:GetAttribute("StormRadius") :: number? or 0
+	local wall = radius
+	if storm > 0 and storm < wall then
+		wall = storm
+	end
 	local flat = Vector3.new(pos.X, 0, pos.Z)
-	if flat.Magnitude > radius then
+	local edge = wall - Flight.WALL_PAD
+	if flat.Magnitude > edge and flat.Magnitude > 1 then
 		local out = flat.Unit
 		local into = velocity:Dot(out)
 		if into > 0 then
 			velocity -= out * into
+			FlightController.WallHit:Fire(Vector3.new(out.X * wall, pos.Y, out.Z * wall), out)
+		end
+		local over = flat.Magnitude - edge
+		if over > 2 then
+			velocity -= out * math.min(over * Flight.WALL_PUSH, Flight.WALL_PUSH_MAX)
 		end
 	end
-	if pos.Y > ceiling and velocity.Y > 0 then
+	if pos.Y > ceiling - Flight.WALL_PAD and velocity.Y > 0 then
 		velocity = Vector3.new(velocity.X, 0, velocity.Z)
+		FlightController.WallHit:Fire(Vector3.new(pos.X, ceiling, pos.Z), Vector3.yAxis)
+	end
+	if pos.Y > ceiling + 2 then
+		velocity -= Vector3.new(0, math.min((pos.Y - ceiling) * Flight.WALL_PUSH, Flight.WALL_PUSH_MAX), 0)
 	elseif pos.Y < floor and velocity.Y < 0 then
 		velocity = Vector3.new(velocity.X, 0, velocity.Z)
 	end

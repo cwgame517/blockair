@@ -447,7 +447,7 @@ local function currentRadius(): number?
 		return nil
 	end
 	local rStart = hangarDist() + Hangars.ZONE_RADIUS + 10
-	local rEnd = islandRadiusStuds() * S.finalRadius
+	local rEnd = math.max(islandRadiusStuds() * S.finalRadius, S.finalMinRadius)
 	local a = math.clamp((e - S.collapseStart) / (S.collapseEnd - S.collapseStart), 0, 1)
 	return rStart + (rEnd - rStart) * a
 end
@@ -475,10 +475,42 @@ local function setStormWall(r: number?)
 		p.Parent = workspace
 		stormWall = p
 	end
-	local h = Islands.CEILING - Islands.FLOOR
+	local h = S.ceiling - Islands.FLOOR
 	local wall = stormWall :: BasePart
 	wall.Size = Vector3.new(h, r * 2, r * 2)
-	wall.CFrame = CFrame.new(0, (Islands.CEILING + Islands.FLOOR) / 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
+	wall.CFrame = CFrame.new(0, (S.ceiling + Islands.FLOOR) / 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
+end
+
+-- 서바이벌 높이 제한: 비행 코드가 막는 천장 + 보이는 반투명 판 (하늘로만 올라가 싸우지 못하게)
+local ceilingPart: BasePart? = nil
+local function setCeiling(on: boolean)
+	if not on then
+		ReplicatedStorage:SetAttribute("Ceiling", Islands.CEILING)
+		if ceilingPart then
+			ceilingPart:Destroy()
+			ceilingPart = nil
+		end
+		return
+	end
+	ReplicatedStorage:SetAttribute("Ceiling", S.ceiling)
+	if not ceilingPart then
+		local r = (ReplicatedStorage:GetAttribute("WorldRadius") :: number? or 600)
+		local p = Instance.new("Part")
+		p.Name = "SkyCeiling"
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(1, r * 2, r * 2)
+		p.CFrame = CFrame.new(0, S.ceiling, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Material = Enum.Material.ForceField
+		p.Color = Color3.fromRGB(255, 120, 120)
+		p.Transparency = 0.5
+		p.Parent = workspace
+		ceilingPart = p
+	end
 end
 
 -- 안전 원 밖 섬 블록 무너뜨리기
@@ -598,6 +630,7 @@ function SurvivalService:StartMatch()
 	publishTimes()
 	MobService:SetSurvival()
 	PlaneService:ClearSavedHp()
+	setCeiling(true)
 	if #columns == 0 then
 		buildColumns()
 	end
@@ -736,14 +769,15 @@ local function tick(dt: number)
 				s.aliveAcc -= 10
 				addScore(player, S.scoreAlivePer10s)
 			end
-			-- 폭풍 피해
-			if r and Vector2.new(root.Position.X, root.Position.Z).Magnitude > r then
+			-- 빨간 벽은 비행 코드가 막는 단단한 벽이다 (FlightController). 그래도 뚫고 멀리 나가 있으면(통신 지연 등)
+			-- 피해를 받고, 3초 뒤 안전장치로 안으로 옮긴다
+			local d = Vector2.new(root.Position.X, root.Position.Z).Magnitude
+			if r and d > r + S.stormPushDist then
 				local _, maxHp = PlaneService:GetHp(player)
 				PlaneService:Damage(player, (maxHp or 1000) * S.stormDamage * dt, false, "폭풍")
 				if not s.outsideSince then
 					s.outsideSince = t
 					s.stormWarnAt = t
-					notify(player, `빨간 벽 밖이에요! {S.stormPushAfter}초 안에 안 들어가면 안으로 옮겨요`, true)
 				elseif t - s.outsideSince >= S.stormPushAfter and not s.pushing then
 					pushInside(player, s)
 				end

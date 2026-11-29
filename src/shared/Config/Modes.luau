@@ -18,9 +18,12 @@ return {
 		-- 섬 붕괴: collapseStart 초부터 바깥쪽부터 무너지고, collapseEnd 초에 가장 작아짐
 		collapseStart = 9 * 60,
 		collapseEnd = 13 * 60,
-		finalRadius = 0.25, -- 마지막 안전 원 = 섬 반지름 × 이 값
+		finalRadius = 0.5, -- 마지막 안전 원 = 섬 반지름 × 이 값
+		finalMinRadius = 130, -- 그래도 이보다 작아지지 않음 (비행기가 원 안에서 돌 수 있게, 스터드)
+		ceiling = 150, -- 서바이벌 높이 제한 (섬 땅 = 0 기준 스터드). 하늘로만 올라가 싸우지 못하게
 		stormDamage = 0.05, -- 안전 원 밖: 1초마다 최대 HP 의 5% 피해
-		stormPushAfter = 3, -- 안전 원 밖에 이만큼 있으면 경고 뒤 강제로 원 안으로 옮김 (초)
+		stormPushAfter = 3, -- (안전장치) 벽을 뚫고 STORM_PUSH_DIST 넘게 나가 이만큼 있으면 강제로 원 안으로 (초)
+		stormPushDist = 25, -- 위 안전장치가 움직이는 거리 (스터드). 보통은 벽에 막혀 나가지 못함
 		collapseTick = 0.5, -- 블록을 무너뜨리는 간격 (초)
 
 		-- 점수 = 채굴 + 처치 + 생존
