@@ -1,7 +1,8 @@
 --!strict
 -- 연료 결정 (7단계, 원정 섬 협동·서바이벌 공통). 수치는 Config/Fuel 의 CRYSTAL_*.
 -- 비행기 높이 하늘에 떠 있는 빛나는 결정. 비행기가 지나가거나(피격 구슬에 닿거나) 채굴 폭탄이 맞으면
--- 연료가 바로 35% 찬다. 섬 넓이에 맞춰 몇 개 있고, 먹으면 40초 뒤 다른 곳에 다시 생긴다.
+-- 아이템 상자처럼 연료가 15% 차고, 덤으로 연료(+25%)·코인·블록·HP 회복 중 하나가 랜덤으로 나온다
+-- (연료가 30% 아래면 덤은 반드시 연료). 섬 넓이에 맞춰 몇 개 있고, 먹으면 40초 뒤 다른 곳에 다시 생긴다.
 -- 섬 붕괴 중(서바이벌)에는 빨간 벽 안에만 생기고, 벽 밖으로 밀려난 결정은 안으로 옮겨진다.
 -- 결정은 고정된 부품이라 서버가 천천히 돌리기만 한다. 먹으면 먹은 사람 화면에 연출(FuelCrystal 신호).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +20,9 @@ local PlaneService: any
 local FuelService: any
 local IslandService: any
 local SurvivalService: any
+local CargoService: any
+local ProgressService: any
+local ExpeditionService: any
 
 type Crystal = { part: BasePart, pos: Vector3, spin: number }
 
@@ -86,7 +90,7 @@ local function makePart(pos: Vector3): BasePart
 	label.TextScaled = true
 	label.TextColor3 = Color3.fromRGB(255, 200, 80)
 	label.TextStrokeTransparency = 0.3
-	label.Text = "연료"
+	label.Text = "연료 ?"
 	label.Parent = tag
 	tag.Parent = p
 	p.Parent = folder
@@ -97,6 +101,22 @@ function FuelCrystalService:SpawnAt(pos: Vector3)
 	table.insert(crystals, { part = makePart(pos), pos = pos, spin = rng:NextNumber() * math.pi * 2 })
 end
 
+-- 덤 하나 고르기 (weight 비율)
+local function pickBonus(): any
+	local total = 0
+	for _, b in Fuel.CRYSTAL_BONUS do
+		total += b.weight
+	end
+	local roll = rng:NextNumber() * total
+	for _, b in Fuel.CRYSTAL_BONUS do
+		roll -= b.weight
+		if roll <= 0 then
+			return b
+		end
+	end
+	return Fuel.CRYSTAL_BONUS[1]
+end
+
 local function take(c: Crystal, player: Player)
 	local idx = table.find(crystals, c)
 	if not idx then
@@ -104,9 +124,33 @@ local function take(c: Crystal, player: Player)
 	end
 	table.remove(crystals, idx)
 	c.part:Destroy()
-	FuelService:AddFuel(player, Fuel.CRYSTAL_AMOUNT)
-	Net.event("FuelCrystal"):FireClient(player, c.pos, Fuel.CRYSTAL_AMOUNT)
-	Net.event("Notify"):FireClient(player, `연료 결정! 연료 +{math.floor(Fuel.CRYSTAL_AMOUNT * 100 + 0.5)}%`)
+	local lowFuel = FuelService:Get(player) < Fuel.CRYSTAL_LOW_FUEL
+	FuelService:AddFuel(player, Fuel.CRYSTAL_BASE_FUEL)
+	local fuelPct = math.floor(Fuel.CRYSTAL_BASE_FUEL * 100 + 0.5)
+	local bonus = if lowFuel then Fuel.CRYSTAL_BONUS[1] else pickBonus()
+	local extra = ""
+	if bonus.kind == "fuel" then
+		FuelService:AddFuel(player, bonus.amount)
+		fuelPct += math.floor(bonus.amount * 100 + 0.5)
+	elseif bonus.kind == "coins" then
+		local coins = rng:NextInteger(bonus.min, bonus.max)
+		ProgressService:AddCoins(player, coins)
+		ExpeditionService:AddStat(player, "coins", coins)
+		extra = `  +{coins} 코인`
+	elseif bonus.kind == "blocks" then
+		local items = {}
+		local list = Config.Blocks.list
+		for i = 1, rng:NextInteger(bonus.min, bonus.max) do
+			table.insert(items, { i, list[rng:NextInteger(1, math.min(#list, 12))].id })
+		end
+		CargoService:AddLoot(player, items, c.pos)
+		extra = `  블록 {#items}개`
+	elseif bonus.kind == "repair" then
+		local healed = PlaneService:Heal(player, bonus.amount)
+		extra = `  HP +{healed}`
+	end
+	Net.event("FuelCrystal"):FireClient(player, c.pos, bonus.kind)
+	Net.event("Notify"):FireClient(player, `연료 결정! 연료 +{fuelPct}%{extra}`)
 	task.delay(Fuel.CRYSTAL_RESPAWN, function()
 		if #crystals < wanted then
 			FuelCrystalService:SpawnAt(randomSpot())
@@ -163,6 +207,9 @@ function FuelCrystalService:Init(services)
 	FuelService = services.FuelService
 	IslandService = services.IslandService
 	SurvivalService = services.SurvivalService
+	CargoService = services.CargoService
+	ProgressService = services.ProgressService
+	ExpeditionService = services.ExpeditionService
 end
 
 function FuelCrystalService:Start()

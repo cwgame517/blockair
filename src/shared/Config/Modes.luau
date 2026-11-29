@@ -20,6 +20,7 @@ return {
 		collapseEnd = 13 * 60,
 		finalRadius = 0.25, -- 마지막 안전 원 = 섬 반지름 × 이 값
 		stormDamage = 0.05, -- 안전 원 밖: 1초마다 최대 HP 의 5% 피해
+		stormPushAfter = 3, -- 안전 원 밖에 이만큼 있으면 경고 뒤 강제로 원 안으로 옮김 (초)
 		collapseTick = 0.5, -- 블록을 무너뜨리는 간격 (초)
 
 		-- 점수 = 채굴 + 처치 + 생존

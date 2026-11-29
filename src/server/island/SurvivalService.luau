@@ -43,6 +43,8 @@ type Score = {
 	spectating: boolean,
 	aliveAcc: number, -- 날고 있던 시간 (10초마다 점수)
 	stormWarnAt: number,
+	outsideSince: number?, -- 빨간 벽 밖으로 나간 시각
+	pushing: boolean,
 	stat: IntValue?,
 	killStat: IntValue?,
 }
@@ -117,6 +119,7 @@ local function scoreOf(player: Player): Score
 		s = {
 			score = 0, kills = 0, blocks = 0, deaths = 0, streak = 0, spawnedAt = now(),
 			respawnAt = nil, spectating = false, aliveAcc = 0, stormWarnAt = 0, stat = nil, killStat = nil,
+			outsideSince = nil, pushing = false,
 		}
 		scores[player] = s
 	end
@@ -377,6 +380,38 @@ local function respawn(player: Player, s: Score)
 		PlaneService:SetInvincible(player, S.spawnInvincible)
 		Net.event("Survival"):FireClient(player, "respawned", S.spawnInvincible)
 	end
+end
+
+-- 빨간 벽 밖에 오래 있으면 강제로 안으로: 화면이 어두워지고, 벽 안 하늘에서 다시 탄다 (HP·화물 그대로)
+local function pushInside(player: Player, s: Score)
+	s.pushing = true
+	Net.event("Hangar"):FireClient(player, "tow", 0.6)
+	task.delay(0.6, function()
+		if not player.Parent or not PlaneService:Get(player) then
+			s.pushing = false
+			return
+		end
+		local r = (stormRadius or 100) * 0.6
+		local model = PlaneService:Get(player)
+		local from = model and model:GetPivot().Position or Vector3.zero
+		local dir = Vector3.new(from.X, 0, from.Z)
+		dir = if dir.Magnitude > 1 then dir.Unit else Vector3.new(1, 0, 0)
+		local x, z = dir.X * r, dir.Z * r
+		local pos = Vector3.new(x, (IslandService:SurfaceY(x, z) or 0) + 50, z)
+		local cf = CFrame.lookAt(pos, Vector3.new(0, pos.Y, 0))
+		PlaneService:Despawn(player, false)
+		local char = player.Character
+		if char then
+			char:PivotTo(cf)
+		end
+		task.wait(1)
+		if player.Parent and active then
+			PlaneService:Spawn(player, cf, true)
+			notify(player, "빨간 벽 안으로 옮겼어요", true)
+		end
+		s.outsideSince = nil
+		s.pushing = false
+	end)
 end
 
 ------------------------------------------------------------------ 섬 붕괴
@@ -705,10 +740,15 @@ local function tick(dt: number)
 			if r and Vector2.new(root.Position.X, root.Position.Z).Magnitude > r then
 				local _, maxHp = PlaneService:GetHp(player)
 				PlaneService:Damage(player, (maxHp or 1000) * S.stormDamage * dt, false, "폭풍")
-				if t - s.stormWarnAt > 3 then
+				if not s.outsideSince then
+					s.outsideSince = t
 					s.stormWarnAt = t
-					notify(player, "빨간 벽 밖이에요! 안쪽으로 날아가요", true)
+					notify(player, `빨간 벽 밖이에요! {S.stormPushAfter}초 안에 안 들어가면 안으로 옮겨요`, true)
+				elseif t - s.outsideSince >= S.stormPushAfter and not s.pushing then
+					pushInside(player, s)
 				end
+			else
+				s.outsideSince = nil
 			end
 		elseif s.respawnAt then
 			if not canRespawn() then

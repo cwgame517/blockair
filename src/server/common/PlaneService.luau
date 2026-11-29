@@ -412,6 +412,18 @@ function PlaneService:ClearSavedHp()
 	table.clear(savedHp)
 end
 
+-- HP 를 최대 HP 의 ratio 만큼 채운다 (연료 결정 덤). 채운 양을 돌려준다
+function PlaneService:Heal(player: Player, ratio: number): number
+	local entry = planes[player]
+	if not entry then
+		return 0
+	end
+	local before = entry.hp
+	entry.hp = math.min(entry.maxHp, entry.hp + math.floor(entry.maxHp * ratio + 0.5))
+	pushHp(player, entry)
+	return entry.hp - before
+end
+
 -- HP 가득 채우기 (격납고 수리)
 function PlaneService:Repair(player: Player)
 	local entry = planes[player]
