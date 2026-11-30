@@ -209,6 +209,22 @@ function DataService:Get(player: Player): any
 	return profiles[player]
 end
 
+-- Studio 테스트 명령 /reset: 저장 데이터를 처음 상태(레벨 1, 코인 0, 블록·비행기·안내 없음)로
+-- 같은 표를 비우고 다시 채워서, 이 표를 들고 있는 다른 서비스도 새 값을 본다
+function DataService:Reset(player: Player): boolean
+	local data = profiles[player]
+	if not data then
+		return false
+	end
+	for k in data do
+		data[k] = nil
+	end
+	for k, v in TEMPLATE do
+		data[k] = deepCopy(v)
+	end
+	return true
+end
+
 -- 데이터가 준비될 때까지 기다린다 (플레이어가 나가면 nil)
 function DataService:Wait(player: Player): any
 	while player.Parent and not profiles[player] do

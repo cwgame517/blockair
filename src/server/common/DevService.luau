@@ -26,6 +26,7 @@
 --   /endmatch     (섬) 경기 바로 끝내기 (순위표·결과)
 --   /minplayers 1 (허브) 서바이벌 출발 인원 바꾸기 (혼자서 대기·카운트다운 시험)
 --   ── 8단계 출시 준비 ──
+--   /reset        내 저장 데이터를 신규 유저처럼 처음으로 (레벨 1·코인 0·블록·비행기·안내 모두). 되돌릴 수 없음
 --   /tutorial 0   처음 온 사람 안내를 0단계부터 (섬 안내만 보려면 섬에서 /tutorial 3)
 --   /start        (허브) 시작 화면 다시 보기
 --   /rank         (허브) 랭킹을 바로 다시 읽기 (내 레벨도 바로 기록)
@@ -203,6 +204,17 @@ local function onChat(player: Player, message: string)
 		end
 		MatchService:SetMinPlayers(if arg ~= "" then n else 4)
 		print(`[Dev] 서바이벌 출발 인원 {MatchService:GetMinPlayers()}명`)
+	elseif cmd == "reset" then
+		if not DataService:Reset(player) then
+			return
+		end
+		PlaneService:Despawn(player, true)
+		ProgressService:Refresh(player)
+		TutorialService:Set(player, 0)
+		refreshEditor(player)
+		player:SetAttribute("FreshJoin", false)
+		player:SetAttribute("FreshJoin", true) -- 시작 화면부터
+		print(`[Dev] {player.Name} 저장 데이터를 처음으로 (레벨 1). 비행기는 다시 타면 기본 비행기`)
 	elseif cmd == "tutorial" then
 		TutorialService:Set(player, if arg ~= "" then n else 0)
 		print(`[Dev] {player.Name} 안내 {if arg ~= "" then n else 0}단계부터`)

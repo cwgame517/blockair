@@ -116,6 +116,14 @@ function ProgressService:AddXp(player: Player, amount: number)
 	push(player, data)
 end
 
+-- 화면의 레벨·코인을 지금 저장 데이터로 다시 맞추기 (Studio /reset 뒤)
+function ProgressService:Refresh(player: Player)
+	local data = DataService:Get(player)
+	if data then
+		push(player, data)
+	end
+end
+
 -- 레벨을 바로 정하기 (Studio 테스트 명령 /level 전용)
 function ProgressService:SetLevel(player: Player, level: number)
 	local data = DataService:Get(player)
