@@ -41,6 +41,7 @@ function FlightHUD.Mount(playerGui: Instance)
 	panel.AnchorPoint = Vector2.new(0.5, 1)
 	panel.Position = UDim2.new(0.5, 0, 1, -20)
 	panel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(panel)
 	panel.BackgroundTransparency = 0.3
 	panel.Parent = gui
 	Widgets.corner(panel, 10)

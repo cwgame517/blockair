@@ -1,16 +1,148 @@
 --!strict
--- 여러 화면이 같이 쓰는 UI 조각. 디자인은 8단계에서 다듬는다.
+-- 여러 화면이 같이 쓰는 UI 조각과 색 (8단계 디자인).
+--   색을 바꾸고 싶으면 이 파일 위쪽 값만 바꾸면 모든 화면이 같이 바뀐다.
+--   style(패널): 얇은 테두리 + 위가 밝은 그라데이션.  polish(버튼): 테두리 + 그라데이션 + 누를 때 살짝 작아짐.
+local TweenService = game:GetService("TweenService")
+
 local Widgets = {}
 
-Widgets.FONT = Enum.Font.GothamBold
-Widgets.PANEL = Color3.fromRGB(20, 28, 44)
-Widgets.ACCENT = Color3.fromRGB(80, 170, 255)
+local function pickFont(): Enum.Font
+	local ok, f = pcall(function()
+		return (Enum.Font :: any).BuilderSansBold
+	end)
+	return if ok and f then f else Enum.Font.GothamBold
+end
+
+Widgets.FONT = pickFont()
+Widgets.PANEL = Color3.fromRGB(22, 32, 52)
+Widgets.ACCENT = Color3.fromRGB(70, 165, 255)
 Widgets.GOLD = Color3.fromRGB(255, 205, 70)
+Widgets.ORANGE = Color3.fromRGB(240, 125, 45)
+Widgets.PURPLE = Color3.fromRGB(125, 95, 210)
+Widgets.GRAY = Color3.fromRGB(85, 98, 125)
+Widgets.GREEN = Color3.fromRGB(70, 185, 110)
+Widgets.RED = Color3.fromRGB(225, 80, 70)
+Widgets.TEXT_DIM = Color3.fromRGB(180, 195, 220)
+Widgets.EDGE = Color3.fromRGB(150, 200, 255) -- 패널 테두리
 
 function Widgets.corner(parent: Instance, radius: number?)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius or 10)
 	c.Parent = parent
+end
+
+function Widgets.stroke(parent: Instance, color: Color3?, thickness: number?, transparency: number?): UIStroke
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = color or Widgets.EDGE
+	s.Thickness = thickness or 1.5
+	s.Transparency = transparency or 0.6
+	s.Parent = parent
+	return s
+end
+
+local function gradient(parent: Instance, top: number, bottom: number)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(Color3.new(top, top, top), Color3.new(bottom, bottom, bottom))
+	g.Parent = parent
+end
+
+-- 패널(창) 꾸미기: 테두리 + 그라데이션
+function Widgets.style(frame: GuiObject)
+	if frame:FindFirstChildOfClass("UIStroke") then
+		return
+	end
+	Widgets.stroke(frame)
+	gradient(frame, 1, 0.82)
+end
+
+-- 버튼 꾸미기: 테두리 + 그라데이션 + 누를 때 살짝 작아짐
+function Widgets.polish(b: GuiButton)
+	Widgets.stroke(b, Color3.new(1, 1, 1), 1.5, 0.75)
+	gradient(b, 1, 0.78)
+	local scale = Instance.new("UIScale")
+	scale.Parent = b
+	local info = TweenInfo.new(0.08)
+	b.MouseButton1Down:Connect(function()
+		TweenService:Create(scale, info, { Scale = 0.94 }):Play()
+	end)
+	local function up()
+		TweenService:Create(scale, info, { Scale = 1 }):Play()
+	end
+	b.MouseButton1Up:Connect(up)
+	b.MouseLeave:Connect(up)
+	if b:IsA("TextButton") then
+		b.TextStrokeTransparency = 0.7
+	end
+end
+
+-- 꾸민 글자 버튼 하나
+function Widgets.button(parent: Instance, text: string, color: Color3, size: UDim2, pos: UDim2?, textSize: number?): TextButton
+	local b = Instance.new("TextButton")
+	b.Size = size
+	if pos then
+		b.Position = pos
+	end
+	b.BackgroundColor3 = color
+	b.Font = Widgets.FONT
+	b.TextSize = textSize or 18
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Text = text
+	b.AutoButtonColor = true
+	b.Parent = parent
+	Widgets.corner(b, 12)
+	Widgets.polish(b)
+	return b
+end
+
+-- 금색 테두리 켜고 끄기 (고른 칸 표시). 꾸밈 테두리가 있으면 그것을 잠깐 금색으로 바꾼다
+-- (한 GuiObject 에 UIStroke 가 둘이면 하나만 그려지므로)
+local function goldStroke(obj: GuiObject, on: boolean, thickness: number): UIStroke?
+	local s = obj:FindFirstChildOfClass("UIStroke")
+	if on then
+		if not s then
+			s = Widgets.stroke(obj, Widgets.GOLD, thickness, 0)
+			s:SetAttribute("Temp", true)
+		elseif s:GetAttribute("OrigThickness") == nil then
+			s:SetAttribute("OrigThickness", s.Thickness)
+			s:SetAttribute("OrigTransparency", s.Transparency)
+			s:SetAttribute("OrigColor", s.Color)
+		end
+		s.Color = Widgets.GOLD
+		s.Thickness = thickness
+		s.Transparency = 0
+		return s
+	elseif s then
+		if s:GetAttribute("Temp") then
+			s:Destroy()
+		elseif s:GetAttribute("OrigThickness") ~= nil then
+			s.Thickness = s:GetAttribute("OrigThickness") :: number
+			s.Transparency = s:GetAttribute("OrigTransparency") :: number
+			s.Color = s:GetAttribute("OrigColor") :: Color3
+			s:SetAttribute("OrigThickness", nil)
+		end
+	end
+	return nil
+end
+
+function Widgets.highlight(obj: GuiObject, on: boolean, thickness: number?)
+	goldStroke(obj, on, thickness or 3)
+end
+
+-- 버튼이 눈에 띄게 반짝이기 (안내에서 "여기 누르세요"). false 로 멈춤
+local pulses: { [GuiObject]: Tween } = {}
+function Widgets.pulse(obj: GuiObject, on: boolean)
+	if pulses[obj] then
+		pulses[obj]:Cancel()
+		pulses[obj] = nil
+	end
+	local s = goldStroke(obj, on, 2)
+	if on and s then
+		local t = TweenService:Create(s, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Thickness = 6 })
+		t:Play()
+		pulses[obj] = t
+	end
 end
 
 function Widgets.label(parent: Instance, text: string, size: UDim2, pos: UDim2, textSize: number?): TextLabel
@@ -32,7 +164,7 @@ function Widgets.bar(parent: Instance, size: UDim2, pos: UDim2, color: Color3)
 	local back = Instance.new("Frame")
 	back.Size = size
 	back.Position = pos
-	back.BackgroundColor3 = Color3.fromRGB(45, 55, 75)
+	back.BackgroundColor3 = Color3.fromRGB(40, 50, 72)
 	back.BorderSizePixel = 0
 	back.Parent = parent
 	Widgets.corner(back, 6)
@@ -42,12 +174,38 @@ function Widgets.bar(parent: Instance, size: UDim2, pos: UDim2, color: Color3)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 	Widgets.corner(fill, 6)
+	gradient(fill, 1, 0.75)
 	return {
 		fill = fill,
 		set = function(ratio: number)
 			fill.Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1)
 		end,
 	}
+end
+
+-- 화면 가운데 창 (제목 + 닫기 버튼). 반환: 창 Frame, 내용 Frame(제목 아래)
+function Widgets.window(gui: ScreenGui, title: string, w: number, h: number, onClose: () -> ()): (Frame, Frame)
+	local win = Instance.new("Frame")
+	win.AnchorPoint = Vector2.new(0.5, 0.5)
+	win.Position = UDim2.fromScale(0.5, 0.5)
+	win.Size = UDim2.new(1, -32, 1, -32)
+	win.BackgroundColor3 = Widgets.PANEL
+	win.Parent = gui
+	Widgets.corner(win, 16)
+	Widgets.style(win)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(w, h)
+	limit.Parent = win
+	local t = Widgets.label(win, title, UDim2.new(1, -70, 0, 40), UDim2.fromOffset(18, 8), 24)
+	t.TextColor3 = Widgets.GOLD
+	local close = Widgets.button(win, "X", Widgets.RED, UDim2.fromOffset(40, 40), UDim2.new(1, -50, 0, 8), 20)
+	close.Activated:Connect(onClose)
+	local body = Instance.new("Frame")
+	body.BackgroundTransparency = 1
+	body.Position = UDim2.fromOffset(14, 56)
+	body.Size = UDim2.new(1, -28, 1, -68)
+	body.Parent = win
+	return win, body
 end
 
 return Widgets

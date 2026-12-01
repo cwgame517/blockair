@@ -77,8 +77,14 @@ function TravelService:Send(player: Player, dest: string, data: { [string]: any 
 	TravelService:SendGroup({ player }, dest, data)
 end
 
+-- 이동할 플레이스 번호 ("island" | "hub"). 못 찾으면 nil
+function TravelService:PlaceIdOf(dest: string): number?
+	return targetOf(dest)
+end
+
 -- 여러 명을 같은 새 서버로 (서바이벌: 대기열에 모인 사람 모두 같은 섬으로)
-function TravelService:SendGroup(group: { Player }, dest: string, data: { [string]: any }?)
+-- accessCode: 이미 예약해 둔 섬 서버 (여러 허브 서버의 사람을 한 섬으로 모을 때, 8단계 매칭)
+function TravelService:SendGroup(group: { Player }, dest: string, data: { [string]: any }?, accessCode: string?)
 	local list = {}
 	for _, p in group do
 		if p.Parent and not traveling[p] then
@@ -109,7 +115,11 @@ function TravelService:SendGroup(group: { Player }, dest: string, data: { [strin
 	end
 
 	local options = Instance.new("TeleportOptions")
-	options.ShouldReserveServer = dest == "island"
+	if accessCode then
+		options.ReservedServerAccessCode = accessCode
+	else
+		options.ShouldReserveServer = dest == "island"
+	end
 	if data then
 		options:SetTeleportData(data)
 	end

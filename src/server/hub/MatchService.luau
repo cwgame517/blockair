@@ -1,10 +1,18 @@
 --!strict
 -- 출격 버튼 → 원정 섬으로 보낸다. 모드는 텔레포트 데이터로 섬 서버에 넘긴다 (섬의 SurvivalService 가 읽음).
 --   협동: 바로 혼자 출격 (나만의 새 섬 서버).
---   서바이벌(7단계): 레벨 5 이상. 이 허브 서버의 대기열에 들어가고, 4명이 모이면 10초 뒤 모두 같은 섬으로.
---     대기 중에 서바이벌을 다시 누르면 취소. (여러 허브 서버를 묶는 매칭은 출시 준비 단계에서)
+--   서바이벌: 레벨 5 이상. 대기열에 들어가고, 대기 중에 다시 누르면 취소.
+--     · 게시한 게임 (8단계): 모든 허브 서버의 대기자를 MemoryStore 한 줄에 세운다.
+--       어느 서버든 minPlayers 명이 모인 것을 본 서버 하나가 섬 서버를 예약하고
+--       MessagingService 로 "이 사람들은 이 섬으로" 를 알린다 → 각 허브 서버가 자기 사람을 보낸다.
+--       MemoryStore 가 안 되면 아래 서버 안 대기열로 돌아간다.
+--     · Studio (또는 위가 안 될 때): 이 허브 서버 안의 대기열. 4명이 모이면 10초 뒤 모두 같은 섬으로.
+local MemoryStoreService = game:GetService("MemoryStoreService")
+local MessagingService = game:GetService("MessagingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -13,6 +21,11 @@ local S = Config.Modes.survival
 local COOLDOWN = 1.5
 local COUNTDOWN = 10
 local MAX_GROUP = 15
+local ENTRY_LIFE = 45 -- 대기 줄 항목 수명 (초). 이 서버가 살아 있는 동안 BEAT 마다 다시 적는다
+local BEAT = 15
+local LOCK_LIFE = 15
+local TOPIC = "SurvivalMatch_v1"
+local MAX_FAILS = 3
 
 local MatchService = {}
 
@@ -20,8 +33,17 @@ local TravelService: any
 local DataService: any
 local last: { [Player]: number } = {}
 local queue: { Player } = {}
+local queuedAt: { [Player]: number } = {}
+local beatAt: { [Player]: number } = {}
 local countdown: thread? = nil
 local minPlayers = S.minPlayers -- Studio 테스트 명령 /minplayers 로 바꿀 수 있음
+
+local global = S.globalMatch == true and not RunService:IsStudio()
+local qmap: MemoryStoreSortedMap? = nil
+local lockMap: MemoryStoreSortedMap? = nil
+local fails = 0
+local handled: { [string]: boolean } = {}
+local lastCount = -1
 
 local function notify(player: Player, text: string, warn: boolean?)
 	Net.event("Notify"):FireClient(player, text, warn == true)
@@ -40,7 +62,19 @@ local function cancelCountdown()
 	end
 end
 
-local function refresh()
+local function removeFromQueue(player: Player): boolean
+	local idx = table.find(queue, player)
+	if not idx then
+		return false
+	end
+	table.remove(queue, idx)
+	queuedAt[player] = nil
+	beatAt[player] = nil
+	return true
+end
+
+-- ── 서버 안 대기열 (Studio, 또는 MemoryStore 가 안 될 때) ──
+local function refreshLocal()
 	local n = #queue
 	if n >= minPlayers then
 		if not countdown then
@@ -55,13 +89,10 @@ local function refresh()
 					table.insert(group, queue[i])
 				end
 				for _, p in group do
-					local idx = table.find(queue, p)
-					if idx then
-						table.remove(queue, idx)
-					end
+					removeFromQueue(p)
 				end
 				TravelService:SendGroup(group, "island", { mode = "survival" })
-				refresh()
+				refreshLocal()
 			end)
 		end
 	else
@@ -73,12 +104,171 @@ local function refresh()
 	end
 end
 
+-- ── 여러 서버 매칭 ──
+local function useLocal(why: string)
+	if not global then
+		return
+	end
+	global = false
+	warn(`[Match] 여러 서버 매칭을 끄고 서버 안 대기열로: {why}`)
+	refreshLocal()
+end
+
+local function writeEntry(player: Player)
+	local map = qmap
+	if not map then
+		return
+	end
+	beatAt[player] = os.clock()
+	local id, at = tostring(player.UserId), queuedAt[player] or os.time()
+	task.spawn(function()
+		local ok, err = pcall(function()
+			map:SetAsync(id, { job = game.JobId }, ENTRY_LIFE, at) -- 먼저 줄 선 사람이 앞 (sortKey = 줄 선 시각)
+		end)
+		if not ok then
+			warn(`[Match] 대기 줄 쓰기 실패: {err}`)
+		end
+	end)
+end
+
+local function removeEntry(userId: number)
+	local map = qmap
+	if not map then
+		return
+	end
+	task.spawn(function()
+		pcall(function()
+			map:RemoveAsync(tostring(userId))
+		end)
+	end)
+end
+
+-- 예약된 섬으로 내 서버의 사람들 보내기 (모든 허브 서버가 같은 소식을 받음)
+local function onMatched(code: string, users: { number })
+	if handled[code] then
+		return
+	end
+	handled[code] = true
+	local group = {}
+	for _, id in users do
+		local p = Players:GetPlayerByUserId(id)
+		if p and removeFromQueue(p) then
+			table.insert(group, p)
+		end
+	end
+	if #group == 0 then
+		return
+	end
+	for _, p in group do
+		notify(p, `서바이벌 {#users}명 매칭 완료! 곧 출발해요`)
+	end
+	task.delay(S.matchStartDelay, function()
+		TravelService:SendGroup(group, "island", { mode = "survival" }, code)
+	end)
+end
+
+-- 줄에 minPlayers 명 이상이면, 잠금을 잡은 서버 하나만 섬을 예약하고 알린다
+local function tryMatch(items: { any })
+	local locks, map = lockMap, qmap
+	if not locks or not map then
+		return
+	end
+	local okLock, got = pcall(function()
+		return locks:UpdateAsync("lock", function(old)
+			if old ~= nil and old ~= game.JobId then
+				return nil -- 다른 서버가 매칭하는 중
+			end
+			return game.JobId
+		end, LOCK_LIFE)
+	end)
+	if not okLock or got ~= game.JobId then
+		return
+	end
+	local placeId = TravelService:PlaceIdOf("island")
+	local okCode, code = false, nil
+	if placeId then
+		okCode, code = pcall(function()
+			return (TeleportService:ReserveServer(placeId))
+		end)
+	end
+	if okCode and code then
+		local users = {}
+		for i = 1, math.min(#items, MAX_GROUP) do
+			local id = tonumber(items[i].key)
+			if id then
+				table.insert(users, id)
+				pcall(function()
+					map:RemoveAsync(items[i].key)
+				end)
+			end
+		end
+		local okPub, err = pcall(function()
+			MessagingService:PublishAsync(TOPIC, { code = code, users = users })
+		end)
+		if not okPub then
+			warn(`[Match] 매칭 알림 실패: {err}`)
+		end
+		onMatched(code :: string, users) -- 내 서버 사람은 알림을 기다리지 않고 바로
+	else
+		warn(`[Match] 섬 서버 예약 실패: {code}`)
+	end
+	pcall(function()
+		locks:RemoveAsync("lock")
+	end)
+end
+
+local function globalLoop()
+	while global do
+		task.wait(S.matchPoll)
+		if not global or #queue == 0 or not qmap then
+			continue
+		end
+		local now = os.clock()
+		for _, p in queue do
+			if now - (beatAt[p] or 0) > BEAT then
+				writeEntry(p)
+			end
+		end
+		local map = qmap
+		local ok, items = pcall(function()
+			return map:GetRangeAsync(Enum.SortDirection.Ascending, 100)
+		end)
+		if not ok then
+			fails += 1
+			warn(`[Match] 대기 줄 읽기 실패 ({fails}): {items}`)
+			if fails >= MAX_FAILS then
+				useLocal(tostring(items))
+			end
+			continue
+		end
+		fails = 0
+		local n = math.max(#items, #queue)
+		if n ~= lastCount then
+			lastCount = n
+			tellQueue(`서바이벌 대기 {n}/{minPlayers}명 · 모든 서버에서 찾는 중 (다시 누르면 취소)`)
+		end
+		if #items >= minPlayers then
+			tryMatch(items)
+		end
+	end
+end
+
+local function refresh()
+	if global then
+		lastCount = -1 -- 다음 확인 때 인원을 다시 알림
+		tellQueue(`서바이벌 대기 중 · 모든 서버에서 {minPlayers}명을 찾고 있어요`)
+	else
+		refreshLocal()
+	end
+end
+
 local function leaveQueue(player: Player): boolean
-	local idx = table.find(queue, player)
-	if not idx then
+	if not removeFromQueue(player) then
 		return false
 	end
-	table.remove(queue, idx)
+	if global then
+		removeEntry(player.UserId)
+	end
 	refresh()
 	return true
 end
@@ -100,6 +290,10 @@ local function onSortie(player: Player, mode: any)
 			return
 		end
 		table.insert(queue, player)
+		queuedAt[player] = os.time()
+		if global then
+			writeEntry(player)
+		end
 		refresh()
 	else
 		leaveQueue(player)
@@ -117,6 +311,10 @@ function MatchService:GetMinPlayers(): number
 	return minPlayers
 end
 
+function MatchService:IsGlobal(): boolean
+	return global
+end
+
 function MatchService:Init(services)
 	TravelService = services.TravelService
 	DataService = services.DataService
@@ -128,6 +326,24 @@ function MatchService:Start()
 		last[player] = nil
 		leaveQueue(player)
 	end)
+	if not global then
+		return
+	end
+	local ok, err = pcall(function()
+		qmap = MemoryStoreService:GetSortedMap("SurvivalQueue_v1")
+		lockMap = MemoryStoreService:GetSortedMap("SurvivalLock_v1")
+		MessagingService:SubscribeAsync(TOPIC, function(message)
+			local d = message.Data
+			if type(d) == "table" and type(d.code) == "string" and type(d.users) == "table" then
+				onMatched(d.code, d.users)
+			end
+		end)
+	end)
+	if not ok then
+		useLocal(tostring(err))
+		return
+	end
+	task.spawn(globalLoop)
 end
 
 return MatchService

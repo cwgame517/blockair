@@ -24,12 +24,13 @@ local PlaneService: any
 local TravelService: any
 local CargoService: any
 local ProgressService: any
+local LeaderboardService: any
 local lastHome: { [Player]: number } = {}
 local warnedAt: { [Player]: number } = {}
 
 type Run = {
 	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
-	kills: number, startedAt: number, awarded: boolean,
+	kills: number, startedAt: number, awarded: boolean, recorded: boolean,
 	extra: { [string]: any }?, -- 서바이벌 결과 (등수·점수)
 }
 local runs: { [Player]: Run } = {}
@@ -37,7 +38,7 @@ local runs: { [Player]: Run } = {}
 local function newRun(level: number): Run
 	return {
 		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0,
-		startedAt = os.clock(), awarded = false,
+		startedAt = os.clock(), awarded = false, recorded = false,
 	}
 end
 
@@ -106,6 +107,12 @@ local function writeResult(player: Player)
 	if data and result and (result.mined > 0 or result.kills > 0 or result.mode ~= nil) then
 		data.lastRun = result
 	end
+	-- 랭킹 (8단계): 한 판에 한 번만 (허브로 버튼 뒤 나갈 때 또 불려도 다시 세지 않음)
+	local run = runs[player]
+	if run and result and not run.recorded then
+		run.recorded = true
+		LeaderboardService:Record(player, run.deposited, if result.mode == "survival" then result.score or 0 else 0)
+	end
 end
 
 local function onCharacter(player: Player, char: Model)
@@ -123,6 +130,7 @@ function ExpeditionService:Init(services)
 	TravelService = services.TravelService
 	CargoService = services.CargoService
 	ProgressService = services.ProgressService
+	LeaderboardService = services.LeaderboardService
 end
 
 function ExpeditionService:Start()

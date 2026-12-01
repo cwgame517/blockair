@@ -1,0 +1,238 @@
+--!strict
+-- 랭킹 (8단계). OrderedDataStore 3개: 레벨(누적), 주간 채굴(맡긴 블록), 주간 서바이벌 점수.
+--   쓰기: 섬은 한 판이 끝날 때 Record, 레벨은 나갈 때 한 번. (DataStore 요청 수를 아끼려고 모아서 쓴다)
+--   읽기: 허브의 랭킹 창이 부를 때. 판마다 REFRESH 초 동안 저장해 두고 같은 값을 준다.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserService = game:GetService("UserService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
+
+local R = Config.Ranking
+local WEEK = 7 * 86400
+local REFRESH = if RunService:IsStudio() then 10 else R.REFRESH
+local ASK_COOLDOWN = 1
+
+local LeaderboardService = {}
+
+local DataService: any
+local boardOf: { [string]: any } = {}
+for _, b in R.BOARDS do
+	boardOf[b.key] = b
+end
+local stores: { [string]: OrderedDataStore } = {}
+local cache: { [string]: { at: number, week: number, entries: { any } } } = {}
+local fetching: { [string]: boolean } = {}
+local names: { [number]: string } = {}
+local lastAsk: { [Player]: number } = {}
+local disabled = false
+
+local function weekId(): number
+	return (os.time() - R.WEEK_OFFSET) // WEEK
+end
+
+local function weekEndsIn(): number
+	return (weekId() + 1) * WEEK + R.WEEK_OFFSET - os.time()
+end
+
+local function storeOf(key: string): OrderedDataStore?
+	if disabled then
+		return nil
+	end
+	local b = boardOf[key]
+	if not b then
+		return nil
+	end
+	local name = if b.weekly then `Rank_{key}_w{weekId()}` else `Rank_{key}_v1`
+	if not stores[name] then
+		local ok, s = pcall(function()
+			return DataStoreService:GetOrderedDataStore(name)
+		end)
+		if not ok then
+			disabled = true
+			warn("[Leaderboard] DataStore 를 쓸 수 없어 랭킹을 끕니다 (Studio: API 서비스 접근 켜기)")
+			return nil
+		end
+		stores[name] = s
+	end
+	return stores[name]
+end
+
+local function levelScore(data: any): number
+	-- 레벨이 같으면 XP 많은 사람이 위로
+	return data.level * 1000000 + math.clamp(math.floor(data.xp or 0), 0, 999999)
+end
+
+local function increment(key: string, userId: number, n: number)
+	local store = storeOf(key)
+	if not store or n <= 0 then
+		return
+	end
+	local ok, err = pcall(function()
+		store:IncrementAsync(tostring(userId), math.floor(n))
+	end)
+	if not ok then
+		warn(`[Leaderboard] {key} 기록 실패: {err}`)
+	end
+	cache[key] = nil
+end
+
+local function writeLevel(userId: number, score: number)
+	local store = storeOf("level")
+	if not store then
+		return
+	end
+	local ok, err = pcall(function()
+		store:SetAsync(tostring(userId), score)
+	end)
+	if not ok then
+		warn(`[Leaderboard] 레벨 기록 실패: {err}`)
+	end
+	cache.level = nil
+end
+
+-- 한 판 결과 기록 (섬 ExpeditionService 가 한 판에 한 번 부름)
+function LeaderboardService:Record(player: Player, blocks: number, survivalScore: number)
+	local id = player.UserId
+	task.spawn(function()
+		increment("blocks", id, blocks)
+		increment("survival", id, survivalScore)
+	end)
+end
+
+local function fillNames(ids: { number })
+	local need = {}
+	for _, id in ids do
+		if not names[id] then
+			table.insert(need, id)
+		end
+	end
+	if #need == 0 then
+		return
+	end
+	local ok, infos = pcall(function()
+		return UserService:GetUserInfosByUserIdsAsync(need)
+	end)
+	if ok then
+		for _, info in infos do
+			names[info.Id] = info.DisplayName
+		end
+	end
+	for _, id in need do
+		if not names[id] then
+			local okName, name = pcall(function()
+				return Players:GetNameFromUserIdAsync(id)
+			end)
+			names[id] = if okName then name else `#{id}`
+		end
+	end
+end
+
+local function fetch(key: string): { any }?
+	local c = cache[key]
+	local week = weekId()
+	if c and os.clock() - c.at < REFRESH and c.week == week then
+		return c.entries
+	end
+	while fetching[key] do
+		task.wait(0.1)
+	end
+	c = cache[key]
+	if c and os.clock() - c.at < REFRESH and c.week == week then
+		return c.entries
+	end
+	local store = storeOf(key)
+	if not store then
+		return nil
+	end
+	fetching[key] = true
+	local ok, page = pcall(function()
+		return store:GetSortedAsync(false, R.TOP):GetCurrentPage()
+	end)
+	local entries = nil
+	if ok then
+		local ids = {}
+		for _, item in page do
+			local id = tonumber(item.key)
+			if id then
+				table.insert(ids, id)
+			end
+		end
+		fillNames(ids)
+		entries = {}
+		for i, item in page do
+			local id = tonumber(item.key) or 0
+			table.insert(entries, { rank = i, userId = id, name = names[id] or item.key, value = item.value })
+		end
+		cache[key] = { at = os.clock(), week = week, entries = entries }
+	else
+		warn(`[Leaderboard] {key} 읽기 실패: {page}`)
+	end
+	fetching[key] = nil
+	return entries
+end
+
+local function myValue(player: Player, key: string): number?
+	if key == "level" then
+		local data = DataService:Get(player)
+		return if data then levelScore(data) else nil
+	end
+	local store = storeOf(key)
+	if not store then
+		return nil
+	end
+	local ok, v = pcall(function()
+		return store:GetAsync(tostring(player.UserId))
+	end)
+	return if ok then (v :: any) or 0 else nil
+end
+
+-- Studio 테스트 명령 /rank: 저장해 둔 랭킹을 버리고 지금 내 레벨을 바로 기록
+function LeaderboardService:Refresh(player: Player)
+	local data = DataService:Get(player)
+	if data then
+		writeLevel(player.UserId, levelScore(data))
+	end
+	table.clear(cache)
+end
+
+function LeaderboardService:Init(services)
+	DataService = services.DataService
+end
+
+function LeaderboardService:Start()
+	Net.func("GetLeaderboard").OnServerInvoke = function(player: Player, key: any)
+		if typeof(key) ~= "string" or not boardOf[key] then
+			return nil
+		end
+		local now = os.clock()
+		if now - (lastAsk[player] or 0) < ASK_COOLDOWN then
+			task.wait(ASK_COOLDOWN)
+		end
+		lastAsk[player] = os.clock()
+		local entries = fetch(key)
+		if not entries then
+			return { ok = false }
+		end
+		return {
+			ok = true,
+			entries = entries,
+			mine = myValue(player, key),
+			weekly = boardOf[key].weekly,
+			weekEndsIn = weekEndsIn(),
+		}
+	end
+	-- 레벨은 나갈 때 한 번 기록 (허브·섬 어디서 나가든)
+	DataService.PlayerLeaving:Connect(function(player: Player, data: any)
+		local id, score = player.UserId, levelScore(data)
+		task.spawn(writeLevel, id, score)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastAsk[player] = nil
+	end)
+end
+
+return LeaderboardService

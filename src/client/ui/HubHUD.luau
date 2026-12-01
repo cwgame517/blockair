@@ -17,6 +17,10 @@ local flyCallback: (() -> ())? = nil
 local sortieCallback: ((string) -> ())? = nil
 local modePanel: Frame
 local hangarCallback: (() -> ())? = nil
+local rankCallback: (() -> ())? = nil
+local shopCallback: (() -> ())? = nil
+local named: { [string]: GuiButton } = {} -- 안내가 반짝이게 할 버튼 ("fly" | "sortie" | "coop" ...)
+local sideButtons: Frame
 local editorCallback: (() -> ())? = nil
 local flying = false
 local editing = false
@@ -33,6 +37,7 @@ local function button(parent: Instance, text: string, color: Color3, order: numb
 	b.AutoButtonColor = true
 	b.Parent = parent
 	Widgets.corner(b, 12)
+	Widgets.polish(b)
 	return b
 end
 
@@ -49,6 +54,7 @@ function HubHUD.Mount(playerGui: Instance)
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.Position = UDim2.new(0.5, 0, 0, 8)
 	panel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(panel)
 	panel.BackgroundTransparency = 0.15
 	panel.Parent = gui
 	Widgets.corner(panel, 12)
@@ -61,7 +67,7 @@ function HubHUD.Mount(playerGui: Instance)
 	xpLabel = Widgets.label(panel, "0 / 100 XP", UDim2.fromOffset(232, 18), UDim2.fromOffset(14, 60), 13)
 	xpLabel.TextColor3 = Color3.fromRGB(180, 195, 220)
 
-	toast = Widgets.label(gui, "", UDim2.fromOffset(420, 48), UDim2.new(0.5, -210, 0, 140), 28)
+	toast = Widgets.label(gui, "", UDim2.fromOffset(420, 48), UDim2.new(0.5, -210, 0, 180), 28)
 	toast.TextXAlignment = Enum.TextXAlignment.Center
 	toast.TextWrapped = true -- 레벨업 해금 문구처럼 긴 알림은 두 줄로
 	toast.Size = UDim2.fromOffset(420, 64)
@@ -81,23 +87,52 @@ function HubHUD.Mount(playerGui: Instance)
 	layout.Padding = UDim.new(0, 12)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = buttons
-	button(buttons, "비행기 타기", Widgets.ACCENT, 1).Activated:Connect(function()
+	named.fly = button(buttons, "비행기 타기", Widgets.ACCENT, 1)
+	named.fly.Activated:Connect(function()
 		if flyCallback then
 			flyCallback()
 		end
 	end)
-	button(buttons, "내 비행기", Color3.fromRGB(120, 90, 200), 2).Activated:Connect(function()
+	named.editor = button(buttons, "내 비행기", Widgets.PURPLE, 2)
+	named.editor.Activated:Connect(function()
 		if editorCallback then
 			editorCallback()
 		end
 	end)
-	button(buttons, "격납고", Color3.fromRGB(90, 100, 125), 3).Activated:Connect(function()
+	named.hangar = button(buttons, "격납고", Widgets.GRAY, 3)
+	named.hangar.Activated:Connect(function()
 		if hangarCallback then
 			hangarCallback()
 		end
 	end)
-	button(buttons, "출격", Color3.fromRGB(230, 120, 50), 4).Activated:Connect(function()
+	named.sortie = button(buttons, "출격", Widgets.ORANGE, 4)
+	named.sortie.Activated:Connect(function()
 		modePanel.Visible = not modePanel.Visible
+	end)
+
+	-- 왼쪽 가운데: 랭킹·상점 (8단계)
+	sideButtons = Instance.new("Frame")
+	sideButtons.Size = UDim2.fromOffset(96, 112)
+	sideButtons.AnchorPoint = Vector2.new(0, 0.5)
+	sideButtons.Position = UDim2.new(0, 10, 0.5, 0)
+	sideButtons.BackgroundTransparency = 1
+	sideButtons.Parent = gui
+	local sideLayout = Instance.new("UIListLayout")
+	sideLayout.Padding = UDim.new(0, 10)
+	sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	sideLayout.Parent = sideButtons
+	named.rank = Widgets.button(sideButtons, "랭킹", Color3.fromRGB(60, 120, 200), UDim2.fromOffset(96, 50), nil, 18)
+	named.rank.Activated:Connect(function()
+		if rankCallback then
+			rankCallback()
+		end
+	end)
+	named.shop = Widgets.button(sideButtons, "상점", Widgets.GREEN, UDim2.fromOffset(96, 50), nil, 18)
+	named.shop.LayoutOrder = 2
+	named.shop.Activated:Connect(function()
+		if shopCallback then
+			shopCallback()
+		end
 	end)
 
 	-- 출격 모드 고르기 (7단계): 협동 / 서바이벌
@@ -106,6 +141,7 @@ function HubHUD.Mount(playerGui: Instance)
 	modePanel.AnchorPoint = Vector2.new(0.5, 1)
 	modePanel.Position = UDim2.new(0.5, 0, 1, -84)
 	modePanel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(modePanel)
 	modePanel.BackgroundTransparency = 0.1
 	modePanel.Visible = false
 	modePanel.Parent = gui
@@ -114,6 +150,7 @@ function HubHUD.Mount(playerGui: Instance)
 	title.TextXAlignment = Enum.TextXAlignment.Center
 	local function modeButton(text: string, sub: string, color: Color3, x: number, mode: string)
 		local b = Instance.new("TextButton")
+		named[mode] = b
 		b.Size = UDim2.fromOffset(200, 96)
 		b.Position = UDim2.fromOffset(x, 42)
 		b.BackgroundColor3 = color
@@ -121,6 +158,7 @@ function HubHUD.Mount(playerGui: Instance)
 		b.AutoButtonColor = true
 		b.Parent = modePanel
 		Widgets.corner(b, 12)
+		Widgets.polish(b)
 		local t = Widgets.label(b, text, UDim2.new(1, 0, 0, 34), UDim2.fromOffset(0, 10), 24)
 		t.TextXAlignment = Enum.TextXAlignment.Center
 		local st = Widgets.label(b, sub, UDim2.new(1, -12, 0, 40), UDim2.fromOffset(6, 46), 13)
@@ -138,6 +176,7 @@ function HubHUD.Mount(playerGui: Instance)
 	modeButton("서바이벌", "개인전 PvP · 레벨 5부터 · 4명\n격추되면 화물 절반이 떨어져요", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
+	HubHUD.HookHighlight()
 end
 
 function HubHUD.OnFly(fn: () -> ())
@@ -156,9 +195,47 @@ function HubHUD.OnEditor(fn: () -> ())
 	editorCallback = fn
 end
 
+function HubHUD.OnRank(fn: () -> ())
+	rankCallback = fn
+end
+
+function HubHUD.OnShop(fn: () -> ())
+	shopCallback = fn
+end
+
+-- 안내(8단계): 이 버튼을 반짝이게 (nil 이면 멈춤). "sortie" 는 모드 창이 열려 있으면 "협동" 을 가리킨다
+local wanted: string? = nil
+local pulsing: string? = nil
+local function applyHighlight()
+	local target = wanted
+	if target == "sortie" and modePanel.Visible then
+		target = "coop"
+	end
+	if target == pulsing then
+		return
+	end
+	if pulsing and named[pulsing] then
+		Widgets.pulse(named[pulsing], false)
+	end
+	pulsing = target
+	if target and named[target] then
+		Widgets.pulse(named[target], true)
+	end
+end
+
+function HubHUD.Highlight(name: string?)
+	wanted = name
+	applyHighlight()
+end
+
+function HubHUD.HookHighlight()
+	modePanel:GetPropertyChangedSignal("Visible"):Connect(applyHighlight)
+end
+
 -- 비행 중(내리기는 F 키나 비행 화면의 버튼)과 에디터 화면이 떠 있을 때는 버튼을 숨긴다
 local function refreshButtons()
 	buttons.Visible = not flying and not editing
+	sideButtons.Visible = buttons.Visible
 	if not buttons.Visible then
 		modePanel.Visible = false
 	end

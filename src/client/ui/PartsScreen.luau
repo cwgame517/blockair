@@ -72,6 +72,7 @@ local function button(parent: Instance, text: string, color: Color3, size: UDim2
 	b.AutoButtonColor = true
 	b.Parent = parent
 	Widgets.corner(b, 8)
+	Widgets.polish(b)
 	return b
 end
 
@@ -358,6 +359,7 @@ function PartsScreen.Mount(playerGui: Instance)
 	top.Position = UDim2.new(0.5, 0, 0, 10)
 	top.Size = UDim2.fromOffset(300, 44)
 	top.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(top)
 	top.BackgroundTransparency = 0.15
 	top.Parent = gui
 	Widgets.corner(top, 12)
@@ -372,6 +374,7 @@ function PartsScreen.Mount(playerGui: Instance)
 	side.Position = UDim2.new(1, -10, 0.4, 0)
 	side.Size = UDim2.fromOffset(230, 130)
 	side.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(side)
 	side.BackgroundTransparency = 0.15
 	side.Parent = gui
 	Widgets.corner(side, 12)
@@ -385,6 +388,7 @@ function PartsScreen.Mount(playerGui: Instance)
 	bottom.Position = UDim2.new(0.5, 0, 1, -10)
 	bottom.Size = UDim2.fromOffset(600, 196)
 	bottom.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(bottom)
 	bottom.BackgroundTransparency = 0.15
 	bottom.Parent = gui
 	Widgets.corner(bottom, 12)

@@ -36,6 +36,7 @@ local function summary(data: any)
 		xp = data.xp,
 		xpToNext = if data.level >= Config.Levels.MAX_LEVEL then 0 else Config.Levels.xpToNext(data.level), -- 0 = 최고 레벨
 		coins = data.coins,
+		tutorial = data.tutorial or 0,
 	}
 end
 
@@ -113,6 +114,14 @@ function ProgressService:AddXp(player: Player, amount: number)
 		data.xp = 0
 	end
 	push(player, data)
+end
+
+-- 화면의 레벨·코인을 지금 저장 데이터로 다시 맞추기 (Studio /reset 뒤)
+function ProgressService:Refresh(player: Player)
+	local data = DataService:Get(player)
+	if data then
+		push(player, data)
+	end
 end
 
 -- 레벨을 바로 정하기 (Studio 테스트 명령 /level 전용)

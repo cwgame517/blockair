@@ -34,6 +34,8 @@ local EVENTS = {
 	"MobReward", -- 서버 → 보상 받는 사람 (섬): (몹 이름, 코인, XP)
 	"Boss", -- 서버 → 모두 (섬): 보스 소식 ("appear" | "dead", 이름)
 	"FuelCrystal", -- 서버 → 먹은 사람 (섬): 연료 결정을 먹음 (위치, 채운 양 0~1)
+	"Tutorial", -- 클라 → 서버: 안내 단계를 마침 (다음 단계 번호)
+	"PerfToggle", -- 서버 → 클라: 성능 표시 켜기/끄기 (Studio /perf)
 	"Survival", -- 서버 → 클라 (섬): 서바이벌 소식 ("start" | "pvp" | "kill", 격추한 이름, 격추된 이름 | "respawn", 초 | "spectate" | "respawned" | "end", 순위표, 허브까지 초)
 }
 
@@ -45,6 +47,8 @@ local FUNCTIONS = {
 	"SellBlocks", -- 클라 → 서버 (허브): 블록 팔기 (블록 번호, 없으면 전부) → 결과
 	"BuyUpgrade", -- 클라 → 서버 (허브): 강화 한 단계 올리기 (항목 이름) → 결과
 	"GetEditor", -- 클라 → 서버 (허브): 에디터 상태 { design, slot, slots, inventory, level }
+	"GetLeaderboard", -- 클라 → 서버 (허브): 랭킹 (판 이름 "level"|"blocks"|"survival") → { entries, mine, weekEndsIn }
+	"GetShop", -- 클라 → 서버 (허브): 게임패스 목록과 가졌는지
 	"EditPlane", -- 클라 → 서버 (허브): 비행기 고치기 { op = "cell"|"fill"|"add"|"remove"|"shape"|"paintCell"|"frame"|"auto"|"clear"|"color"|"weapon"|"parts"|"slot", ... } → { ok, msg, warn, state }
 }
 

@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local STORE_NAME = "PlayerData_v1"
 local AUTOSAVE_INTERVAL = 120
@@ -32,6 +33,7 @@ local TEMPLATE = {
 	cosmetics = {},
 	settings = {},
 	stats = {},
+	tutorial = 0, -- 처음 온 사람 안내 단계 (Config.Tutorial.DONE 이면 끝)
 	lastRun = false, -- 섬에서 돌아올 때 허브 결과 화면에 보여 줄 원정 결과 (보여 준 뒤 false)
 }
 
@@ -149,6 +151,10 @@ local function onPlayerAdded(player: Player)
 	end
 	data._lock = nil
 	reconcile(data, TEMPLATE)
+	-- 안내(8단계)가 생기기 전부터 하던 사람은 안내를 건너뛴다
+	if data.tutorial == 0 and (data.level > 1 or data.xp > 0 or next(data.inventory) ~= nil) then
+		data.tutorial = Config.Tutorial.DONE
+	end
 	profiles[player] = data
 	DataService.ProfileLoaded:Fire(player, data)
 end
@@ -201,6 +207,22 @@ end
 -- 불러오기가 끝난 데이터 (없으면 nil)
 function DataService:Get(player: Player): any
 	return profiles[player]
+end
+
+-- Studio 테스트 명령 /reset: 저장 데이터를 처음 상태(레벨 1, 코인 0, 블록·비행기·안내 없음)로
+-- 같은 표를 비우고 다시 채워서, 이 표를 들고 있는 다른 서비스도 새 값을 본다
+function DataService:Reset(player: Player): boolean
+	local data = profiles[player]
+	if not data then
+		return false
+	end
+	for k in data do
+		data[k] = nil
+	end
+	for k, v in TEMPLATE do
+		data[k] = deepCopy(v)
+	end
+	return true
 end
 
 -- 데이터가 준비될 때까지 기다린다 (플레이어가 나가면 nil)
