@@ -19,11 +19,12 @@ local EVENTS = {
 	"BombExploded", -- 서버 → 모두: 폭탄이 터짐 (위치, 반지름 스터드)
 	"BlocksChanged", -- 서버 → 모두: 사라진 칸 번호 목록, 금 간 칸 번호·단계 목록
 	"BlockLoot", -- 서버 → 캔 사람: 내가 얻은 블록 { {idx, id, ok} } (ok=false 면 화물칸이 가득 차 사라짐)
+	"NewBlock", -- 서버 → 캔 사람 (섬): 처음 얻은 블록 (블록 id, 이름) → 잠깐 NEW 알림 (fix3)
 	"CargoChanged", -- 서버 → 클라: 화물칸 { count, cap }
 	"MiningStats", -- 서버 → 클라: 내 폭탄 { radius(칸), reload(초), power(채굴력) }
 	"PlaneHp", -- 서버 → 주인: 내 비행기 HP (지금, 최대)
 	"RunResult", -- 서버 → 클라: 원정 결과 { mined, lost, deposited, coins, xp, levelFrom, levelTo }
-	"Hangar", -- 서버 → 클라 (섬): 격납고 일 ("deposit", 개수) | ("repairStart", 초) | ("repairStop") | ("repairDone")
+	"Hangar", -- 서버 → 클라 (섬): 격납고 일 ("deposit", 개수, XP, { {id, 맡긴 수, 창고 총수, 처음인가} }) | ("repairStart", 초) | ("repairStop") | ("repairDone")
 	"EditorState", -- 서버 → 클라 (허브): 에디터 상태가 바뀜 (테스트 명령으로 블록을 받았을 때 등)
 	"Fuel", -- 서버 → 주인 (섬): 연료 { tank(0~1), reserve(늘 0), gliding, towIn }
 	"WeaponFire", -- 클라 → 서버 (섬): 무기 한 발 (조준 방향 Vector3)

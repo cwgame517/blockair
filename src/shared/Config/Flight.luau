@@ -60,7 +60,7 @@ return {
 	-- 허브 하늘의 경계
 	WORLD_RADIUS = 1400,
 	CEILING = 700,
-	FLOOR = -300,
+	FLOOR = -154, -- 구름 바다(Sky.HUB_SEA_Y) 조금 아래 (fix3)
 
 	-- 소환
 	WALL_PAD = 6, -- 경계 벽·천장 이만큼 앞에서 막힘 (스터드)

@@ -20,6 +20,7 @@ local MAX_LOOT_CUBES = 40 -- 한 번에 날아오는 블록 모습 최대 개수
 
 local MiningController = {}
 MiningController.CooldownStarted = Signal.new() -- (seconds)
+MiningController.AimDepth = nil :: number? -- 폭탄이 떨어질 칸이 땅 표면에서 몇 칸 아래인가 (지층 깊이 막대, fix3)
 
 local FlightController: any
 local InputController: any
@@ -73,15 +74,18 @@ local function startPreview()
 		local grid = IslandController:GetGrid()
 		if not root or not grid then
 			disc.Transparency = 1
+			MiningController.AimDepth = nil
 			return
 		end
 		local start, vel = Trajectory.launch(root.Position, root.AssemblyLinearVelocity)
 		local hit = Trajectory.impact(grid, start, vel)
 		if not hit then
 			disc.Transparency = 1
+			MiningController.AimDepth = nil
 			return
 		end
-		local _, cy, _ = grid:toCell(hit)
+		local cx, cy, cz = grid:toCell(hit)
+		MiningController.AimDepth = IslandController:DepthAt(cx, cy, cz)
 		local topY = grid.corner.Y + (cy + 1) * grid.BS
 		local size = stats.radius * grid.BS * 2
 		disc.Size = Vector3.new(0.3, size, size)

@@ -23,5 +23,7 @@ return {
 	Shop = require(script.Shop),
 	Ranking = require(script.Ranking),
 	Tutorial = require(script.Tutorial),
+	Sky = require(script.Sky),
+	Strata = require(script.Strata),
 	Build = require(script.Build),
 }

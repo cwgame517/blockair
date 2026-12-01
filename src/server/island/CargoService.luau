@@ -16,18 +16,19 @@ local FULL_WARN_INTERVAL = 4
 
 local CargoService = {}
 
-type Cargo = { count: number, items: { [number]: number }, box: BasePart?, weld: Weld?, warnedAt: number }
+type Cargo = { count: number, items: { [number]: number }, box: BasePart?, weld: Weld?, warnedAt: number, fresh: { [number]: boolean } }
 
 local DataService: any
 local PlaneService: any
 local ProgressService: any
 local ExpeditionService: any
 local cargo: { [Player]: Cargo } = {}
+local markSeen: (Player, any, Cargo, number) -> ()
 
 local function stateOf(player: Player): Cargo
 	local c = cargo[player]
 	if not c then
-		c = { count = 0, items = {}, box = nil, weld = nil, warnedAt = 0 }
+		c = { count = 0, items = {}, box = nil, weld = nil, warnedAt = 0, fresh = {} }
 		cargo[player] = c
 	end
 	return c
@@ -86,6 +87,26 @@ local function attachBox(player: Player, model: Model)
 	push(player)
 end
 
+-- 처음 얻은 블록 (fix3): 잠깐 "NEW" 알림, 격납고 블록 판에도 NEW 표시.
+-- 저장 데이터 seenBlocks 에 적어 두고, 예전부터 창고에 있던 블록은 처음으로 치지 않는다
+markSeen = function(player: Player, data: any, c: Cargo, id: number)
+	if not data then
+		return
+	end
+	local key = tostring(id)
+	data.seenBlocks = data.seenBlocks or {}
+	if data.seenBlocks[key] then
+		return
+	end
+	data.seenBlocks[key] = true
+	if (data.inventory[key] or 0) > 0 then
+		return
+	end
+	c.fresh[id] = true
+	local info = BlockInfo.byId[id]
+	Net.event("NewBlock"):FireClient(player, id, if info then info.name else key)
+end
+
 -- 캔 블록 받기. items = { {idx, id} }. 결과는 캔 사람 화면에 블록이 날아오는 연출로 보낸다.
 -- from 이 있으면 섬 칸 대신 그 위치에서 날아온다 (광석 도둑이 쏟은 블록. idx 는 아무 값)
 function CargoService:AddLoot(player: Player, items: { { number } }, from: Vector3?)
@@ -106,6 +127,7 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 		elseif c.count < cap then
 			c.count += 1
 			c.items[id] = (c.items[id] or 0) + 1
+			markSeen(player, data, c, id)
 		else
 			ok = false
 			lost = true
@@ -134,22 +156,26 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 	push(player)
 end
 
--- 화물을 창고(저장 데이터 inventory)로 맡긴다. 맡긴 개수를 돌려준다.
-function CargoService:Deposit(player: Player): number
+-- 화물을 창고(저장 데이터 inventory)로 맡긴다. 맡긴 개수와 블록 판에 보여 줄 목록을 돌려준다.
+-- 목록 = { { id, 맡긴 개수, 창고 총 개수, 처음 얻었나 } } (격납고 블록 판, fix3)
+function CargoService:Deposit(player: Player): (number, { { any } })
 	local c = cargo[player]
 	local data = DataService:Get(player)
+	local list = {}
 	if not c or not data or c.count == 0 then
-		return 0
+		return 0, list
 	end
 	local n = c.count
 	for id, k in c.items do
 		local key = tostring(id)
 		data.inventory[key] = (data.inventory[key] or 0) + k
+		table.insert(list, { id, k, data.inventory[key], c.fresh[id] == true })
 	end
 	c.count = 0
 	c.items = {}
+	c.fresh = {}
 	push(player)
-	return n
+	return n, list
 end
 
 -- 화물의 ratio 만큼을 잃는다 (자동 입고 벌칙). 잃은 개수를 돌려준다
@@ -224,6 +250,7 @@ function CargoService:AddFromBox(player: Player, items: { [number]: number }, fr
 		local take = math.clamp(free - taken, 0, k)
 		if take > 0 then
 			c.items[id] = (c.items[id] or 0) + take
+			markSeen(player, DataService:Get(player), c, id)
 			taken += take
 			for _ = 1, math.min(take, 12) do -- 날아오는 연출은 몇 개만
 				table.insert(fx, { #fx + 1, id, true })

@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
+local Strata = require(ReplicatedStorage.Shared.Island.Strata)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Widgets = require(script.Parent.components.Widgets)
 
@@ -49,6 +50,7 @@ local selectedBlock = 0
 local selectedColor = Editor.PALETTE[1]
 local selectedShape = "wedge"
 local inventory: { { id: number, count: number, lock: number? } } = {}
+local playerLevel = 1
 
 local function button(parent: Instance, text: string, color: Color3, size: UDim2, pos: UDim2?): TextButton
 	local b = Instance.new("TextButton")
@@ -153,6 +155,61 @@ local function renderHotbar()
 			renderHotbar()
 		end)
 		erase.Text = if mode == "build" then "떼기" else "기본으로"
+	end
+
+	-- 아직 없는 좋은 블록 (fix3): 단축바 끝에 흐리게. 누르면 섬 어디서 나오는지 한 줄 (예: 철은 심층)
+	local owned: { [number]: boolean } = {}
+	for _, item in inventory do
+		owned[item.id] = true
+	end
+	-- 줄마다: 지금 레벨로 캐는 등급(없으면) + 바로 다음 등급(레벨 더 오르면 나옴, "Lv12")
+	local wanted: { number } = {}
+	local nextLevel: { [number]: number } = {}
+	for _, keys in Config.Islands.GRADE_LADDERS do
+		local cur = 0
+		for i, k in keys do
+			local b = Config.Blocks.byKey[k]
+			if b and (i == 1 or b.unlockLevel <= playerLevel) then
+				cur = i
+			end
+		end
+		local curBlock = Config.Blocks.byKey[keys[cur]]
+		if curBlock and not owned[curBlock.id] then
+			table.insert(wanted, curBlock.id)
+		end
+		local nxt = Config.Blocks.byKey[keys[cur + 1] or ""]
+		if nxt and not owned[nxt.id] then
+			table.insert(wanted, nxt.id)
+			nextLevel[nxt.id] = nxt.unlockLevel
+		end
+	end
+	table.sort(wanted)
+	for i, id in wanted do
+		local info = BlockInfo.byId[id]
+		local zone = Strata.sourceOf(id)
+		local name = if info then info.name else tostring(id)
+		local b = button(hotbar, "", Color3.fromRGB(26, 30, 40), UDim2.fromOffset(64, 64))
+		b.LayoutOrder = 10000 + i
+		local sw = Instance.new("Frame")
+		sw.Size = UDim2.fromOffset(28, 28)
+		sw.Position = UDim2.new(0.5, -14, 0, 5)
+		sw.BackgroundColor3 = if info then info.color else GRAY
+		sw.BackgroundTransparency = 0.65
+		sw.Parent = b
+		Widgets.corner(sw, 5)
+		local q = Widgets.label(sw, "?", UDim2.fromScale(1, 1), UDim2.new(), 18)
+		q.TextXAlignment = Enum.TextXAlignment.Center
+		local nl = Widgets.label(b, name, UDim2.new(1, -4, 0, 14), UDim2.fromOffset(2, 34), 11)
+		nl.TextXAlignment = Enum.TextXAlignment.Center
+		nl.TextScaled = true
+		nl.TextTransparency = 0.4
+		local need = nextLevel[id]
+		local zl = Widgets.label(b, if need then `Lv{need}` elseif zone then zone.name else "", UDim2.new(1, -4, 0, 14), UDim2.fromOffset(2, 48), 12)
+		zl.TextXAlignment = Enum.TextXAlignment.Center
+		zl.TextColor3 = Color3.fromRGB(150, 200, 255)
+		b.Activated:Connect(function()
+			EditorPanel.Toast(`{name}: {Strata.whereText(id)}`)
+		end)
 	end
 
 	if #inventory == 0 then
@@ -462,6 +519,7 @@ end
 -- 서버 상태로 다시 그리기
 function EditorPanel.SetState(state: any)
 	inventory = state.inventory
+	playerLevel = state.level or playerLevel
 	local free = state.design.free ~= nil
 	if free ~= freeMode or not next(modeButtons) then
 		buildModes(free)
