@@ -48,4 +48,17 @@ return {
 		{ block = "gem", veins = 4, minDepth = 18, maxDepth = 99, size = 3 },
 		{ block = "bigGem", veins = 1, minDepth = 26, maxDepth = 99, size = 2 },
 	},
+
+	-- 개인 블록 등급 (성장 묶음 fix2): 같은 광맥을 캐도 캔 사람 레벨에 맞는 등급이 나온다.
+	-- 섬 칸은 왼쪽 블록 그대로이고, 화물칸에 들어갈 때 줄에서 '내 레벨로 쓸 수 있는 가장 높은 블록'으로 바뀐다
+	-- (블록 해금 레벨 Blocks.unlockLevel 기준. 레벨이 모자라도 줄의 첫 블록은 나옴).
+	-- 부서진 블록은 캔 사람만 보고 줍기 때문에 가능하다.
+	GRADE_LADDERS = {
+		Copper_1 = { "Copper_1", "Copper_2", "Copper_3", "Copper_4" }, -- 중간층 구리 (Lv2~5)
+		Iron_1 = { -- 심층 금속 (Lv6~17)
+			"Iron_1", "Iron_2", "Iron_3", "Iron_4",
+			"nikel_1", "nikel_2", "nikel_3", "nikel_4",
+			"titanium_1", "titanium_2", "titanium_3", "titanium_4",
+		},
+	},
 }

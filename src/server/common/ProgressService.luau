@@ -18,6 +18,10 @@ local function unlockText(level: number): string?
 	if unlock then
 		table.insert(parts, unlock)
 	end
+	-- 강화 상한이 1 올라감 (fix2: 레벨마다)
+	if level >= 2 and level <= Config.Upgrades.MAX_STEP then
+		table.insert(parts, `강화 {level}단계 열림`)
+	end
 	local names = {}
 	for _, b in Config.Blocks.list do
 		if b.unlockLevel == level then

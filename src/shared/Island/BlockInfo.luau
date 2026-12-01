@@ -40,4 +40,34 @@ for _, b in Config.MapBlocks.treasure do
 	add({ id = b.id, key = b.key, name = b.name, kind = "treasure", minePower = b.minePower, color = look.color, material = look.material, coins = b.coins })
 end
 
-return { byId = byId, byKey = byKey }
+-- 개인 블록 등급: 섬 칸 블록 id → 이 레벨의 사람이 받는 블록 id (Islands.GRADE_LADDERS)
+local ladders: { [number]: { { id: number, level: number } } } = {}
+for baseKey, keys in Config.Islands.GRADE_LADDERS do
+	local base = byKey[baseKey]
+	if base then
+		local steps = {}
+		for _, k in keys do
+			local b = Config.Blocks.byKey[k]
+			if b then
+				table.insert(steps, { id = b.id, level = b.unlockLevel })
+			end
+		end
+		ladders[base.id] = steps
+	end
+end
+
+local function personal(id: number, level: number): number
+	local steps = ladders[id]
+	if not steps or #steps == 0 then
+		return id
+	end
+	local out = steps[1].id
+	for _, st in steps do
+		if st.level <= level then
+			out = st.id
+		end
+	end
+	return out
+end
+
+return { byId = byId, byKey = byKey, personal = personal }

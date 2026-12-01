@@ -191,7 +191,7 @@ end
 local function showBoard(list: any, seconds: number)
 	local rows = {}
 	for rank, e in list do
-		local text = `{rank}. {e.name}   {e.score}점   격추 {e.kills}   +{e.coins} 코인`
+		local text = `{rank}. {e.name}   {e.score}점   격추 {e.kills}   +{e.coins} 코인   +{e.xp or 0} XP`
 		if e.userId == player.UserId then
 			text = `<font color="#FFD75A"><b>{text}</b></font>`
 		end

@@ -172,9 +172,6 @@ local function renderUpgrades()
 		local maxStep = #def.values
 		local f = row(i, 64)
 		local title = `{def.name}  {step}/{maxStep}`
-		if Upgrades.WEAPON_ITEMS[item] then
-			title ..= "  (무기는 6단계부터)"
-		end
 		local t = Widgets.label(f, title, UDim2.new(0.55, -12, 0, 26), UDim2.fromOffset(12, 6), 17)
 		t.TextScaled = true
 		local value = if step >= maxStep then fmtValue(item, step) else `{fmtValue(item, step)} → {fmtValue(item, step + 1)}`

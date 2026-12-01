@@ -58,8 +58,14 @@ function UIController:Start()
 		hud.OnFire(function(held: boolean)
 			CombatController:SetButton(held)
 		end)
-		Net.event("MobReward").OnClientEvent:Connect(function(name: string, coins: number, xp: number)
-			hud.Toast(`{name} 격추!  +{coins} 코인  +{xp} XP`)
+		Net.event("MobReward").OnClientEvent:Connect(function(name: string, coins: number, xp: number, bonus: number?)
+			-- coins 0 = 동료가 잡음 (XP 만 같이 받음). bonus = 협동 보너스 %
+			local tail = if bonus and bonus > 0 then `  (협동 +{bonus}%)` else ""
+			if coins > 0 then
+				hud.Toast(`{name} 격추!  +{coins} 코인  +{xp} XP{tail}`)
+			else
+				hud.Toast(`동료가 {name} 격추!  +{xp} XP{tail}`)
+			end
 		end)
 		Net.event("Boss").OnClientEvent:Connect(function(what: string, name: string)
 			if what == "appear" then
@@ -191,6 +197,10 @@ function UIController:Start()
 	result.Mount(playerGui)
 	Net.event("RunResult").OnClientEvent:Connect(function(r)
 		result.Show(r)
+		-- 레벨이 올랐으면 새 강화가 열렸다는 뜻: 격납고 버튼을 반짝 (허브만)
+		if type(r) == "table" and (r.levelTo or 1) > (r.levelFrom or 1) and hud.HighlightHangar then
+			hud.HighlightHangar(true)
+		end
 	end)
 
 	-- 비행기 HP (허브 화면은 아직 HP 막대가 없어서 무시)

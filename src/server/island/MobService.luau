@@ -28,6 +28,7 @@ local HangarService: any
 local ProgressService: any
 local ExpeditionService: any
 local CargoService: any
+local DataService: any
 
 type Mob = {
 	kind: string,
@@ -211,9 +212,28 @@ end
 
 ------------------------------------------------------------------ 생성
 
+-- 섬 단계 (fix2): 섬에 있는 사람 중 가장 낮은 레벨 기준. 데이터를 아직 못 불러온 사람은 빼고, 아무도 없으면 1단계
+local lastStage = 0
+local function islandStage(): number
+	local low: number? = nil
+	for _, p in Players:GetPlayers() do
+		local data = DataService and DataService:Get(p)
+		if data then
+			low = if low then math.min(low, data.level) else data.level
+		end
+	end
+	local stage = Mobs.stageForLevel(low or 1)
+	if stage ~= lastStage then
+		lastStage = stage
+		ReplicatedStorage:SetAttribute("IslandStage", stage)
+		print(`[Mob] 섬 단계 {stage} (가장 낮은 레벨 Lv {low or 1} 기준, 몹 HP·보상 x{Mobs.scale(stage)})`)
+	end
+	return stage
+end
+
 local function spawnMob(kind: string, pos: Vector3, extra: { base: Vector3? }?): Mob
 	local def = Mobs.TYPES[kind]
-	local scale = Mobs.scale(Mobs.STAGE)
+	local scale = Mobs.scale(islandStage())
 	local maxHp = if def.isBoss then Mobs.bossHp(math.max(#Players:GetPlayers(), 1)) else def.hp
 	maxHp = math.floor(maxHp * scale)
 	local model, root = buildModel(kind, def)
@@ -309,17 +329,67 @@ end
 
 ------------------------------------------------------------------ 피해·보상
 
+-- 코인·처치 수는 때린 사람만 (섬 단계 배율). XP 는 협동이면 섬에서 함께 뛰는 모두에게 100% + 인원 보너스 (fix2),
+-- 서바이벌(터렛)은 때린 사람만. XP 배율은 각자 레벨 기준.
 local function reward(mob: Mob, players: { Player })
 	local coins = math.floor(mob.def.coins * mob.scale + 0.5)
-	local xp = math.floor(mob.def.xp * mob.scale + 0.5)
+	local hitter: { [Player]: boolean } = {}
 	for _, p in players do
 		if p.Parent then
+			hitter[p] = true
 			ProgressService:AddCoins(p, coins)
-			ProgressService:AddXp(p, xp)
 			ExpeditionService:AddStat(p, "coins", coins)
-			ExpeditionService:AddStat(p, "xp", xp)
 			ExpeditionService:AddStat(p, "kills", 1)
-			Net.event("MobReward"):FireClient(p, mob.def.name, coins, xp)
+		end
+	end
+	local xpTo: { Player } = {}
+	local bonus = 0
+	if survival then
+		for p in hitter do
+			table.insert(xpTo, p)
+		end
+	else
+		bonus = ExpeditionService:PartyBonus()
+		for _, p in Players:GetPlayers() do
+			if hitter[p] or ExpeditionService:IsActive(p) then
+				table.insert(xpTo, p)
+			end
+		end
+	end
+	for _, p in xpTo do
+		-- XP 는 각자 레벨 기준 (섬 단계 대신 내 레벨의 단계 배율). 섬이 쉬워도 고수 XP 는 줄지 않는다
+		local data = DataService:Get(p)
+		local myScale = Mobs.scale(Mobs.stageForLevel(data and data.level or 1))
+		local xp = math.floor(mob.def.xp * math.max(myScale, mob.scale) * (1 + bonus) + 0.5)
+		ProgressService:AddXp(p, xp)
+		ExpeditionService:AddStat(p, "xp", xp)
+		if bonus > 0 then
+			ExpeditionService:NoteParty(p, bonus)
+		end
+		Net.event("MobReward"):FireClient(p, mob.def.name, if hitter[p] then coins else 0, xp, math.floor(bonus * 100 + 0.5))
+	end
+end
+
+-- 협동 희귀 블록 덤 (fix2): 함께 뛰는 사람이 COOP_RARE_MIN 명 이상일 때 섬 수호자를 잡으면,
+-- 보상 받는 사람마다 심층 금속 몇 개 (각자 레벨 등급으로 바뀜)
+local function coopRare(mob: Mob, players: { Player })
+	local L = Config.Levels
+	if survival or ExpeditionService:ActiveCount() < L.COOP_RARE_MIN then
+		return
+	end
+	local base = BlockInfo.byKey["Iron_1"]
+	if not base then
+		return
+	end
+	for _, p in players do
+		if p.Parent then
+			local items = {}
+			for i = 1, L.COOP_RARE_BLOCKS do
+				table.insert(items, { i, base.id })
+			end
+			CargoService:AddLoot(p, items, mob.pos)
+			ExpeditionService:NoteParty(p, ExpeditionService:PartyBonus(), L.COOP_RARE_BLOCKS)
+			Net.event("Notify"):FireClient(p, `협동 보너스! 희귀 블록 +{L.COOP_RARE_BLOCKS}`)
 		end
 	end
 end
@@ -396,6 +466,7 @@ local function kill(mob: Mob, nearestFallback: boolean)
 		nextDroneAt = math.max(nextDroneAt, now + Mobs.DRONE_RESPAWN)
 	elseif mob.def.isBoss then
 		Net.event("Boss"):FireAllClients("dead", mob.def.name)
+		coopRare(mob, list)
 	end
 	local e = Instance.new("Explosion")
 	e.Position = mob.pos
@@ -423,6 +494,7 @@ function MobService:Damage(model: Model, amount: number, player: Player?, pos: V
 	if player then
 		mob.damagers[player] = os.clock()
 		mob.dealt[player] = (mob.dealt[player] or 0) + amount
+		ExpeditionService:MarkHit(player)
 	end
 	refreshBars(mob)
 	Net.event("Hit"):FireAllClients(model, pos or mob.pos, math.floor(amount + 0.5), if player then player.UserId else 0)
@@ -812,6 +884,7 @@ function MobService:Init(services)
 	ProgressService = services.ProgressService
 	ExpeditionService = services.ExpeditionService
 	CargoService = services.CargoService
+	DataService = services.DataService
 end
 
 function MobService:Start()
@@ -823,6 +896,20 @@ function MobService:Start()
 	-- 처음 배치: 터렛(밀도만큼), 드론 자리(밀도만큼, 동시엔 인원 수까지), 광석 도둑 2~3, 보호막 드론
 	local n = densityCount()
 	task.delay(2, function()
+		-- 섬 단계가 들어온 사람 레벨로 정해지도록, 저장 데이터가 올 때까지 조금 기다린다 (최대 8초)
+		local waitUntil = os.clock() + 8
+		while os.clock() < waitUntil do
+			local any = false
+			for _, p in Players:GetPlayers() do
+				if DataService:Get(p) then
+					any = true
+				end
+			end
+			if any then
+				break
+			end
+			task.wait(0.25)
+		end
 		if not autoSpawn or survival then
 			return
 		end

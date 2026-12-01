@@ -4,7 +4,14 @@
 local Mobs = {}
 
 Mobs.STAGE_SCALE = 0.25 -- 섬 단계가 하나 오를 때마다 HP·보상 +25%
-Mobs.STAGE = 1 -- 지금 섬 단계 (매칭·섬 등급이 생기면 바뀜)
+-- 섬 단계 (성장 묶음 fix2) = 섬에 있는 사람 중 가장 낮은 레벨 기준. 초보가 끼어도 죽지 않게.
+-- 블록 등급·XP 는 각자 자기 레벨 기준 (Islands.GRADE_LADDERS, Levels)
+Mobs.STAGE_LEVELS = 5 -- 레벨 5마다 섬 단계 +1 (Lv1~5 = 1단계, Lv6~10 = 2단계 ...)
+Mobs.STAGE_MAX = 8
+
+function Mobs.stageForLevel(level: number): number
+	return math.clamp(1 + math.floor((level - 1) / Mobs.STAGE_LEVELS), 1, Mobs.STAGE_MAX)
+end
 Mobs.DENSITY_AREA = 64 -- 64×64 칸마다 1마리 (터렛·드론 각각)
 Mobs.DRONE_RESPAWN = 90 -- 드론이 격추된 뒤 다음 드론이 나오기까지 (초)
 Mobs.DRONE_FIRST = 30 -- 섬에 온 뒤 첫 드론이 나오기까지 (초)

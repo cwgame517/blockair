@@ -4,6 +4,8 @@
 -- 한 판 기록(캔 블록·맡긴 블록·코인·XP·레벨)을 모아 두었다가, 돌아갈 때 저장 데이터 lastRun 에 적는다
 -- → 허브가 결과 화면으로 보여 준다. (15분 타이머·섬 붕괴·완주 보상은 뒤 단계에서)
 -- 원정 XP(5단계): 돌아갈 때 (300 + 50×레벨) × 머문 시간/15분. 블록을 하나도 맡기지 않았으면 0.
+-- 성장 묶음(fix2): 협동은 함께 뛰는 사람 수만큼 보너스(+10%씩, 최대 +30%). 서바이벌은 원정 XP 대신
+-- 순위·격추 XP (SurvivalService).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -31,6 +33,9 @@ local warnedAt: { [Player]: number } = {}
 type Run = {
 	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
 	kills: number, startedAt: number, awarded: boolean, recorded: boolean,
+	hitMob: boolean, -- 몹을 한 번이라도 때렸나 (함께 뛰는 사람 판정)
+	party: number, -- 받은 협동 보너스 중 가장 큰 값 (0.2 = +20%, 결과 화면)
+	rare: number, -- 협동 희귀 블록 덤 개수 (결과 화면)
 	extra: { [string]: any }?, -- 서바이벌 결과 (등수·점수)
 }
 local runs: { [Player]: Run } = {}
@@ -38,7 +43,7 @@ local runs: { [Player]: Run } = {}
 local function newRun(level: number): Run
 	return {
 		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0,
-		startedAt = os.clock(), awarded = false, recorded = false,
+		startedAt = os.clock(), awarded = false, recorded = false, hitMob = false, party = 0, rare = 0,
 	}
 end
 
@@ -48,6 +53,57 @@ function ExpeditionService:AddStat(player: Player, key: string, n: number)
 	if run and n ~= 0 then
 		run[key] += n
 		ExpeditionService.StatAdded:Fire(player, key, n)
+	end
+end
+
+local function isSurvival(): boolean
+	return ReplicatedStorage:GetAttribute("Mode") == "survival"
+end
+
+-- 함께 뛰는 사람인가: 이번 판에 블록을 캤거나 맡겼거나 몹을 때림 (가만히 있기 방지)
+function ExpeditionService:IsActive(player: Player): boolean
+	local run = runs[player]
+	return run ~= nil and (run.mined > 0 or run.deposited > 0 or run.hitMob)
+end
+
+-- 몹을 때림 (MobService)
+function ExpeditionService:MarkHit(player: Player)
+	local run = runs[player]
+	if run then
+		run.hitMob = true
+	end
+end
+
+-- 지금 섬에서 함께 뛰는 사람 수 (Studio /party 로 늘려 볼 수 있음)
+local devParty = 0
+function ExpeditionService:ActiveCount(): number
+	local n = 0
+	for p in runs do
+		if p.Parent and ExpeditionService:IsActive(p) then
+			n += 1
+		end
+	end
+	return math.max(n, devParty)
+end
+
+function ExpeditionService:SetDevParty(n: number)
+	devParty = math.max(0, math.floor(n))
+end
+
+-- 지금 협동 보너스 비율 (0 ~ 0.3). 서바이벌은 0
+function ExpeditionService:PartyBonus(): number
+	if isSurvival() then
+		return 0
+	end
+	return Config.Levels.partyBonus(ExpeditionService:ActiveCount())
+end
+
+-- 결과 화면용: 협동 보너스·희귀 블록 덤 기록
+function ExpeditionService:NoteParty(player: Player, bonus: number, rare: number?)
+	local run = runs[player]
+	if run then
+		run.party = math.max(run.party, bonus)
+		run.rare += rare or 0
 	end
 end
 
@@ -75,6 +131,8 @@ local function resultOf(player: Player): any?
 		kills = run.kills,
 		levelFrom = run.levelFrom,
 		levelTo = data.level,
+		party = run.party,
+		rare = run.rare,
 	}
 	if run.extra then
 		for k, v in run.extra do
@@ -84,15 +142,19 @@ local function resultOf(player: Player): any?
 	return out
 end
 
--- 원정 XP 주기 (한 판에 한 번)
+-- 원정 XP 주기 (한 판에 한 번). 협동은 인원 보너스, 서바이벌은 주지 않음 (순위·격추 XP 로)
 local function awardXp(player: Player)
 	local run = runs[player]
 	local data = DataService:Get(player)
-	if not run or not data or run.awarded or run.deposited <= 0 then
+	if not run or not data or run.awarded or run.deposited <= 0 or isSurvival() then
 		return
 	end
 	run.awarded = true
-	local xp = Config.Levels.expeditionXp(data.level, os.clock() - run.startedAt)
+	local bonus = ExpeditionService:PartyBonus()
+	local xp = math.floor(Config.Levels.expeditionXp(data.level, os.clock() - run.startedAt) * (1 + bonus) + 0.5)
+	if bonus > 0 then
+		ExpeditionService:NoteParty(player, bonus)
+	end
 	if xp > 0 then
 		ProgressService:AddXp(player, xp)
 		run.xp += xp
