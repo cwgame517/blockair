@@ -340,7 +340,7 @@ function EditorController:Start()
 				if (state.passId or 0) > 0 then
 					MarketplaceService:PromptGamePassPurchase(player, state.passId)
 				else
-					Panel.Toast("자유틀은 게임패스 전용이에요 (Studio 테스트: /freepass)", true)
+					Panel.Toast("자유틀은 게임패스 전용이에요 (Studio 테스트: /pass)", true)
 				end
 				return
 			end

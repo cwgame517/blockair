@@ -8,7 +8,7 @@
 --   /give 100     창고(맡긴 블록)에 여러 가지 블록 100개 넣기 (팔기 테스트)
 --   /hurt 300     내 비행기 HP 300 깎기 (격납고 수리 테스트)
 --   /level 5      레벨을 5로 (부위 교체 테스트)
---   /freepass     (허브) 자유틀 게임패스를 가진 것처럼 켜기/끄기
+--   /pass         (허브) 자유틀 게임패스를 가진 것처럼 켜기/끄기 (/freepass 와 같음). Studio 에서는 저장되어 다음 실행에도 유지
 --   /allblocks 20 (허브) 36종 블록을 종류마다 20개씩 창고에 넣기 (에디터 테스트)
 --   /fuel 10      (섬) 연료 탱크를 10% 로 (0 이면 바로 활공)
 --   /crystal      (섬) 내 앞에 연료 결정 하나 (지나가면 연료 +35%)
@@ -136,9 +136,9 @@ local function onChat(player: Player, message: string)
 		end
 		print(`[Dev] {player.Name} 창고에 블록 36종 × {each}개`)
 		refreshEditor(player)
-	elseif cmd == "freepass" then
+	elseif cmd == "freepass" or cmd == "pass" then
 		if not EditorService then
-			print("[Dev] /freepass 는 허브에서만 됩니다")
+			print("[Dev] /pass 는 허브에서만 됩니다")
 			return
 		end
 		local on = not EditorService:HasPass(player)

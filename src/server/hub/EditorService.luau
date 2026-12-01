@@ -6,6 +6,7 @@
 -- 규칙은 Shared/PlaneEdit 에 있고, 클라이언트 미리보기도 같은 규칙을 쓴다.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -35,7 +36,25 @@ type Pad = {
 local pads: { Pad } = {}
 local padOf: { [Player]: Pad } = {}
 local lastEdit: { [Player]: number } = {}
-local hasPass: { [Player]: boolean } = {} -- 자유틀 게임패스 (Studio 는 /freepass 로 켜고 끔)
+local hasPass: { [Player]: boolean } = {} -- 자유틀 게임패스 (Studio 는 /pass·/freepass 로 켜고 끔)
+-- 게임패스 소유 확인:
+--   게시 서버: 입장 때 UserOwnsGamePassAsync, 구매 창에서 사면 PromptGamePassPurchaseFinished 로 그 세션 동안 바로 켬.
+--   Studio: '테스트 구매'는 로블록스에 소유로 남지 않아 다시 들어오면 꺼진다. 그래서 Studio 에서만
+--     테스트 구매·/pass 결과를 저장 데이터 settings.studioFreePass 에 적어 두고, 다음 Studio 실행 때 다시 켠다.
+--     게시 서버에서는 이 값을 절대 보지 않는다.
+
+local function setStudioPass(player: Player, on: boolean)
+	if not RunService:IsStudio() then
+		return
+	end
+	local data = DataService:Get(player)
+	if data then
+		if type(data.settings) ~= "table" then
+			data.settings = {}
+		end
+		data.settings.studioFreePass = if on then true else nil
+	end
+end
 
 local function checkPass(player: Player)
 	local id = Editor.FREE_PASS_ID
@@ -520,9 +539,10 @@ local function release(player: Player)
 	end
 end
 
--- Studio 테스트 명령 /freepass: 게임패스를 가진 것처럼 켜고 끄기
+-- Studio 테스트 명령 /pass (/freepass): 게임패스를 가진 것처럼 켜고 끄기
 function EditorService:SetDevPass(player: Player, on: boolean)
 	hasPass[player] = on or nil
+	setStudioPass(player, on)
 	EditorService:Push(player)
 end
 
@@ -544,6 +564,10 @@ function EditorService:Start()
 	end
 
 	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
+		-- Studio 에서 예전에 테스트 구매·/pass 로 켠 자유틀 (게시 서버는 무시)
+		if RunService:IsStudio() and type(data.settings) == "table" and data.settings.studioFreePass == true then
+			hasPass[player] = true
+		end
 		ensureDesigns(data)
 		assign(player)
 	end)
@@ -564,6 +588,7 @@ function EditorService:Start()
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
 		if bought and passId == Editor.FREE_PASS_ID then
 			hasPass[player] = true
+			setStudioPass(player, true) -- Studio 테스트 구매는 소유로 안 남으니 저장 데이터에 기억
 			EditorService:Push(player)
 			Net.event("Notify"):FireClient(player, "자유틀이 열렸어요!")
 		end
