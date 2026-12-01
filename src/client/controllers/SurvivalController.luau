@@ -153,6 +153,7 @@ local function mount()
 	boardBody.TextYAlignment = Enum.TextYAlignment.Top
 	boardBody.LineHeight = 1.2
 	boardBody.RichText = true
+	boardBody.TextWrapped = true -- 한 줄이 길어지면(XP 추가) 잘리지 않고 줄바꿈
 	boardFoot = Widgets.label(board, "", UDim2.new(1, -40, 0, 30), UDim2.new(0, 20, 1, -46), 18)
 	boardFoot.TextXAlignment = Enum.TextXAlignment.Center
 	boardFoot.TextColor3 = Widgets.ACCENT
