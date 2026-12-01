@@ -1,8 +1,8 @@
 --!strict
 -- PC 와 모바일 입력을 하나의 "비행 명령"(FlightModel.Command)으로 바꾼다.
 --   PC  : 마우스 또는 W/A/S/D(방향키)로 조준, Shift/Ctrl 속도, F 타기/내리기, Space 채굴 폭탄(섬),
---         C 누르는 동안 뒤 보기, H 조작법
---   모바일: 왼쪽 스틱 또는 빈 화면 드래그(마우스와 같은 방식)로 조준, 오른쪽 슬라이더로 속도 (자동 전진), 뒤 보기 버튼
+--         H 조작법
+--   모바일: 왼쪽 스틱 또는 빈 화면 드래그(마우스와 같은 방식)로 조준, 오른쪽 슬라이더로 속도 (자동 전진)
 --   무기는 어느 기기든 기수 앞 ±60도 안으로만 나간다 (Combat.clampToArc, 서버도 검사)
 --   PC 화면 스틱 모드: 모바일과 같은 화면 스틱을 마우스로 끈다 (마우스가 잠기지 않아 테스트가 편함)
 --     Studio 에서는 이 모드로 시작하고, M 키로 마우스 조준과 바꾼다.
@@ -54,17 +54,6 @@ function InputController:SetUiOpen(on: boolean)
 	uiOpen = on
 end
 
--- 뒤 보기 중인가 (PC C 키, 모바일 뒤 보기 버튼). 카메라만 뒤를 본다
-function InputController:IsLookingBack(): boolean
-	if not flying then
-		return false
-	end
-	if TouchControls.IsBackHeld() then
-		return true
-	end
-	return not mobile and UserInputService:IsKeyDown(Enum.KeyCode.C) and UserInputService:GetFocusedTextBox() == nil
-end
-
 -- 비행 화면 아래에 보여 줄 조작 안내 (모바일은 없음. 모바일은 조작법 버튼과 첫 출격 안내)
 function InputController:GetHint(): string?
 	if mobile then
@@ -72,7 +61,7 @@ function InputController:GetHint(): string?
 	end
 	local bomb = if onIsland then "   클릭/E: 공격   Space: 폭탄" else ""
 	local exit = if onIsland then "" else "   F: 내리기" -- 원정 섬에서는 내리기 없음
-	local tail = "   C: 뒤 보기   H: 조작법"
+	local tail = "   H: 조작법"
 	if screenStick then
 		return "화면 스틱·WASD·오른쪽 끌기: 방향   Shift/Ctrl: 속도" .. bomb .. tail .. "   M: 마우스 조준" .. exit
 	end
@@ -132,12 +121,7 @@ end
 -- 매 프레임 부른다. 이번 프레임의 비행 명령을 돌려준다.
 function InputController:GetCommand(dt: number): any
 	-- 화면 드래그 조준 (모바일, PC 화면 스틱 모드의 오른쪽 끌기): 민 픽셀만큼 마우스처럼 조준이 돈다.
-	-- 뒤 보기 중에는 화면이 뒤집혀 보여 헷갈리므로 드래그·마우스 조준을 쉰다 (스틱·키는 됨)
-	local looking = InputController:IsLookingBack()
 	local drag = TouchControls.TakeDrag()
-	if looking then
-		drag = Vector2.zero
-	end
 	local dragYaw = -drag.X * Flight.TOUCH_AIM_SENSITIVITY
 	local dragPitch = -drag.Y * Flight.TOUCH_AIM_SENSITIVITY
 	if mobile then
@@ -186,7 +170,7 @@ function InputController:GetCommand(dt: number): any
 	end
 
 	local delta = UserInputService:GetMouseDelta()
-	if looking or uiOpen then
+	if uiOpen then
 		delta = Vector2.zero
 	end
 	return {

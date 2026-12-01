@@ -1,6 +1,6 @@
 --!strict
 -- 비행 중 화면: 조준점(가고 싶은 곳), 기수 표시(지금 향하는 곳), 속도 막대, PC 조작 안내,
--- 조작법 버튼(그림 창 열기), 제자리 비행 알림, 뒤 보기 표시.
+-- 조작법 버튼(그림 창 열기), 제자리 비행 알림.
 -- 조준점이 빨가면 기수 앞 ±60도 밖이라 그쪽으로는 무기가 안 나간다 (섬).
 local Widgets = require(script.Parent.components.Widgets)
 
@@ -14,7 +14,6 @@ local speedBar: { set: (number) -> () }
 local hint: TextLabel
 local hangarMark: TextLabel
 local aimStroke: UIStroke
-local lookBackLabel: TextLabel
 local hoverPop: TextLabel
 local helpButton: TextButton
 local helpCallback: (() -> ())? = nil
@@ -72,13 +71,6 @@ function FlightHUD.Mount(playerGui: Instance)
 	hangarMark.TextStrokeTransparency = 0.2
 	hangarMark.Visible = false
 
-	-- 뒤 보기 중 표시 (화면 위 가운데)
-	lookBackLabel = Widgets.label(gui, "◀ 뒤 보는 중 ▶", UDim2.fromOffset(220, 30), UDim2.new(0.5, -110, 0, 64), 20)
-	lookBackLabel.TextXAlignment = Enum.TextXAlignment.Center
-	lookBackLabel.TextColor3 = Widgets.GOLD
-	lookBackLabel.TextStrokeTransparency = 0.3
-	lookBackLabel.Visible = false
-
 	-- 제자리 비행에 들어가면 잠깐 뜨는 글자 (모바일에도 보이게 화면 가운데)
 	hoverPop = Widgets.label(gui, "제자리 비행  ·  폭탄은 바로 아래로", UDim2.fromOffset(420, 32), UDim2.new(0.5, -210, 0.5, 60), 22)
 	hoverPop.TextXAlignment = Enum.TextXAlignment.Center
@@ -107,9 +99,7 @@ function FlightHUD.GetHelpButton(): GuiObject
 	return helpButton
 end
 
-function FlightHUD.SetLookBack(on: boolean)
-	lookBackLabel.Visible = on
-end
+
 
 -- 격납고 표시: pos = 화면 좌표(픽셀), onScreen = 화면 안인지, dist = 거리(스터드). pos 가 nil 이면 숨김
 function FlightHUD.SetHangarMark(pos: Vector2?, onScreen: boolean, dist: number)
@@ -145,7 +135,6 @@ function FlightHUD.Show()
 	wasHover = false
 	hoverPopToken += 1
 	hoverPop.Visible = false
-	lookBackLabel.Visible = false
 	gui.Enabled = true
 end
 

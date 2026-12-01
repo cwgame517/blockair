@@ -1,5 +1,5 @@
 --!strict
--- 모바일 비행 조작 화면: 왼쪽 아래 스틱, 오른쪽 아래 속도 슬라이더, 위쪽 내리기 버튼, 속도 막대 위 뒤 보기 버튼.
+-- 모바일 비행 조작 화면: 왼쪽 아래 스틱, 오른쪽 아래 속도 슬라이더, 위쪽 내리기 버튼.
 -- 화면 드래그 조준: 버튼·스틱이 아닌 빈 화면을 손가락으로 밀면 마우스처럼 조준(=카메라)이 돈다.
 --   공격 버튼처럼 AimDrag 속성이 true 인 버튼은 누른 채로 밀어도 조준된다 (쏘면서 따라가기).
 -- PC 에서는 마우스로 끌어서도 쓸 수 있다 (Studio 테스트용 화면 스틱 모드). 이때 오른쪽 버튼을 누른 채 끌면 드래그 조준.
@@ -20,8 +20,6 @@ local KNOB_SIZE = 64
 local SLIDER_W, SLIDER_H = 64, 170
 
 local exitButton: TextButton? = nil
-local backButton: TextButton? = nil
-local backHeld = false
 local dragInput: any = nil -- 화면 드래그 조준 중인 손가락 (InputObject) 또는 "mouse2"
 local dragLast = Vector2.zero
 local dragDelta = Vector2.zero -- 지난번 TakeDrag 이후 쌓인 이동량 (픽셀)
@@ -120,24 +118,6 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	caption.TextXAlignment = Enum.TextXAlignment.Center
 	caption.TextStrokeTransparency = 0.5
 
-	-- 뒤 보기: 누르고 있는 동안 카메라만 뒤를 본다 (PC 는 C 키)
-	local back = Instance.new("TextButton")
-	back.Name = "LookBack"
-	back.Size = UDim2.fromOffset(SLIDER_W + 16, 44)
-	back.AnchorPoint = Vector2.new(1, 1)
-	back.Position = UDim2.new(1, -32, 1, -30 - SLIDER_H - 34)
-	back.BackgroundColor3 = Widgets.PANEL
-	back.BackgroundTransparency = 0.25
-	back.Font = Widgets.FONT
-	back.TextSize = 16
-	back.TextColor3 = Color3.new(1, 1, 1)
-	back.Text = "뒤 보기"
-	back.AutoButtonColor = true
-	back.Parent = gui
-	Widgets.corner(back, 12)
-	Widgets.stroke(back, Widgets.EDGE, 1.5, 0.4)
-	backButton = back
-
 	local exit = Instance.new("TextButton")
 	exit.Name = "Exit"
 	exit.Size = UDim2.fromOffset(110, 40)
@@ -161,19 +141,6 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	local function owner(input: InputObject): any
 		return if input.UserInputType == Enum.UserInputType.Touch then input else "mouse"
 	end
-	local backInput: any = nil
-	back.InputBegan:Connect(function(input)
-		if isPress(input) then
-			backInput = owner(input)
-			backHeld = true
-		end
-	end)
-	back.InputEnded:Connect(function(input)
-		if isPress(input) and owner(input) == backInput then
-			backInput = nil
-			backHeld = false
-		end
-	end)
 
 	-- 화면 드래그 조준: 빈 화면(처리되지 않은 터치) 또는 AimDrag 버튼에서 시작한 손가락 하나
 	local playerGui = playerGui :: PlayerGui
@@ -186,7 +153,7 @@ function TouchFlightControls.Mount(playerGui: Instance)
 		return false
 	end
 	UserInputService.TouchStarted:Connect(function(input, processed)
-		if not gui.Enabled or dragInput ~= nil or input == stickInput or input == sliderInput or input == backInput then
+		if not gui.Enabled or dragInput ~= nil or input == stickInput or input == sliderInput then
 			return
 		end
 		if processed and not aimDragButtonAt(input.Position) then
@@ -225,10 +192,6 @@ function TouchFlightControls.Mount(playerGui: Instance)
 		local who = if input.UserInputType == Enum.UserInputType.MouseButton1 then "mouse" else input
 		if input == dragInput then
 			dragInput = nil
-		end
-		if who == backInput then -- 손가락이 버튼 밖으로 미끄러진 뒤 떼도 풀리게
-			backInput = nil
-			backHeld = false
 		end
 		if who == stickInput then
 			stickInput = nil
@@ -278,7 +241,6 @@ function TouchFlightControls.Show(startThrottle: number)
 	knob.Position = UDim2.fromScale(0.5, 0.5)
 	dragInput = nil
 	dragDelta = Vector2.zero
-	backHeld = false
 	gui.Enabled = true
 end
 
@@ -289,7 +251,6 @@ function TouchFlightControls.Hide()
 	sliderInput = nil
 	dragInput = nil
 	dragDelta = Vector2.zero
-	backHeld = false
 end
 
 -- 지난번 이후 화면 드래그로 민 양(픽셀)을 꺼내고 0 으로 되돌린다
@@ -299,14 +260,10 @@ function TouchFlightControls.TakeDrag(): Vector2
 	return d
 end
 
--- 뒤 보기 버튼을 누르고 있는가
-function TouchFlightControls.IsBackHeld(): boolean
-	return backHeld
-end
 
 -- 화면에 있는 버튼 (첫 출격 안내가 옆에 표시를 붙일 때)
-function TouchFlightControls.GetParts(): { stick: GuiObject, slider: GuiObject, back: GuiObject? }
-	return { stick = stickBase, slider = slider, back = backButton }
+function TouchFlightControls.GetParts(): { stick: GuiObject, slider: GuiObject }
+	return { stick = stickBase, slider = slider }
 end
 
 function TouchFlightControls.GetStick(): Vector2

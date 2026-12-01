@@ -146,7 +146,7 @@ local function update()
 	if speedB.frame.Visible then
 		if touch then
 			speedB.label.Text = "▲▼ 밀어서 속도 (맨 아래 = 제자리)"
-			place(speedB, parts.back or parts.slider, UDim2.new(1, -40, 1, -260), Vector2.new(1, 1))
+			place(speedB, parts.slider, UDim2.new(1, -40, 1, -260), Vector2.new(1, 1))
 		else
 			speedB.label.Text = "Shift ▲ 빠르게 · Ctrl ▼ 느리게 (맨 아래 = 제자리)"
 			place(speedB, nil, UDim2.new(0.5, 0, 1, -120), Vector2.new(0.5, 1))
@@ -156,10 +156,10 @@ local function update()
 	attackB.frame.Visible = onIsland() and not has(BIT_ATTACK)
 	if attackB.frame.Visible then
 		if touch then
-			attackB.label.Text = "공격 · 폭탄 버튼"
+			attackB.label.Text = "빨강 = 적 공격   주황 = 폭탄으로 블록 캐기"
 			place(attackB, findButton("Fire"), UDim2.new(1, -220, 1, -190), Vector2.new(1, 1), 56) -- 무기 막대 위
 		else
-			attackB.label.Text = "클릭/E 공격 · Space 폭탄"
+			attackB.label.Text = "클릭·E = 적 공격   Space = 폭탄으로 블록 캐기"
 			place(attackB, nil, UDim2.new(1, -24, 1, -190), Vector2.new(1, 1))
 		end
 	end

@@ -370,14 +370,6 @@ local function start(plane: Model)
 		lastT = now
 		local down = FlightModel.direction(state.aimYaw, math.rad(-Flight.HOVER_CAMERA_PITCH))
 		local camAim = aim:Lerp(down, hoverBlend).Unit
-		-- 뒤 보기 (C 키·모바일 버튼): 누르는 동안 카메라가 비행기 앞에서 뒤쪽을 본다. 조준·사격 방향은 그대로
-		local looking = InputController:IsLookingBack()
-		FlightHUD.SetLookBack(looking)
-		if looking then
-			local nose = root.CFrame.LookVector
-			local back = Vector3.new(-nose.X, -nose.Y * 0.3, -nose.Z)
-			camAim = if back.Magnitude > 0.05 then back.Unit else -nose
-		end
 		return root.CFrame, camAim, math.clamp(ratio, 0, 1)
 	end, plane:GetAttribute("CameraScale") :: number?)
 	FlightController.FlyingChanged:Fire(true)

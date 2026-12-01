@@ -74,9 +74,8 @@ local function buildPc(body: Frame)
 		{ { "마우스" }, "방향 (가고 싶은 곳을 가리키면 비행기가 따라 돌아요)" },
 		{ { "W", "A", "S", "D" }, "방향 (위·왼쪽·아래·오른쪽)" },
 		{ { "Shift", "Ctrl" }, "빠르게 · 느리게 (맨 아래 = 제자리 비행)" },
-		{ { "클릭", "E" }, "공격 (원정 섬)" },
+		{ { "클릭", "E" }, "적 공격 (원정 섬, 가까운 적을 자동 조준)" },
 		{ { "Space" }, "채굴 폭탄 (바로 아래로 떨어져요)" },
-		{ { "C" }, "누르는 동안 뒤 보기" },
 		{ { "M" }, "마우스 조준 ↔ 화면 스틱" },
 		{ { "F" }, "타기 · 내리기 (허브)" },
 	}
@@ -109,8 +108,7 @@ local function buildMobile(body: Frame)
 
 	spot(phone, "스틱\n방향", UDim2.new(0, 70, 1, -62), UDim2.fromOffset(90, 90), Color3.fromRGB(30, 40, 60), true)
 	spot(phone, "속도\n맨 아래\n=제자리", UDim2.new(1, -40, 1, -70), UDim2.fromOffset(52, 110), Widgets.ACCENT, false)
-	spot(phone, "뒤 보기", UDim2.new(1, -40, 1, -150), UDim2.fromOffset(62, 30), Widgets.PANEL, false)
-	spot(phone, "폭탄", UDim2.new(1, -110, 1, -45), UDim2.fromOffset(56, 56), Color3.fromRGB(230, 120, 50), true)
+	spot(phone, "폭탄\n블록 캐기", UDim2.new(1, -110, 1, -45), UDim2.fromOffset(56, 56), Color3.fromRGB(230, 120, 50), true)
 	spot(phone, "공격\n(누른 채 밀면 조준)", UDim2.new(1, -190, 1, -48), UDim2.fromOffset(80, 80), Color3.fromRGB(220, 60, 70), true)
 end
 
