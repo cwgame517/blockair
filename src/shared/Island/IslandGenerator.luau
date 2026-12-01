@@ -3,7 +3,7 @@
 -- 같은 지름·씨앗이면 서버와 클라이언트에서 똑같은 섬이 나온다.
 -- 그래서 서버는 씨앗만 알려 주고, 클라이언트가 직접 만들어 그린다 (내려받을 것이 거의 없음).
 --
--- 순서: 1) 노이즈로 섬 모양(위는 언덕, 아래는 뾰족한 뿌리)  2) 깊이별 바탕 층
+-- 순서: 1) 노이즈로 섬 모양(위는 언덕, 옆은 층이 보이는 절벽, 아래는 뾰족한 뿌리)  2) 깊이별 바탕 층
 --       3) 광맥(구리·금광석…)  4) 나무
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -79,6 +79,11 @@ function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Gr
 			local tn = math.noise(x / 14 + oThick, z / 14 + oThick, 1.5)
 			local thick = Islands.MIN_THICKNESS
 				+ (Islands.MAX_THICKNESS - Islands.MIN_THICKNESS) * (1 - r) ^ 1.4 * (0.85 + 0.3 * tn)
+			if Islands.CLIFF_DEPTH > 0 then
+				-- 절벽: 가장자리도 CLIFF_DEPTH 칸 두께 (옆면에 층 줄무늬). 아랫선은 노이즈로 울퉁불퉁
+				local cliff = Islands.CLIFF_DEPTH * (1 - Islands.CLIFF_WOBBLE * (0.5 + 0.5 * tn))
+				thick = math.max(thick, cliff)
+			end
 			local bottom = math.max(1, top - math.floor(thick + 0.5))
 			local col = x + W * z
 			tops[col] = top

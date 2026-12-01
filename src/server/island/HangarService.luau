@@ -201,10 +201,10 @@ local function tick()
 
 		-- 화물 맡기기: 구역 안에 있는 동안 화물이 생기면 바로 맡긴다
 		if CargoService:GetCount(player) > 0 then
-			local n = CargoService:Deposit(player)
+			local n, list = CargoService:Deposit(player)
 			if n > 0 then
 				local xp = n * Config.Levels.XP_PER_DEPOSIT
-				Net.event("Hangar"):FireClient(player, "deposit", n, xp)
+				Net.event("Hangar"):FireClient(player, "deposit", n, xp, list)
 				ProgressService:AddXp(player, xp)
 				ExpeditionService:AddStat(player, "deposited", n)
 				ExpeditionService:AddStat(player, "xp", xp)

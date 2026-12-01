@@ -7,6 +7,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local IslandGenerator = require(ReplicatedStorage.Shared.Island.IslandGenerator)
 local IslandGrid = require(ReplicatedStorage.Shared.Island.IslandGrid)
+local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
 local IslandRenderer = require(script.Parent.Parent.island.IslandRenderer)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
 
@@ -14,6 +15,7 @@ local IslandController = {}
 IslandController.Ready = Signal.new() -- (grid)
 
 local grid: any = nil
+local tops: { [number]: number } = {} -- 처음 섬의 기둥별 땅 표면 칸 높이 [x + W*z] (깊이 막대가 씀)
 local renderer: IslandRenderer.Renderer? = nil
 
 -- 섬 배열 (아직 준비 전이면 기다림)
@@ -26,6 +28,38 @@ end
 
 function IslandController:GetGrid(): any
 	return grid
+end
+
+-- 칸 (x, y, z) 가 처음 땅 표면에서 몇 칸 아래인가 (지층 깊이 막대). 모르면 nil
+function IslandController:DepthAt(x: number, y: number, z: number): number?
+	local g = grid
+	if not g then
+		return nil
+	end
+	local top = tops[x + g.W * z]
+	return if top then math.max(0, top - y) else nil
+end
+
+-- 처음 섬에서 기둥마다 땅 표면 높이를 적어 둔다 (나무는 건너뜀)
+local function recordTops(g: any)
+	local skip = {}
+	for _, key in { "wood", "tree" } do
+		local info = BlockInfo.byKey[key]
+		if info then
+			skip[info.id] = true
+		end
+	end
+	for z = 0, g.D - 1 do
+		for x = 0, g.W - 1 do
+			for y = g.H - 1, 0, -1 do
+				local id = g:get(x, y, z)
+				if id ~= 0 and not skip[id] then
+					tops[x + g.W * z] = y
+					break
+				end
+			end
+		end
+	end
 end
 
 local function applyChanges(r: IslandRenderer.Renderer, g: any, removed: { number }, dIdx: { number }, dStage: { number })
@@ -67,6 +101,7 @@ function IslandController:Start()
 	local t0 = os.clock()
 	local g = IslandGenerator.generate(info.diameter, info.seed)
 	local genMs = math.floor((os.clock() - t0) * 1000 + 0.5)
+	recordTops(g)
 	local fromServer = false
 	if g:checksum() ~= info.checksum then
 		-- 드물게 계산 결과가 다르면 서버 배열을 통째로 받는다 (사라진 칸까지 반영돼 있음)

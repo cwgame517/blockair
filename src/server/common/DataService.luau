@@ -26,6 +26,7 @@ local TEMPLATE = {
 	xp = 0,
 	coins = 0,
 	inventory = {}, -- [blockId(string)] = 개수
+	seenBlocks = {}, -- [blockId(string)] = true. 한 번이라도 얻은 블록 (처음 얻으면 NEW 알림, fix3)
 	upgrades = { cargo = 1, bombRadius = 1, bombReload = 1, bombPower = 1, missile = 1, cannon = 1, laser = 1 },
 	planes = {},
 	activePlane = 1,

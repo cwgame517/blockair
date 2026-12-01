@@ -101,13 +101,41 @@ function UIController:Start()
 		Net.event("Fuel").OnClientEvent:Connect(function(f)
 			hud.SetFuel(f.tank, f.reserve, f.gliding, f.towIn)
 		end)
-		Net.event("Hangar").OnClientEvent:Connect(function(kind: string, value: number?, xp: number?)
+		-- 섬 묶음 (fix3): 격납고 블록 판, 지층 깊이 막대, 처음 얻은 블록 NEW 알림
+		local islandGui = playerGui:WaitForChild("IslandHUD")
+		local blocks = require(ui:WaitForChild("HangarBlocks") :: ModuleScript) :: any
+		blocks.Mount(islandGui)
+		local gauge = require(ui:WaitForChild("DepthGauge") :: ModuleScript) :: any
+		gauge.Mount(islandGui)
+		game:GetService("RunService").RenderStepped:Connect(function()
+			gauge.Set(if FlightController:IsFlying() then MiningController.AimDepth else nil)
+		end)
+		local function setLevel(stats)
+			if type(stats) == "table" and stats.level then
+				gauge.SetLevel(stats.level)
+			end
+		end
+		Net.event("ProfileLoaded").OnClientEvent:Connect(setLevel)
+		Net.event("StatsChanged").OnClientEvent:Connect(setLevel)
+		task.spawn(function()
+			setLevel(Net.func("GetProfile"):InvokeServer())
+		end)
+		Net.event("NewBlock").OnClientEvent:Connect(function(_id: number, name: string)
+			hud.Toast(`NEW! 처음 얻은 블록: {name}`)
+		end)
+
+		Net.event("Hangar").OnClientEvent:Connect(function(kind: string, value: number?, xp: number?, list: { any }?)
 			if kind == "deposit" then
 				hud.Toast(if xp and xp > 0 then `+{value} 블록 보관됨!  +{xp} XP` else `+{value} 블록 보관됨!`)
+				if list then
+					blocks.Add(list)
+				end
 			elseif kind == "enter" then
 				hud.SetInHangar(true)
+				blocks.SetInHangar(true)
 			elseif kind == "leave" then
 				hud.SetInHangar(false)
+				blocks.SetInHangar(false)
 			elseif kind == "tow" then
 				hud.Fade(value or 0.6)
 			elseif kind == "refuel" then

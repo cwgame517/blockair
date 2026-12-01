@@ -71,6 +71,15 @@ local function airspaceRadius(): number
 	return math.min(diameter * Islands.AIRSPACE_SCALE, Islands.AIRSPACE_MAX) * Islands.BLOCK_SIZE / 2
 end
 
+-- 구름 벽 반지름 (fix3): 섬에서 너무 멀리 못 가게. 격납고는 넉넉히 안쪽에 둔다.
+-- 협동·서바이벌 둘 다 이 벽이 바깥 끝 (서바이벌 붕괴 때 빨간 벽은 이보다 안쪽)
+local function boundaryRadius(): number
+	local Sky = Config.Sky
+	local islandR = diameter / 2 * Islands.BLOCK_SIZE
+	local hangarOuter = islandR * (1 + Islands.EDGE_WOBBLE) + Config.Hangars.GAP + Config.Hangars.ZONE_RADIUS
+	return math.min(math.max(islandR * Sky.ISLAND_RADII, hangarOuter + Sky.HANGAR_MARGIN), airspaceRadius())
+end
+
 -- 기본 바닥판·스폰을 치운다. 스폰(재출격 지점)은 격납고 4곳에 HangarService 가 만든다.
 local function clearDefaults()
 	local baseplate = workspace:FindFirstChild("Baseplate")
@@ -119,9 +128,12 @@ function IslandService:Init(_services)
 	print(`[Island] 섬 만들기 {ms}ms (지름 {diameter}, 씨앗 {seed})`)
 
 	-- 비행 경계 (클라이언트 비행 코드가 읽음)
-	ReplicatedStorage:SetAttribute("WorldRadius", airspaceRadius())
+	ReplicatedStorage:SetAttribute("WorldRadius", boundaryRadius())
 	ReplicatedStorage:SetAttribute("Ceiling", Islands.CEILING)
-	ReplicatedStorage:SetAttribute("Floor", Islands.FLOOR)
+	-- 구름 바다 (fix3): 섬 맨 아래보다 조금 아래가 구름 윗면. 그 속으로 조금만 들어가고 더는 못 내려감
+	local seaY = grid.corner.Y - Config.Sky.SEA_BELOW_ISLAND
+	ReplicatedStorage:SetAttribute("CloudSeaY", seaY)
+	ReplicatedStorage:SetAttribute("Floor", math.max(Islands.FLOOR, seaY - Config.Sky.SEA_FLOOR_DEPTH))
 
 	clearDefaults()
 	setupSky()

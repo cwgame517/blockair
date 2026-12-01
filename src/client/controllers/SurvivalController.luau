@@ -45,6 +45,12 @@ local function wallFx(at: Vector3, out: Vector3)
 	if ReplicatedStorage:GetAttribute("Mode") ~= "survival" then
 		return
 	end
+	-- 바깥 구름 벽은 CloudController 가 하얀 물결로 그린다 (빨간 벽은 붕괴 중 안전 원만)
+	local storm = ReplicatedStorage:GetAttribute("StormRadius") :: number? or 0
+	local world = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or 0
+	if out.Y <= 0.5 and not (storm > 0 and storm < world) then
+		return
+	end
 	local t = os.clock()
 	if t - lastWallFx < 0.12 then
 		return
