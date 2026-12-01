@@ -101,6 +101,7 @@ function HubHUD.Mount(playerGui: Instance)
 	end)
 	named.hangar = button(buttons, "격납고", Widgets.GRAY, 3)
 	named.hangar.Activated:Connect(function()
+		HubHUD.HighlightHangar(false)
 		if hangarCallback then
 			hangarCallback()
 		end
@@ -293,6 +294,34 @@ end
 
 function HubHUD.ShowLevelUp(level: number, unlock: string?)
 	HubHUD.Toast(if unlock then `레벨 {level}! {unlock}` else `레벨 {level}!`)
+	if level <= 20 then
+		HubHUD.HighlightHangar(true)
+	end
+end
+
+-- 레벨이 올라 새 강화가 열렸을 때 격납고 버튼을 금색 "강화!" 로 (누르면 원래대로). 설명 대신 할 일을 보여 준다
+local hangarGlow = 0
+function HubHUD.HighlightHangar(on: boolean)
+	local b = named.hangar :: any
+	if not b then
+		return
+	end
+	hangarGlow += 1
+	local id = hangarGlow
+	if not on then
+		b.Text = "격납고"
+		b.BackgroundColor3 = Widgets.GRAY
+		return
+	end
+	b.Text = "격납고 · 강화!"
+	task.spawn(function()
+		local t = 0
+		while id == hangarGlow and b.Parent do
+			t += 1
+			b.BackgroundColor3 = if t % 2 == 0 then Widgets.GOLD else Widgets.ORANGE
+			task.wait(0.6)
+		end
+	end)
 end
 
 return HubHUD

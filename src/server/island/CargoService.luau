@@ -94,8 +94,11 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 	local result = {}
 	local coins = 0
 	local lost = false
+	local data = DataService:Get(player)
+	local level = data and data.level or 1
 	for _, it in items do
-		local idx, id = it[1], it[2]
+		local idx = it[1]
+		local id = BlockInfo.personal(it[2], level) -- 개인 블록 등급 (fix2): 같은 광맥도 내 레벨에 맞는 등급
 		local info = BlockInfo.byId[id]
 		local ok = true
 		if info and info.kind == "treasure" then

@@ -82,6 +82,17 @@ function ResultPanel.Show(r: any)
 	end
 	table.insert(lines, `코인  +{comma(r.coins or 0)}`)
 	table.insert(lines, `XP  +{comma(r.xp or 0)}`)
+	-- 협동 보너스 (fix2): 함께 뛴 인원 보너스, 섬 수호자 희귀 블록 덤
+	if (r.party or 0) > 0 or (r.rare or 0) > 0 then
+		local parts = {}
+		if (r.party or 0) > 0 then
+			table.insert(parts, `XP +{math.floor(r.party * 100 + 0.5)}%`)
+		end
+		if (r.rare or 0) > 0 then
+			table.insert(parts, `희귀 블록 +{r.rare}`)
+		end
+		table.insert(lines, `협동 보너스  {table.concat(parts, ", ")}`)
+	end
 	body.Text = table.concat(lines, "\n")
 	if (r.levelTo or 1) > (r.levelFrom or 1) then
 		levelLabel.Text = `레벨 업! Lv {r.levelFrom} → Lv {r.levelTo}`

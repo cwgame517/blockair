@@ -105,8 +105,11 @@ local function nameTag(model: Model, text: string): Frame
 	return bar
 end
 
-local function spawnBot()
-	serial += 1
+-- reuseName: 격추된 봇이 다시 나올 때 같은 이름으로 (같은 상대 반복 격추 XP 가 줄어드는지 시험할 수 있게, fix2-2)
+local function spawnBot(reuseName: string?)
+	if not reuseName then
+		serial += 1
+	end
 	local weapon = Config.Weapons.ORDER[rng:NextInteger(1, #Config.Weapons.ORDER)]
 	local design = table.clone(Config.FrameShapes.DEFAULT_DESIGN) :: any
 	design.weapon = weapon
@@ -126,7 +129,7 @@ local function spawnBot()
 			d.CanTouch = false
 		end
 	end
-	local name = `봇{serial}`
+	local name = reuseName or `봇{serial}`
 	model.Name = name
 	-- 피격 구슬 (맞으면 잠깐 보임)
 	local root = model.PrimaryPart :: BasePart
@@ -317,9 +320,10 @@ function BotService:Damage(model: Model, amount: number, attacker: any, pos: Vec
 		SurvivalService:OnBotDown(bot.name, at, bot.cargo, attacker)
 	end
 	removeBot(bot)
+	local name = bot.name
 	task.delay(BOT.respawn, function()
 		if #bots < wanted then
-			spawnBot()
+			spawnBot(name)
 		end
 	end)
 end

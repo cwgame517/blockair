@@ -33,6 +33,9 @@
 --   /start        (허브) 시작 화면 다시 보기
 --   /rank         (허브) 랭킹을 바로 다시 읽기 (내 레벨도 바로 기록)
 --   /perf         성능 표시 켜기/끄기 + 출력 창에 서버 상태 (PC 는 Shift+P 로도 켜짐)
+--   ── 성장 묶음 ──
+--   /oldup        강화 단계를 예전 5단계 저장본처럼(화물칸 2·범위 3·재장전 4·위력 5·미사일 2) 만든 뒤 새 20단계로 옮기기
+--   /party 3      (섬) 함께 뛰는 인원을 3명으로 친다 (협동 보너스·희귀 블록 덤 혼자 시험). 0 이면 원래대로
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -55,6 +58,7 @@ local MatchService
 local TutorialService
 local LeaderboardService
 local PerfService
+local ExpeditionService
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -218,6 +222,27 @@ local function onChat(player: Player, message: string)
 		player:SetAttribute("FreshJoin", false)
 		player:SetAttribute("FreshJoin", true) -- 시작 화면부터
 		print(`[Dev] {player.Name} 저장 데이터를 처음으로 (레벨 1). 비행기는 다시 타면 기본 비행기`)
+	elseif cmd == "oldup" then
+		local data = DataService:Get(player)
+		if not data then
+			return
+		end
+		data.upgrades = { cargo = 2, bombRadius = 3, bombReload = 4, bombPower = 5, missile = 2, cannon = 1, laser = 1 }
+		data.upgradeVer = nil
+		DataService:MigrateUpgrades(data)
+		local parts = {}
+		for _, item in Config.Upgrades.ORDER do
+			table.insert(parts, `{item} {data.upgrades[item]}`)
+		end
+		print(`[Dev] 예전 단계(2·3·4·5·2·1·1) → 새 단계: {table.concat(parts, ", ")}`)
+	elseif cmd == "party" then
+		local es = ExpeditionService
+		if not MobService or not es then
+			print("[Dev] /party 는 원정 섬에서만 됩니다")
+			return
+		end
+		es:SetDevParty(if arg ~= "" then n else 3)
+		print(`[Dev] 함께 뛰는 인원 {es:ActiveCount()}명으로 계산 (협동 보너스 +{math.floor(es:PartyBonus() * 100 + 0.5)}%)`)
 	elseif cmd == "hints" then
 		TutorialService:ResetHints(player)
 		print(`[Dev] {player.Name} 첫 출격 조작 안내를 처음부터 (날면 말풍선이 다시 떠요)`)
@@ -287,6 +312,7 @@ function DevService:Init(services)
 	TutorialService = services.TutorialService
 	LeaderboardService = services.LeaderboardService
 	PerfService = services.PerfService
+	ExpeditionService = services.ExpeditionService -- 섬에만 있음
 end
 
 function DevService:Start()

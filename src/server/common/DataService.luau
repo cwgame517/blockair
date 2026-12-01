@@ -64,6 +64,24 @@ local function reconcile(data: any, template: any)
 	end
 end
 
+-- 강화 단계 옮기기 (성장 묶음 fix2): 예전 5단계 저장본 → 20단계. 효과 값이 같은 단계로.
+-- upgradeVer 는 템플릿에 넣지 않는다 (넣으면 예전 저장본도 새 것으로 보여서 옮기지 못함)
+local function migrateUpgrades(data: any)
+	local U = Config.Upgrades
+	if data.upgradeVer == U.DATA_VERSION then
+		return
+	end
+	if type(data.upgrades) == "table" then
+		for item, step in data.upgrades do
+			if type(step) == "number" then
+				local old = math.clamp(math.floor(step), 1, #U.OLD_TO_NEW)
+				data.upgrades[item] = U.OLD_TO_NEW[old]
+			end
+		end
+	end
+	data.upgradeVer = U.DATA_VERSION
+end
+
 local function keyOf(player: Player): string
 	return "u_" .. player.UserId
 end
@@ -151,6 +169,7 @@ local function onPlayerAdded(player: Player)
 	end
 	data._lock = nil
 	reconcile(data, TEMPLATE)
+	migrateUpgrades(data)
 	-- 안내(8단계)가 생기기 전부터 하던 사람은 안내를 건너뛴다
 	if data.tutorial == 0 and (data.level > 1 or data.xp > 0 or next(data.inventory) ~= nil) then
 		data.tutorial = Config.Tutorial.DONE
@@ -222,7 +241,13 @@ function DataService:Reset(player: Player): boolean
 	for k, v in TEMPLATE do
 		data[k] = deepCopy(v)
 	end
+	data.upgradeVer = Config.Upgrades.DATA_VERSION
 	return true
+end
+
+-- 강화 단계 옮기기 (Studio /oldup 시험용으로도 씀)
+function DataService:MigrateUpgrades(data: any)
+	migrateUpgrades(data)
 end
 
 -- 데이터가 준비될 때까지 기다린다 (플레이어가 나가면 nil)

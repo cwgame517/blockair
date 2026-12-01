@@ -47,6 +47,7 @@ type Score = {
 	pushing: boolean,
 	stat: IntValue?,
 	killStat: IntValue?,
+	victims: { [string]: number }, -- 상대별 격추 횟수 (같은 상대 반복 격추 XP 줄이기)
 }
 
 type Box = {
@@ -119,7 +120,7 @@ local function scoreOf(player: Player): Score
 		s = {
 			score = 0, kills = 0, blocks = 0, deaths = 0, streak = 0, spawnedAt = now(),
 			respawnAt = nil, spectating = false, aliveAcc = 0, stormWarnAt = 0, stat = nil, killStat = nil,
-			outsideSince = nil, pushing = false,
+			outsideSince = nil, pushing = false, victims = {},
 		}
 		scores[player] = s
 	end
@@ -289,6 +290,25 @@ end
 
 ------------------------------------------------------------------ 격추·다시 나가기
 
+-- 격추 XP (fix2): 같은 상대를 또 격추하면 줄어든다 (100% → 50% → 0). 친구끼리 번갈아 격추하는 꼼수 방지
+local function killXp(attacker: Player, victimKey: string): number
+	local L = Config.Levels
+	local a = scoreOf(attacker)
+	local n = (a.victims[victimKey] or 0) + 1
+	a.victims[victimKey] = n
+	local mul = L.SURVIVAL_REPEAT[math.min(n, #L.SURVIVAL_REPEAT)]
+	local xp = math.floor(L.SURVIVAL_KILL_XP * mul + 0.5)
+	if xp > 0 then
+		ProgressService:AddXp(attacker, xp)
+		ExpeditionService:AddStat(attacker, "xp", xp)
+	end
+	return xp
+end
+
+local function xpText(xp: number): string
+	return if xp > 0 then `  +{xp} XP` else "  (같은 상대: XP 없음)"
+end
+
 local function canRespawn(): boolean
 	return active and remaining() > S.noRespawnLast
 end
@@ -323,7 +343,8 @@ local function onShotDown(player: Player, attacker: any, pos: Vector3?)
 		a.kills += 1
 		addScore(attacker, S.scoreKill)
 		ExpeditionService:AddStat(attacker, "kills", 1)
-		notify(attacker, `{player.DisplayName} 격추! +{S.scoreKill}점`)
+		local xp = killXp(attacker, "u" .. player.UserId)
+		notify(attacker, `{player.DisplayName} 격추! +{S.scoreKill}점{xpText(xp)}`)
 	end
 	Net.event("Survival"):FireAllClients("kill", nameOf(attacker), player.DisplayName)
 
@@ -592,12 +613,17 @@ local function endMatch()
 		local coins = S.rankCoins[rank] or S.rankCoinsRest
 		ProgressService:AddCoins(e.player, coins)
 		ExpeditionService:AddStat(e.player, "coins", coins)
+		-- 순위 XP (fix2): 협동 1판 원정 XP × (꼴등 1배 ~ 1등 2배). 원정 XP 대신
+		local data = DataService:Get(e.player)
+		local rankXp = Config.Levels.survivalRankXp(data and data.level or 1, rank, #list)
+		ProgressService:AddXp(e.player, rankXp)
+		ExpeditionService:AddStat(e.player, "xp", rankXp)
 		ExpeditionService:SetExtra(e.player, {
 			mode = "survival", rank = rank, players = #list, score = e.s.score,
 		})
 		table.insert(board, {
 			name = e.player.DisplayName, userId = e.player.UserId, score = e.s.score,
-			kills = e.s.kills, blocks = e.s.blocks, coins = coins,
+			kills = e.s.kills, blocks = e.s.blocks, coins = coins, xp = rankXp,
 		})
 	end
 	Net.event("Survival"):FireAllClients("end", board, S.endToHub)
@@ -723,7 +749,8 @@ function SurvivalService:OnBotDown(name: string, pos: Vector3, cargo: { [number]
 		a.kills += 1
 		addScore(owner, S.scoreKill)
 		ExpeditionService:AddStat(owner, "kills", 1)
-		notify(owner, `{name} 격추! +{S.scoreKill}점  (상자 블록 {count})`)
+		local xp = killXp(owner, "bot:" .. name)
+		notify(owner, `{name} 격추! +{S.scoreKill}점{xpText(xp)}  (상자 블록 {count})`)
 	end
 	Net.event("Survival"):FireAllClients("kill", nameOf(attacker), name)
 end
