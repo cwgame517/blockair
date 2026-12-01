@@ -247,6 +247,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	fireButton.Text = "공격"
 	fireButton.Visible = false
 	fireButton.AutoButtonColor = true
+	fireButton:SetAttribute("AimDrag", true) -- 모바일: 공격 버튼을 누른 채 밀면 조준도 된다 (TouchFlightControls)
 	fireButton.Parent = gui
 	Widgets.corner(fireButton, 48)
 	fireButton.InputBegan:Connect(function(input)

@@ -268,7 +268,11 @@ local function update(bot: Bot, now: number, dt: number)
 		local goal = tp + away * want + side * 25 + Vector3.new(0, 8, 0)
 		moveToward(bot, goal, dt)
 		bot.facing = bot.facing:Lerp((tp - bot.pos).Unit, math.min(1, dt * 6))
-		if fireOn and Combat.pvpOn() and now >= bot.nextShot and dist <= w.rangeMax + 10 then
+		-- 봇도 사람과 같이 기수 앞 ±FIRE_ARC 안에 있을 때만 쏜다
+		local toTarget = tp - bot.pos
+		local inArc = toTarget.Magnitude < 0.1 or bot.facing.Magnitude < 0.01
+			or math.deg(math.acos(math.clamp(bot.facing.Unit:Dot(toTarget.Unit), -1, 1))) <= (Config.Weapons :: any).FIRE_ARC
+		if fireOn and inArc and Combat.pvpOn() and now >= bot.nextShot and dist <= w.rangeMax + 10 then
 			shoot(bot, target, dist, now)
 		end
 		return

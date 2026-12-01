@@ -37,6 +37,7 @@ local function summary(data: any)
 		xpToNext = if data.level >= Config.Levels.MAX_LEVEL then 0 else Config.Levels.xpToNext(data.level), -- 0 = 최고 레벨
 		coins = data.coins,
 		tutorial = data.tutorial or 0,
+		controlHints = (type(data.settings) == "table" and data.settings.controlHints) or 0, -- 첫 출격 조작 안내 (비트)
 	}
 end
 
