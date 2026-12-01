@@ -10,7 +10,8 @@ local Widgets = require(script.Parent.components.Widgets)
 
 local DepthGauge = {}
 
-local SEG_H = 50
+local SEG_H = 46
+local SEG_W = 64
 local DEEP_VIEW = 30 -- 심층 칸은 이 깊이까지를 막대 끝으로 본다
 
 local root: Frame
@@ -34,7 +35,7 @@ local function drawIcons(zone: Strata.Zone)
 	for i, id in Strata.iconsFor(zone, level) do
 		local info = BlockInfo.byId[id]
 		local row = Instance.new("Frame")
-		row.Size = UDim2.fromOffset(110, 20)
+		row.Size = UDim2.fromOffset(130, 21)
 		row.BackgroundTransparency = 1
 		row.LayoutOrder = i
 		row.Parent = iconBox
@@ -45,51 +46,52 @@ local function drawIcons(zone: Strata.Zone)
 		sw.Parent = row
 		Widgets.corner(sw, 4)
 		Widgets.stroke(sw, Color3.new(0, 0, 0), 1, 0.5)
-		local l = Widgets.label(row, if info then info.name else "?", UDim2.fromOffset(90, 20), UDim2.fromOffset(20, 0), 13)
+		local l = Widgets.label(row, if info then info.name else "?", UDim2.fromOffset(106, 20), UDim2.fromOffset(22, 0), 14)
 		l.TextStrokeTransparency = 0.4
 	end
-	iconBox.Position = UDim2.fromOffset(30, zoneTop(zone.index) + 2)
+	iconBox.Position = UDim2.fromOffset(SEG_W + 22, zoneTop(zone.index) - 8)
 end
 
 function DepthGauge.Mount(gui: Instance)
 	root = Instance.new("Frame")
 	root.Name = "DepthGauge"
 	root.Position = UDim2.new(0, 14, 0.5, -60) -- 「? 조작법」 버튼 아래, 모바일 스틱 위
-	root.Size = UDim2.fromOffset(150, SEG_H * #Strata.zones)
+	root.Size = UDim2.fromOffset(220, SEG_H * #Strata.zones)
 	root.BackgroundTransparency = 1
 	root.Visible = false
 	root.Parent = gui
 
 	for i, z in Strata.zones do
+		-- 층 칸: 글자는 가로로 (세로로 돌리면 눌려서 안 읽혔음)
 		local seg = Instance.new("Frame")
-		seg.Size = UDim2.fromOffset(22, SEG_H - 2)
-		seg.Position = UDim2.fromOffset(4, zoneTop(i))
+		seg.Size = UDim2.fromOffset(SEG_W, SEG_H - 4)
+		seg.Position = UDim2.fromOffset(14, zoneTop(i))
 		seg.BackgroundColor3 = z.color
 		seg.BackgroundTransparency = 0.35
 		seg.Parent = root
-		Widgets.corner(seg, 5)
-		local name = Widgets.label(seg, z.name, UDim2.fromOffset(SEG_H - 2, 22), UDim2.fromOffset(0, 0), 12)
-		name.AnchorPoint = Vector2.new(0.5, 0.5)
-		name.Position = UDim2.fromScale(0.5, 0.5)
-		name.Rotation = -90
+		Widgets.corner(seg, 6)
+		local name = Widgets.label(seg, z.name, UDim2.fromScale(1, 1), UDim2.new(), 15)
 		name.TextXAlignment = Enum.TextXAlignment.Center
 		name.TextStrokeTransparency = 0.3
 		segs[i] = seg
 	end
 
+	local title = Widgets.label(root, "폭탄 떨어질 곳 깊이", UDim2.fromOffset(200, 18), UDim2.fromOffset(14, -22), 13)
+	title.TextStrokeTransparency = 0.3
+
 	marker = Instance.new("TextLabel")
-	marker.AnchorPoint = Vector2.new(1, 0.5)
+	marker.AnchorPoint = Vector2.new(0, 0.5)
 	marker.Size = UDim2.fromOffset(14, 14)
 	marker.BackgroundTransparency = 1
 	marker.Font = Enum.Font.GothamBold
-	marker.TextSize = 14
+	marker.TextSize = 16
 	marker.TextColor3 = Color3.new(1, 1, 1)
 	marker.TextStrokeTransparency = 0.2
 	marker.Text = "▶"
 	marker.Parent = root
 
 	iconBox = Instance.new("Frame")
-	iconBox.Size = UDim2.fromOffset(116, SEG_H)
+	iconBox.Size = UDim2.fromOffset(130, SEG_H)
 	iconBox.BackgroundTransparency = 1
 	iconBox.Parent = root
 	local list = Instance.new("UIListLayout")
@@ -112,12 +114,13 @@ function DepthGauge.Set(depth: number?)
 	local zone = Strata.zoneOf(depth)
 	local span = math.min(zone.maxDepth, DEEP_VIEW) - zone.minDepth + 1
 	local a = math.clamp((depth - zone.minDepth + 0.5) / span, 0, 1)
-	marker.Position = UDim2.fromOffset(4, zoneTop(zone.index) + a * (SEG_H - 2))
+	marker.Position = UDim2.fromOffset(0, zoneTop(zone.index) + a * (SEG_H - 4))
 	if zone.index ~= shownZone or level ~= shownLevel then
 		shownZone = zone.index
 		shownLevel = level
 		for i, seg in segs do
-			seg.BackgroundTransparency = if i == zone.index then 0.05 else 0.55
+			seg.BackgroundTransparency = if i == zone.index then 0 else 0.6
+			Widgets.highlight(seg, i == zone.index, 2)
 		end
 		drawIcons(zone)
 	end

@@ -162,14 +162,25 @@ local function renderHotbar()
 	for _, item in inventory do
 		owned[item.id] = true
 	end
+	-- 줄마다: 지금 레벨로 캐는 등급(없으면) + 바로 다음 등급(레벨 더 오르면 나옴, "Lv12")
 	local wanted: { number } = {}
-	for baseKey in Config.Islands.GRADE_LADDERS do
-		local base = BlockInfo.byKey[baseKey]
-		if base then
-			local id = BlockInfo.personal(base.id, playerLevel)
-			if not owned[id] then
-				table.insert(wanted, id)
+	local nextLevel: { [number]: number } = {}
+	for _, keys in Config.Islands.GRADE_LADDERS do
+		local cur = 0
+		for i, k in keys do
+			local b = Config.Blocks.byKey[k]
+			if b and (i == 1 or b.unlockLevel <= playerLevel) then
+				cur = i
 			end
+		end
+		local curBlock = Config.Blocks.byKey[keys[cur]]
+		if curBlock and not owned[curBlock.id] then
+			table.insert(wanted, curBlock.id)
+		end
+		local nxt = Config.Blocks.byKey[keys[cur + 1] or ""]
+		if nxt and not owned[nxt.id] then
+			table.insert(wanted, nxt.id)
+			nextLevel[nxt.id] = nxt.unlockLevel
 		end
 	end
 	table.sort(wanted)
@@ -192,7 +203,8 @@ local function renderHotbar()
 		nl.TextXAlignment = Enum.TextXAlignment.Center
 		nl.TextScaled = true
 		nl.TextTransparency = 0.4
-		local zl = Widgets.label(b, if zone then zone.name else "", UDim2.new(1, -4, 0, 14), UDim2.fromOffset(2, 48), 12)
+		local need = nextLevel[id]
+		local zl = Widgets.label(b, if need then `Lv{need}` elseif zone then zone.name else "", UDim2.new(1, -4, 0, 14), UDim2.fromOffset(2, 48), 12)
 		zl.TextXAlignment = Enum.TextXAlignment.Center
 		zl.TextColor3 = Color3.fromRGB(150, 200, 255)
 		b.Activated:Connect(function()
