@@ -25,5 +25,6 @@ return {
 	Tutorial = require(script.Tutorial),
 	Sky = require(script.Sky),
 	Strata = require(script.Strata),
+	Showcase = require(script.Showcase),
 	Build = require(script.Build),
 }

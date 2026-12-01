@@ -36,6 +36,8 @@
 --   ── 성장 묶음 ──
 --   /oldup        강화 단계를 예전 5단계 저장본처럼(화물칸 2·범위 3·재장전 4·위력 5·미사일 2) 만든 뒤 새 20단계로 옮기기
 --   /party 3      (섬) 함께 뛰는 인원을 3명으로 친다 (협동 보너스·희귀 블록 덤 혼자 시험). 0 이면 원래대로
+--   ── 에디터·허브 묶음 ──
+--   /like         (허브) 내 비행기에 좋아요 하나 (이름표 ❤·코인 시험. 10개면 ⭐)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -148,6 +150,13 @@ local function onChat(player: Player, message: string)
 		local on = not EditorService:HasPass(player)
 		EditorService:SetDevPass(player, on)
 		print(`[Dev] {player.Name} 자유틀 게임패스 {if on then "켬" else "끔"}`)
+	elseif cmd == "like" then
+		if not EditorService then
+			print("[Dev] /like 는 허브에서만 됩니다")
+			return
+		end
+		EditorService:DevLike(player)
+		print(`[Dev] {player.Name} 좋아요 +1`)
 	elseif cmd == "level" then
 		ProgressService:SetLevel(player, if arg ~= "" then n else 5)
 		print(`[Dev] {player.Name} 레벨 {ProgressService:GetLevel(player)}`)

@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
+local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 local PlaneStats = require(ReplicatedStorage.Shared.PlaneStats)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
@@ -31,6 +32,8 @@ local lastStats: any = nil
 local inZone = false
 local busy = false
 local hoverBoxes: { SelectionBox } = {}
+local outlineBoxes: { SelectionBox } = {} -- 빈 칸 테두리 (fix4)
+local previewKey: string? = nil -- 막대 미리 보기를 마지막으로 계산한 칸·블록
 
 local function myPad(): Model?
 	local i = player:GetAttribute("EditorPad")
@@ -55,11 +58,17 @@ local function showStats()
 	lastStats = stats
 end
 
+local refreshOutlines: () -> ()
+
 local function setState(s: any)
 	if not s then
 		return
 	end
 	state = s
+	previewKey = nil -- 비행기가 바뀌었으니 미리 보기 다시 계산
+	task.delay(0.15, function()
+		refreshOutlines()
+	end)
 	Panel.SetState(s)
 	showStats()
 	if Parts.IsOpen() then
@@ -158,7 +167,9 @@ local function onPress(screenPos: Vector2)
 	local part = cell:GetAttribute("Part") :: string
 	local mode = Panel.GetMode()
 	local mirror = isFree() and Panel.GetMirror()
-	if mode == "build" then
+	if mode == "weapon" then
+		return -- 무기 탭에서는 비행기를 눌러도 아무것도 안 바뀜
+	elseif mode == "build" then
 		-- 자유틀: 지우개면 떼기, 아니면 누른 면 옆에 붙이기
 		if Panel.GetBlock() == 0 then
 			send({ op = "remove", key = key, mirror = mirror })
@@ -185,6 +196,39 @@ local function onPress(screenPos: Vector2)
 	end
 end
 
+-- 빈 칸(아직 기본 블록) 테두리: 반투명만으로는 잘 안 보여서 부위 색의 밝은 선을 덧그린다 (내 자리만)
+refreshOutlines = function()
+	local pad = myPad()
+	local display = pad and pad:FindFirstChild("Display")
+	local n = 0
+	if inZone and display then
+		for _, p in display:GetChildren() do
+			if n >= Editor.EMPTY_OUTLINE_MAX then
+				break
+			end
+			if p:IsA("BasePart") and p:GetAttribute("Empty") then
+				n += 1
+				local box = outlineBoxes[n]
+				if not box then
+					box = Instance.new("SelectionBox")
+					box.Name = "EmptyOutline"
+					box.LineThickness = 0.05
+					box.SurfaceTransparency = 1
+					box.Parent = workspace
+					outlineBoxes[n] = box
+				end
+				-- 부위 색을 밝게 (검은 부위도 보이게)
+				local h, sat, v = p.Color:ToHSV()
+				box.Color3 = Color3.fromHSV(h, math.min(sat * 1.2, 1), math.max(v, 0.92))
+				box.Adornee = p
+			end
+		end
+	end
+	for i = n + 1, #outlineBoxes do
+		outlineBoxes[i].Adornee = nil
+	end
+end
+
 -- PC: 마우스가 올라간 칸(대칭 칸 포함, 부위 모드면 부위 전체)을 테두리로 보여 준다
 local function clearHover()
 	for _, b in hoverBoxes do
@@ -192,15 +236,48 @@ local function clearHover()
 	end
 end
 
+-- 막대 미리 보기: 마우스가 올라간 칸(부위)에 고른 블록을 넣으면 어떻게 되는지 (창고 개수는 넉넉하다고 침)
+local function updatePreview(cell: BasePart?)
+	local mode = Panel.GetMode()
+	if not cell or not state or (mode ~= "cell" and mode ~= "fill") then
+		if previewKey ~= nil then
+			previewKey = nil
+			Panel.PreviewStats(nil)
+		end
+		return
+	end
+	local key, part = cell:GetAttribute("Cell") :: string, cell:GetAttribute("Part") :: string
+	local block = chosenBlock()
+	local id = `{mode}|{if mode == "fill" then part else key}|{block}`
+	if id == previewKey then
+		return
+	end
+	previewKey = id
+	local d = PlaneEdit.copy(state.design)
+	local value = if block > 0 then block else nil
+	if mode == "fill" then
+		for _, slot in PlaneBuilder.slots(d, part) do
+			d.cells[slot.key] = value
+		end
+	else
+		d.cells[key] = value
+	end
+	local stats = PlaneStats.compute(d)
+	Panel.PreviewStats(stats, PlaneStats.bars(stats, d.frameId))
+end
+
 local function updateHover()
 	clearHover()
 	if not inZone or Parts.IsOpen() or UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
+		updatePreview(nil)
 		return
 	end
 	local cell = cellAt(UserInputService:GetMouseLocation())
 	if not cell or not cell.Parent then
+		updatePreview(nil)
 		return
 	end
+	updatePreview(cell)
 	local mode = Panel.GetMode()
 	local key, part = cell:GetAttribute("Cell"), cell:GetAttribute("Part")
 	local n = 0
@@ -213,7 +290,7 @@ local function updateHover()
 				if not box then
 					box = Instance.new("SelectionBox")
 					box.Color3 = Color3.fromRGB(255, 205, 70)
-					box.LineThickness = 0.08
+					box.LineThickness = 0.12 -- 빈 칸 테두리(0.05)보다 굵게
 					box.Parent = workspace
 					hoverBoxes[n] = box
 				end
@@ -294,9 +371,13 @@ local function checkZone()
 		lastStats = nil
 		Panel.Show()
 		fetch()
+		refreshOutlines()
 	else
 		Panel.Hide()
 		clearHover()
+		refreshOutlines()
+		Panel.PreviewStats(nil)
+		previewKey = nil
 		if Parts.IsOpen() then
 			Parts.Close()
 		end
@@ -391,6 +472,11 @@ function EditorController:Start()
 			folder.DescendantAdded:Connect(function(d)
 				if d.Name == "PartsPrompt" then
 					hookPrompt()
+				elseif d.Name == "Display" and d.Parent == myPad() then
+					-- 서버가 내 전시 비행기를 다시 만들면 빈 칸 테두리도 다시
+					task.delay(0.15, function()
+						refreshOutlines()
+					end)
 				end
 			end)
 		end
@@ -408,6 +494,16 @@ function EditorController:Start()
 		if acc >= 0.2 then
 			acc = 0
 			checkZone()
+			-- 내 자리의 [좋아요]·[색 따라 하기]는 나에게는 안 보이게 (서버가 다시 켜도 여기서 끔)
+			local pad = myPad()
+			local stand = pad and pad:FindFirstChild("LikeStand")
+			if stand then
+				for _, pr in stand:GetChildren() do
+					if pr:IsA("ProximityPrompt") and pr.Enabled then
+						pr.Enabled = false
+					end
+				end
+			end
 		end
 		updateHover()
 	end)

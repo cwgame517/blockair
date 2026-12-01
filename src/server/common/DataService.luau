@@ -32,6 +32,7 @@ local TEMPLATE = {
 	activePlane = 1,
 	ownedFrames = { "small_basic" },
 	cosmetics = {},
+	likes = 0, -- 조립 자리에서 받은 좋아요 누적 (fix4). 누른 기록은 likeLog = { day, ids } (하루 1인 1회)
 	settings = {},
 	stats = {},
 	tutorial = 0, -- 처음 온 사람 안내 단계 (Config.Tutorial.DONE 이면 끝)

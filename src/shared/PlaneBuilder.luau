@@ -430,7 +430,11 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 			if display then
 				p.CanCollide = true -- 위에 올라가 걸을 수 있게
 				if default then
-					p.Transparency = 0.45 -- 아직 기본 블록인 칸: 반투명
+					-- 아직 기본 블록인 빈 칸: 많이 투명하게. 주인 화면에서는 부위 색 테두리를 덧그린다 (EditorController)
+					p.Transparency = 0.72
+					if i == 1 then
+						p:SetAttribute("Empty", true)
+					end
 				end
 			end
 			p.Parent = model

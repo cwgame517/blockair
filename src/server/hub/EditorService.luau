@@ -29,6 +29,8 @@ type Pad = {
 	center: Vector3,
 	sign: TextLabel,
 	prompt: ProximityPrompt,
+	likePrompt: ProximityPrompt,
+	copyPrompt: ProximityPrompt,
 	display: Model?,
 	owner: Player?,
 }
@@ -164,8 +166,34 @@ local function makePad(i: number, folder: Folder): Pad
 	prompt.Enabled = false -- 주인 화면에서만 켠다 (클라이언트가 자기 자리 것만 켬)
 	prompt.Parent = kiosk
 
+	-- 좋아요 받침 (fix4): 자리 앞쪽 왼편. 다른 사람이 [좋아요]·[색 따라 하기]를 누른다 (주인 화면에서는 클라이언트가 끔)
+	local stand = part("LikeStand", Vector3.new(1.4, 3.6, 1.4), CFrame.new(center + Vector3.new(-size / 2 + 4, 2.2, -size / 2 + 3)), Color3.fromRGB(40, 46, 60), Enum.Material.Metal, model)
+	local heart = part("Heart", Vector3.new(2, 2, 0.6), stand.CFrame * CFrame.new(0, 2.6, 0), Color3.fromRGB(255, 90, 120), Enum.Material.Neon, model)
+	heart.CanCollide = false
+	local like = Instance.new("ProximityPrompt")
+	like.Name = "LikePrompt"
+	like.ActionText = "좋아요"
+	like.ObjectText = "❤ 이 비행기"
+	like.KeyboardKeyCode = Enum.KeyCode.E
+	like.HoldDuration = 0.3
+	like.MaxActivationDistance = 10
+	like.RequiresLineOfSight = false
+	like.Enabled = false
+	like.Parent = stand
+	local copy = Instance.new("ProximityPrompt")
+	copy.Name = "CopyPrompt"
+	copy.ActionText = "색 따라 하기"
+	copy.ObjectText = "내 비행기에 같은 색"
+	copy.KeyboardKeyCode = Enum.KeyCode.F
+	copy.HoldDuration = 0.8 -- 내 색을 덮어쓰니 꾹 눌러야 되게
+	copy.MaxActivationDistance = 10
+	copy.RequiresLineOfSight = false
+	copy.UIOffset = Vector2.new(0, 80) -- 좋아요 칸과 겹치지 않게 아래로
+	copy.Enabled = false
+	copy.Parent = stand
+
 	model.Parent = folder
-	return { index = i, model = model, center = center, sign = sign, prompt = prompt, display = nil, owner = nil }
+	return { index = i, model = model, center = center, sign = sign, prompt = prompt, likePrompt = like, copyPrompt = copy, display = nil, owner = nil }
 end
 
 -- 저장 데이터에 설계 칸 3개를 맞춰 둔다 (없으면 기본 비행기)
@@ -505,6 +533,97 @@ local function onEdit(player: Player, op: any)
 	return { ok = ok, msg = msg, warn = isWarn, state = snapshot(player, data) }
 end
 
+-- 이름표: "⭐ 이름의 비행기  ❤ 12" (좋아요가 LIKE_STAR 이상이면 별)
+local function updateSign(pad: Pad)
+	local owner = pad.owner
+	if not owner then
+		pad.sign.Text = "빈 조립 자리"
+		return
+	end
+	local data = DataService:Get(owner)
+	local likes = if data and type(data.likes) == "number" then data.likes else 0
+	local text = owner.DisplayName .. "의 비행기"
+	if likes > 0 then
+		text ..= `  ❤ {likes}`
+	end
+	if likes >= Editor.LIKE_STAR then
+		text = "⭐ " .. text
+	end
+	pad.sign.Text = text
+end
+
+local function notify(player: Player, text: string, isWarn: boolean?)
+	Net.event("Notify"):FireClient(player, text, isWarn)
+end
+
+-- 좋아요 하나 더하기 (주인 코인 + 이름표). liker 가 nil 이면 Studio /like 테스트
+local function addLike(owner: Player, liker: Player?)
+	local od = DataService:Get(owner)
+	if not od then
+		return
+	end
+	od.likes = (if type(od.likes) == "number" then od.likes else 0) + 1
+	ProgressService:AddCoins(owner, Editor.LIKE_COINS)
+	local who = if liker then `{liker.DisplayName}님이` else "누군가"
+	notify(owner, `❤ {who} 내 비행기에 좋아요! (+{Editor.LIKE_COINS} 코인)`)
+	local pad = padOf[owner]
+	if pad then
+		updateSign(pad)
+	end
+end
+
+-- 다른 사람 자리의 [좋아요]: 같은 비행기 주인에게 하루 한 번 (날짜는 서버 시간 기준)
+local function onLike(liker: Player, pad: Pad)
+	local owner = pad.owner
+	local ld = DataService:Get(liker)
+	if not owner or owner == liker or not ld then
+		return
+	end
+	local day = os.time() // 86400
+	if type(ld.likeLog) ~= "table" or ld.likeLog.day ~= day or type(ld.likeLog.ids) ~= "table" then
+		ld.likeLog = { day = day, ids = {} }
+	end
+	local key = tostring(owner.UserId)
+	if ld.likeLog.ids[key] then
+		notify(liker, "오늘은 이미 좋아요를 눌렀어요. 내일 또 눌러 주세요", true)
+		return
+	end
+	ld.likeLog.ids[key] = true
+	notify(liker, `❤ {owner.DisplayName}님 비행기에 좋아요를 보냈어요`)
+	addLike(owner, liker)
+end
+
+-- [색 따라 하기]: 다른 비행기(조립 자리·전시관)의 부위 색을 내 비행기(지금 설계 칸)에 칠한다. 블록은 그대로.
+-- 같은 틀이면 칸 색칠(줄무늬 등)도 같이 가져온다
+function EditorService:CopyColors(player: Player, source: any): boolean
+	local data = DataService:Get(player)
+	if not data or type(source) ~= "table" then
+		return false
+	end
+	ensureDesigns(data)
+	local src = PlaneBuilder.sanitize(source)
+	local design = activeDesign(data)
+	for partName in design.colors do
+		local hex = src.colors[partName] or src.colors.body
+		if hex then
+			design.colors[partName] = hex
+		end
+	end
+	if src.frameId == design.frameId then
+		design.cellColors = PlaneEdit.copy(src.cellColors)
+	end
+	data.planes[data.activePlane] = PlaneBuilder.sanitize(design)
+	rebuild(player)
+	EditorService:Push(player)
+	notify(player, "🎨 색을 따라 했어요! 내 조립 자리에서 확인해 보세요")
+	return true
+end
+
+-- Studio /like: 내 비행기에 좋아요 하나 (혼자서 이름표·코인 시험)
+function EditorService:DevLike(player: Player)
+	addLike(player, nil)
+end
+
 local function assign(player: Player)
 	if padOf[player] then
 		return
@@ -513,7 +632,9 @@ local function assign(player: Player)
 		if not pad.owner then
 			pad.owner = player
 			padOf[player] = pad
-			pad.sign.Text = player.DisplayName .. "의 비행기"
+			updateSign(pad)
+			pad.likePrompt.Enabled = true
+			pad.copyPrompt.Enabled = true
 			pad.model:SetAttribute("OwnerId", player.UserId)
 			player:SetAttribute("EditorPad", pad.index)
 			rebuild(player)
@@ -531,7 +652,9 @@ local function release(player: Player)
 		return
 	end
 	pad.owner = nil
-	pad.sign.Text = "빈 조립 자리"
+	updateSign(pad)
+	pad.likePrompt.Enabled = false
+	pad.copyPrompt.Enabled = false
 	pad.model:SetAttribute("OwnerId", nil)
 	if pad.display then
 		pad.display:Destroy()
@@ -560,7 +683,19 @@ function EditorService:Start()
 	folder.Name = "EditorPads"
 	folder.Parent = workspace
 	for i = 1, Editor.PAD_COLUMNS * Editor.PAD_ROWS do
-		table.insert(pads, makePad(i, folder))
+		local pad = makePad(i, folder)
+		table.insert(pads, pad)
+		pad.likePrompt.Triggered:Connect(function(player: Player)
+			onLike(player, pad)
+		end)
+		pad.copyPrompt.Triggered:Connect(function(player: Player)
+			local owner = pad.owner
+			local od = owner and DataService:Get(owner)
+			if owner and owner ~= player and od then
+				ensureDesigns(od)
+				EditorService:CopyColors(player, activeDesign(od))
+			end
+		end)
 	end
 
 	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
