@@ -34,6 +34,8 @@ return {
 
 	ORDER = { "cannon", "missile", "laser" },
 	MISSILE_REFILL_IDLE = 2, -- 이만큼 안 쏘면 미사일이 1발씩 채워짐 (초)
+	FIRE_ARC = 60, -- 무기는 기수 앞쪽 이 각도(도) 안으로만 나간다. PC 마우스로 뒤를 돌아봐도 뒤의 적은 못 쏨 (PC·모바일 공평)
+	FIRE_ARC_PAD = 15, -- 서버 검사 여유 (통신이 늦어 서버가 아는 기수 방향이 조금 늦음)
 	FIRE_TOLERANCE = 0.8, -- 서버 연사 검사 여유 (발사 간격의 몇 배까지 봐줄지)
 	HIT_FLASH = 0.35, -- 맞으면 피격 구슬이 보이는 시간 (초)
 	SMOKE_BELOW = 0.5, -- HP 가 이 비율 아래면 연기

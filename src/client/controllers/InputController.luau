@@ -1,7 +1,9 @@
 --!strict
 -- PC 와 모바일 입력을 하나의 "비행 명령"(FlightModel.Command)으로 바꾼다.
---   PC  : 마우스 또는 W/A/S/D(방향키)로 조준, Shift/Ctrl 속도, F 타기/내리기, Space 채굴 폭탄(섬)
---   모바일: 왼쪽 스틱으로 조준, 오른쪽 슬라이더로 속도 (자동 전진)
+--   PC  : 마우스 또는 W/A/S/D(방향키)로 조준, Shift/Ctrl 속도, F 타기/내리기, Space 채굴 폭탄(섬),
+--         H 조작법
+--   모바일: 왼쪽 스틱 또는 빈 화면 드래그(마우스와 같은 방식)로 조준, 오른쪽 슬라이더로 속도 (자동 전진)
+--   무기는 어느 기기든 기수 앞 ±60도 안으로만 나간다 (Combat.clampToArc, 서버도 검사)
 --   PC 화면 스틱 모드: 모바일과 같은 화면 스틱을 마우스로 끈다 (마우스가 잠기지 않아 테스트가 편함)
 --     Studio 에서는 이 모드로 시작하고, M 키로 마우스 조준과 바꾼다.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,11 +24,14 @@ InputController.ToggleRequested = Signal.new() -- F 키 또는 화면의 내리�
 InputController.ModeChanged = Signal.new() -- 마우스 조준 ↔ 화면 스틱
 InputController.BombPressed = Signal.new() -- 비행 중 Space (모바일은 화면의 폭탄 버튼)
 InputController.FireChanged = Signal.new() -- (누름: boolean) 비행 중 마우스 왼쪽 또는 E (섬). 모바일은 화면의 공격 버튼
+InputController.HelpRequested = Signal.new() -- H 키 (조작법 그림 열기/닫기)
 
 local flying = false
 local mobile = false
 local screenStick = false -- PC 에서 화면 스틱을 쓰는 중인지 (모바일은 항상 화면 스틱)
 local onIsland = ReplicatedStorage:GetAttribute("PlaceKind") == "island"
+
+local uiOpen = false -- 조작법 창처럼 마우스가 필요한 창이 떠 있음 (마우스 잠금을 잠깐 풂)
 
 local SINK_ACTION = "BlockAirFlightSink"
 local MOUSE_LOCK_STEP = "BlockAirMouseLock"
@@ -44,17 +49,23 @@ function InputController:SyncThrottle(throttle: number)
 	TouchControls.SetThrottle(throttle)
 end
 
--- 비행 화면 아래에 보여 줄 조작 안내 (모바일은 없음)
+-- 마우스가 필요한 창(조작법)이 열리고 닫힐 때. 열려 있는 동안 마우스 조준을 쉬고 마우스 잠금을 푼다
+function InputController:SetUiOpen(on: boolean)
+	uiOpen = on
+end
+
+-- 비행 화면 아래에 보여 줄 조작 안내 (모바일은 없음. 모바일은 조작법 버튼과 첫 출격 안내)
 function InputController:GetHint(): string?
 	if mobile then
 		return nil
 	end
 	local bomb = if onIsland then "   클릭/E: 공격   Space: 폭탄" else ""
 	local exit = if onIsland then "" else "   F: 내리기" -- 원정 섬에서는 내리기 없음
+	local tail = "   H: 조작법"
 	if screenStick then
-		return "화면 스틱·WASD: 방향   Shift/Ctrl: 속도(맨 아래=정지)" .. bomb .. "   M: 마우스 조준" .. exit
+		return "화면 스틱·WASD·오른쪽 끌기: 방향   Shift/Ctrl: 속도" .. bomb .. tail .. "   M: 마우스 조준" .. exit
 	end
-	return "마우스·WASD: 방향   Shift/Ctrl: 속도(맨 아래=정지)" .. bomb .. "   M: 화면 스틱" .. exit
+	return "마우스·WASD: 방향   Shift/Ctrl: 속도" .. bomb .. tail .. "   M: 화면 스틱" .. exit
 end
 
 local function lockMouse(on: boolean)
@@ -62,8 +73,8 @@ local function lockMouse(on: boolean)
 	if on then
 		-- 마우스는 매 프레임 다시 잠가야 한다 (기본 카메라 스크립트·로블록스 메뉴가 풀 수 있음)
 		RunService:BindToRenderStep(MOUSE_LOCK_STEP, Enum.RenderPriority.Camera.Value + 2, function()
-			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-			UserInputService.MouseIconEnabled = false
+			UserInputService.MouseBehavior = if uiOpen then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
+			UserInputService.MouseIconEnabled = uiOpen
 		end)
 	else
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -109,12 +120,16 @@ end
 
 -- 매 프레임 부른다. 이번 프레임의 비행 명령을 돌려준다.
 function InputController:GetCommand(dt: number): any
+	-- 화면 드래그 조준 (모바일, PC 화면 스틱 모드의 오른쪽 끌기): 민 픽셀만큼 마우스처럼 조준이 돈다.
+	local drag = TouchControls.TakeDrag()
+	local dragYaw = -drag.X * Flight.TOUCH_AIM_SENSITIVITY
+	local dragPitch = -drag.Y * Flight.TOUCH_AIM_SENSITIVITY
 	if mobile then
 		local stick = TouchControls.GetStick() -- x: 오른쪽 +, y: 위 +
 		local rate = math.rad(Flight.STICK_TURN_RATE) * dt
 		return {
-			yaw = -stick.X * rate,
-			pitch = stick.Y * rate,
+			yaw = -stick.X * rate + dragYaw,
+			pitch = stick.Y * rate + dragPitch,
 			throttleAxis = 0,
 			throttleSet = TouchControls.GetThrottle(),
 			move = stick.Y,
@@ -146,8 +161,8 @@ function InputController:GetCommand(dt: number): any
 			TouchControls.SetThrottle(TouchControls.GetThrottle() + faster * Flight.THROTTLE_RATE * dt)
 		end
 		return {
-			yaw = -stick.X * stickRate - right * rate,
-			pitch = stick.Y * stickRate + up * rate,
+			yaw = -stick.X * stickRate - right * rate + dragYaw,
+			pitch = stick.Y * stickRate + up * rate + dragPitch,
 			throttleAxis = 0,
 			throttleSet = TouchControls.GetThrottle(),
 			move = math.clamp(stick.Y + up, -1, 1),
@@ -155,6 +170,9 @@ function InputController:GetCommand(dt: number): any
 	end
 
 	local delta = UserInputService:GetMouseDelta()
+	if uiOpen then
+		delta = Vector2.zero
+	end
 	return {
 		yaw = -delta.X * Flight.MOUSE_SENSITIVITY - right * rate,
 		pitch = -delta.Y * Flight.MOUSE_SENSITIVITY + up * rate,
@@ -196,6 +214,8 @@ function InputController:Start()
 		end
 		if input.KeyCode == Enum.KeyCode.F and not (onIsland and flying) then
 			InputController.ToggleRequested:Fire() -- 원정 섬에서 날 때는 F 로 내리지 않음
+		elseif input.KeyCode == Enum.KeyCode.H then
+			InputController.HelpRequested:Fire()
 		elseif input.KeyCode == Enum.KeyCode.M and not mobile then
 			screenStick = not screenStick
 			if flying then

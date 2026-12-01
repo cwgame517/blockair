@@ -43,6 +43,7 @@ return {
 	-- 모바일 조작
 	STICK_TURN_RATE = 70, -- 스틱 끝까지 밀었을 때 1초에 도는 각도
 	STICK_DEAD_ZONE = 0.12,
+	TOUCH_AIM_SENSITIVITY = 0.006, -- 화면 드래그 조준: 손가락 1픽셀당 조준 회전 (라디안). 마우스(0.0035)보다 크게 (화면이 작음)
 
 	-- 카메라
 	CAMERA_DISTANCE = 30,

@@ -340,7 +340,7 @@ local function cool(now: number)
 	end
 end
 
-local function tryFire(plane: Model, root: BasePart, now: number, target: Combat.Target?)
+local function tryFire(plane: Model, root: BasePart, now: number, target: Combat.Target?, aim: Vector3)
 	local w = Combat.weapon(gun.weapon)
 	if now - gun.lastShot < 1 / w.fireRate then
 		return
@@ -348,7 +348,6 @@ local function tryFire(plane: Model, root: BasePart, now: number, target: Combat
 	if (w.useTime and gun.overheated) or (w.magazine and gun.ammo <= 0) then
 		return
 	end
-	local aim = FlightController:GetAim() or root.CFrame.LookVector
 	gun.lastShot = now
 	Net.event("WeaponFire"):FireServer(aim)
 	if w.useTime then
@@ -419,8 +418,10 @@ local function step(dt: number)
 	end
 	cool(now)
 
-	local aim = FlightController:GetAim() or root.CFrame.LookVector
-	local target = Combat.pickTarget(root.Position, aim, gun.weapon, Combat.enemyTargets(plane), 4)
+	-- 무기는 기수 앞 ±FIRE_ARC 안으로만 나간다 (마우스로 뒤를 돌아봐도 뒤로는 못 쏨). 서버도 같은 검사를 한다
+	local nose = root.CFrame.LookVector
+	local aim = Combat.clampToArc(nose, FlightController:GetAim() or nose)
+	local target = Combat.pickTarget(root.Position, aim, gun.weapon, Combat.enemyTargets(plane), 4, nose)
 	-- 조준 표시
 	if target then
 		local camera = workspace.CurrentCamera
@@ -443,7 +444,7 @@ local function step(dt: number)
 	end
 
 	if trigger then
-		tryFire(plane, root, now, target)
+		tryFire(plane, root, now, target, aim)
 	end
 	updateGauge(now)
 end

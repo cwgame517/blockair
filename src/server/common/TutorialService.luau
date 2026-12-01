@@ -25,6 +25,33 @@ local function onStep(player: Player, step: any)
 	end
 end
 
+-- 첫 출격 조작 안내: 해 본 것 비트(1 방향, 2 속도, 4 공격·폭탄)를 저장 데이터 settings.controlHints 에 더한다
+local HINT_ALL = 7
+local function onHints(player: Player, bits: any)
+	local data = DataService:Get(player)
+	if not data or typeof(bits) ~= "number" or bits ~= bits then
+		return
+	end
+	if type(data.settings) ~= "table" then
+		data.settings = {}
+	end
+	local old = data.settings.controlHints
+	old = if typeof(old) == "number" then old else 0
+	data.settings.controlHints = bit32.bor(old, bit32.band(math.floor(bits), HINT_ALL))
+end
+
+-- Studio 테스트 명령 /hints: 첫 출격 조작 안내를 처음부터 (클라이언트에도 바로 알림)
+function TutorialService:ResetHints(player: Player)
+	local data = DataService:Get(player)
+	if data then
+		if type(data.settings) ~= "table" then
+			data.settings = {}
+		end
+		data.settings.controlHints = 0
+	end
+	Net.event("ControlHints"):FireClient(player, 0)
+end
+
 -- Studio 테스트 명령 /tutorial N: 안내 단계를 정하기 (0 = 처음부터). 클라이언트에도 바로 알린다
 function TutorialService:Set(player: Player, step: number)
 	local data = DataService:Get(player)
@@ -40,6 +67,7 @@ end
 
 function TutorialService:Start()
 	Net.event("Tutorial").OnServerEvent:Connect(onStep)
+	Net.event("ControlHints").OnServerEvent:Connect(onHints)
 	local function mark(player: Player)
 		local ok, join = pcall(function()
 			return player:GetJoinData()

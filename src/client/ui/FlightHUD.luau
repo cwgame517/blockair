@@ -1,5 +1,7 @@
 --!strict
--- 비행 중 화면: 조준점(가고 싶은 곳), 기수 표시(지금 향하는 곳), 속도 막대, PC 조작 안내.
+-- 비행 중 화면: 조준점(가고 싶은 곳), 기수 표시(지금 향하는 곳), 속도 막대, PC 조작 안내,
+-- 조작법 버튼(그림 창 열기), 제자리 비행 알림.
+-- 조준점이 빨가면 기수 앞 ±60도 밖이라 그쪽으로는 무기가 안 나간다 (섬).
 local Widgets = require(script.Parent.components.Widgets)
 
 local FlightHUD = {}
@@ -11,6 +13,14 @@ local speedLabel: TextLabel
 local speedBar: { set: (number) -> () }
 local hint: TextLabel
 local hangarMark: TextLabel
+local aimStroke: UIStroke
+local hoverPop: TextLabel
+local helpButton: TextButton
+local helpCallback: (() -> ())? = nil
+local wasHover = false
+local hoverPopToken = 0
+local AIM_OK = Color3.new(1, 1, 1)
+local AIM_OUT = Color3.fromRGB(255, 80, 70)
 
 local function ring(parent: Instance, size: number, color: Color3, thickness: number): Frame
 	local f = Instance.new("Frame")
@@ -33,7 +43,8 @@ function FlightHUD.Mount(playerGui: Instance)
 	gui.IgnoreGuiInset = true -- 3D 위치를 화면에 찍으므로 화면 전체 기준
 	gui.Enabled = false
 
-	aimMark = ring(gui, 34, Color3.new(1, 1, 1), 2)
+	aimMark = ring(gui, 34, AIM_OK, 2)
+	aimStroke = aimMark:FindFirstChildOfClass("UIStroke") :: UIStroke
 	noseMark = ring(gui, 12, Widgets.GOLD, 3)
 
 	local panel = Instance.new("Frame")
@@ -48,7 +59,7 @@ function FlightHUD.Mount(playerGui: Instance)
 	speedLabel = Widgets.label(panel, "속도 0", UDim2.fromOffset(220, 20), UDim2.fromOffset(10, 4), 16)
 	speedBar = Widgets.bar(panel, UDim2.fromOffset(220, 10), UDim2.fromOffset(10, 28), Widgets.ACCENT)
 
-	hint = Widgets.label(gui, "마우스·WASD: 방향   Shift/Ctrl: 속도   F: 내리기", UDim2.fromOffset(640, 20), UDim2.new(0.5, -320, 1, -92), 15)
+	hint = Widgets.label(gui, "마우스·WASD: 방향   Shift/Ctrl: 속도   F: 내리기", UDim2.fromOffset(900, 20), UDim2.new(0.5, -450, 1, -92), 15)
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextStrokeTransparency = 0.5
 
@@ -60,8 +71,35 @@ function FlightHUD.Mount(playerGui: Instance)
 	hangarMark.TextStrokeTransparency = 0.2
 	hangarMark.Visible = false
 
+	-- 제자리 비행에 들어가면 잠깐 뜨는 글자 (모바일에도 보이게 화면 가운데)
+	hoverPop = Widgets.label(gui, "제자리 비행  ·  폭탄은 바로 아래로", UDim2.fromOffset(420, 32), UDim2.new(0.5, -210, 0.5, 60), 22)
+	hoverPop.TextXAlignment = Enum.TextXAlignment.Center
+	hoverPop.TextColor3 = Color3.fromRGB(140, 230, 255)
+	hoverPop.TextStrokeTransparency = 0.3
+	hoverPop.Visible = false
+
+	-- 조작법 버튼 (왼쪽 가운데). 누르면 PC·모바일 조작 그림 창 (PC 는 H 키)
+	helpButton = Widgets.button(gui, "? 조작법", Widgets.PANEL, UDim2.fromOffset(96, 40), UDim2.new(0, 10, 0.5, -120), 16) -- 허브 랭킹·상점 버튼 위
+	helpButton.BackgroundTransparency = 0.2
+	helpButton.Activated:Connect(function()
+		if helpCallback then
+			helpCallback()
+		end
+	end)
+
 	gui.Parent = playerGui
 end
+
+-- 조작법 버튼을 누르면 부를 함수
+function FlightHUD.OnHelp(fn: () -> ())
+	helpCallback = fn
+end
+
+function FlightHUD.GetHelpButton(): GuiObject
+	return helpButton
+end
+
+
 
 -- 격납고 표시: pos = 화면 좌표(픽셀), onScreen = 화면 안인지, dist = 거리(스터드). pos 가 nil 이면 숨김
 function FlightHUD.SetHangarMark(pos: Vector2?, onScreen: boolean, dist: number)
@@ -94,6 +132,9 @@ function FlightHUD.SetHint(text: string?)
 end
 
 function FlightHUD.Show()
+	wasHover = false
+	hoverPopToken += 1
+	hoverPop.Visible = false
 	gui.Enabled = true
 end
 
@@ -102,7 +143,9 @@ function FlightHUD.Hide()
 end
 
 -- 화면 좌표(픽셀)와 보이는지 여부를 받아 표시를 옮긴다
-function FlightHUD.SetMarks(aim: Vector2?, nose: Vector2?)
+-- outOfArc: 조준이 기수 앞 사격 각도 밖이면 조준점을 빨갛게
+function FlightHUD.SetMarks(aim: Vector2?, nose: Vector2?, outOfArc: boolean?)
+	aimStroke.Color = if outOfArc then AIM_OUT else AIM_OK
 	aimMark.Visible = aim ~= nil
 	noseMark.Visible = nose ~= nil
 	if aim then
@@ -116,6 +159,20 @@ end
 function FlightHUD.SetSpeed(speed: number, ratio: number, hover: boolean?)
 	speedLabel.Text = if hover then "정지 (W/S·스틱: 앞뒤)" else `속도 {math.floor(speed + 0.5)}`
 	speedBar.set(ratio)
+	local h = hover == true
+	if h ~= wasHover then
+		wasHover = h
+		hoverPopToken += 1
+		hoverPop.Visible = h
+		if h then
+			local token = hoverPopToken
+			task.delay(2.5, function()
+				if token == hoverPopToken then
+					hoverPop.Visible = false
+				end
+			end)
+		end
+	end
 end
 
 return FlightHUD

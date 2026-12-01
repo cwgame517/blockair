@@ -8,7 +8,7 @@
 --   /give 100     창고(맡긴 블록)에 여러 가지 블록 100개 넣기 (팔기 테스트)
 --   /hurt 300     내 비행기 HP 300 깎기 (격납고 수리 테스트)
 --   /level 5      레벨을 5로 (부위 교체 테스트)
---   /freepass     (허브) 자유틀 게임패스를 가진 것처럼 켜기/끄기
+--   /pass         (허브) 자유틀 게임패스를 가진 것처럼 켜기/끄기 (/freepass 와 같음). Studio 에서는 저장되어 다음 실행에도 유지
 --   /allblocks 20 (허브) 36종 블록을 종류마다 20개씩 창고에 넣기 (에디터 테스트)
 --   /fuel 10      (섬) 연료 탱크를 10% 로 (0 이면 바로 활공)
 --   /crystal      (섬) 내 앞에 연료 결정 하나 (지나가면 연료 +35%)
@@ -28,6 +28,8 @@
 --   ── 8단계 출시 준비 ──
 --   /reset        내 저장 데이터를 신규 유저처럼 처음으로 (레벨 1·코인 0·블록·비행기·안내 모두). 되돌릴 수 없음
 --   /tutorial 0   처음 온 사람 안내를 0단계부터 (섬 안내만 보려면 섬에서 /tutorial 3)
+--   ── 공정성·조작 묶음 ──
+--   /hints        첫 출격 조작 안내(반짝이는 말풍선 3개)를 처음부터 다시
 --   /start        (허브) 시작 화면 다시 보기
 --   /rank         (허브) 랭킹을 바로 다시 읽기 (내 레벨도 바로 기록)
 --   /perf         성능 표시 켜기/끄기 + 출력 창에 서버 상태 (PC 는 Shift+P 로도 켜짐)
@@ -134,9 +136,9 @@ local function onChat(player: Player, message: string)
 		end
 		print(`[Dev] {player.Name} 창고에 블록 36종 × {each}개`)
 		refreshEditor(player)
-	elseif cmd == "freepass" then
+	elseif cmd == "freepass" or cmd == "pass" then
 		if not EditorService then
-			print("[Dev] /freepass 는 허브에서만 됩니다")
+			print("[Dev] /pass 는 허브에서만 됩니다")
 			return
 		end
 		local on = not EditorService:HasPass(player)
@@ -211,10 +213,14 @@ local function onChat(player: Player, message: string)
 		PlaneService:Despawn(player, true)
 		ProgressService:Refresh(player)
 		TutorialService:Set(player, 0)
+		TutorialService:ResetHints(player)
 		refreshEditor(player)
 		player:SetAttribute("FreshJoin", false)
 		player:SetAttribute("FreshJoin", true) -- 시작 화면부터
 		print(`[Dev] {player.Name} 저장 데이터를 처음으로 (레벨 1). 비행기는 다시 타면 기본 비행기`)
+	elseif cmd == "hints" then
+		TutorialService:ResetHints(player)
+		print(`[Dev] {player.Name} 첫 출격 조작 안내를 처음부터 (날면 말풍선이 다시 떠요)`)
 	elseif cmd == "tutorial" then
 		TutorialService:Set(player, if arg ~= "" then n else 0)
 		print(`[Dev] {player.Name} 안내 {if arg ~= "" then n else 0}단계부터`)

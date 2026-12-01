@@ -387,7 +387,7 @@ function EditorPanel.Mount(playerGui: Instance)
 	frow.Size = UDim2.new(1, -24, 0, 34)
 	frow.BackgroundTransparency = 1
 	frow.BorderSizePixel = 0
-	frow.ScrollBarThickness = 3
+	frow.ScrollBarThickness = 6 -- 옆으로 더 있다는 게 보이게
 	frow.ScrollingDirection = Enum.ScrollingDirection.X
 	frow.CanvasSize = UDim2.new()
 	frow.AutomaticCanvasSize = Enum.AutomaticSize.X
@@ -481,17 +481,19 @@ function EditorPanel.SetState(state: any)
 	for i, f in state.frames or {} do
 		local b = frameButtons[f.id]
 		if not b then
-			b = button(frameRow, f.short, GRAY, UDim2.fromOffset(70, 28))
+			b = button(frameRow, f.short, GRAY, UDim2.fromOffset(if f.pass then 84 else 70, 28))
 			b.TextSize = 13
-			b.TextScaled = true
-			b.LayoutOrder = i
+			b.TextWrapped = true
+			-- 자유틀(게임패스)은 줄 맨 앞에 둔다. 맨 뒤에 있으면 화면 밖으로 밀려 안 보였다
+			b.LayoutOrder = if f.pass then 1 else i + 1
 			frameButtons[f.id] = b
 			b.Activated:Connect(function()
 				EditorPanel.Action:Fire("frame", f.id)
 			end)
 		end
-		b.Text = if f.unlocked then f.short elseif f.pass and state.level >= f.level then `{f.short} 패스` else `{f.short} Lv{f.level}`
-		b.BackgroundColor3 = if state.design.frameId == f.id then Widgets.ACCENT else GRAY
+		b.Text = if f.unlocked then (if f.pass then `★{f.short}` else f.short)
+			elseif f.pass and state.level >= f.level then `🔒{f.short}` else `{f.short} Lv{f.level}`
+		b.BackgroundColor3 = if state.design.frameId == f.id then Widgets.ACCENT elseif f.pass then Widgets.PURPLE else GRAY
 	end
 	if state.level < Editor.PARTS_LEVEL then
 		partsButton.Text = `부위 교체 (레벨 {Editor.PARTS_LEVEL})`

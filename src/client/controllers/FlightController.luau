@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local FlightModel = require(ReplicatedStorage.Shared.FlightModel)
+local Combat = require(ReplicatedStorage.Shared.Combat)
 local FlightHUD = require(script.Parent.Parent.ui.FlightHUD)
 
 local Flight = Config.Flight
@@ -56,6 +57,12 @@ function FlightController:GetAim(): Vector3?
 		return s.root.CFrame.LookVector
 	end
 	return FlightModel.aimDirection(s.state)
+end
+
+-- 지금 속도 레버 (0~1, 안 타고 있으면 nil). 첫 출격 조작 안내가 "속도를 바꿔 봤는지" 볼 때
+function FlightController:GetThrottle(): number?
+	local s = session
+	return if s then s.state.throttle else nil
 end
 
 -- 타기/내리기 버튼·F 키
@@ -319,7 +326,13 @@ local function start(plane: Model)
 			local p, onScreen = camera:WorldToViewportPoint(root.Position + dir * Flight.AIM_MARK_DISTANCE)
 			return if onScreen then Vector2.new(p.X, p.Y) else nil
 		end
-		FlightHUD.SetMarks(if state.hover then nil else toScreen(aim), toScreen(root.CFrame.LookVector))
+		-- 원정 섬: 조준이 기수 앞 ±60도 밖이면 조준점을 빨갛게 (그쪽으로는 못 쏨, 비행기를 더 돌려야 함)
+		local outOfArc = false
+		if not state.hover and ReplicatedStorage:GetAttribute("PlaceKind") == "island" then
+			local _, inArc = Combat.clampToArc(root.CFrame.LookVector, aim)
+			outOfArc = not inArc
+		end
+		FlightHUD.SetMarks(if state.hover then nil else toScreen(aim), toScreen(root.CFrame.LookVector), outOfArc)
 		FlightHUD.SetSpeed(state.speed, ratio, state.hover)
 		-- 연료 0: 가장 가까운 격납고 방향 표시
 		if plane:GetAttribute("Gliding") == true then

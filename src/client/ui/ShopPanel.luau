@@ -53,7 +53,7 @@ local function render(items: { any })
 			if item.owned then
 				toast("이미 가지고 있어요")
 			elseif item.id == 0 then
-				toast("아직 판매 준비 중이에요 (Studio 시험은 채팅 /freepass)")
+				toast("아직 판매 준비 중이에요 (Studio 시험은 채팅 /pass)")
 			else
 				MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, item.id)
 			end

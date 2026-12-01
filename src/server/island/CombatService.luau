@@ -6,6 +6,7 @@
 --   몹 미사일도 여기서 날린다 (MobService 가 부름). 비행기가 피하면 안 맞는다.
 --   맞으면 Hit 신호 → 모든 화면에서 맞은 쪽의 피격 구슬이 잠깐 보인다. 블록은 부서지지 않고 HP 막대만 준다.
 -- 7단계 서바이벌: PvP 가 켜지면(ReplicatedStorage 속성 PvP) 다른 사람 비행기와 봇도 조준 대상이 된다.
+--   사격 각도 제한: 기수 앞 ±60도(Weapons.FIRE_ARC) 밖으로는 못 쏜다. 서버가 조준을 그 안으로 당기고, 뒤의 대상은 고르지 않는다.
 --   PvP 피해 = 무기 기본 피해 × (1 + 무기 강화·좋은 블록 보너스, 최대 +20%) × 거리 배율. 무기 칸 수는 곱하지 않는다.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -348,8 +349,13 @@ local function onFire(player: Player, aim: any)
 	end
 	g.lastShot = now
 
+	-- 사격 각도 제한: 기수 앞 ±FIRE_ARC 밖으로는 못 쏜다. 클라이언트가 이미 당겨서 보내지만,
+	-- 조작된 클라이언트도 막도록 서버가 다시 당긴다 (통신 지연만큼 FIRE_ARC_PAD 여유)
+	local nose = root.CFrame.LookVector
+	local arc = Weapons.FIRE_ARC + Weapons.FIRE_ARC_PAD
+	aim = Combat.clampToArc(nose, aim, arc)
 	local origin = root.Position
-	local target = Combat.pickTarget(origin, aim, g.weapon, CombatService:TargetsFor(model), 4)
+	local target = Combat.pickTarget(origin, aim, g.weapon, CombatService:TargetsFor(model), 4, nose, arc)
 	local dmg = Combat.shotDamage(g.weapon, g.slots, upgradesOf(player))
 	local pvpDmg = Combat.pvpDamage(g.weapon, upgradesOf(player), stats.minePower)
 
