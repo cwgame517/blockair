@@ -4,8 +4,8 @@ return {
 	PARTS_LEVEL = 5, -- 부위 교체(기수·날개·꼬리 모양 바꾸기)가 열리는 레벨
 	-- 패스 3개 (에디터 새 구조): 번호는 크리에이터 허브 > 수익 창출 > 패스. 0 이면 Studio 채팅 명령으로만 시험
 	FREE_PASS_ID = 2099144352, -- 자유 패스: 블록 더하기·빼기 (Studio /pass)
-	SHAPE_PASS_ID = 0, -- 모형틀 패스: 칸 모양 바꾸기 (Studio /shapepass)
-	PALETTE_PASS_ID = 0, -- 팔레트 패스: 색 36가지 + 칸 색칠 (Studio /palettepass)
+	SHAPE_PASS_ID = 2107780809, -- 모형틀 패스: 칸 모양 바꾸기 (Studio /shapepass)
+	PALETTE_PASS_ID = 2107900813, -- 팔레트 패스: 색 30가지 + 칸 색칠 (Studio /palettepass)
 	BASIC_COLORS = 6, -- 패스 없이 쓰는 색 수 (PALETTE 앞에서부터, 부위 색칠만)
 	FREE_MIN_CELLS = 5, -- 자유틀 최소 칸 수
 	SLOTS = 3, -- 설계 저장 칸 수 (청사진)
