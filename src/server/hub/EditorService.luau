@@ -39,6 +39,7 @@ type Pad = {
 local pads: { Pad } = {}
 local padOf: { [Player]: Pad } = {}
 local lastEdit: { [Player]: number } = {}
+local builtCap: { [Player]: number } = {} -- 조립 자리 비행기를 그릴 때의 레벨 한도 (레벨이 바뀌면 다시 그림)
 local pendingApply: { [Player]: string } = {} -- 로벅스 결제 창을 띄운 제작사 비행기 (결제되면 바로 그 비행기로)
 -- 패스 3개 (에디터 새 구조): free = 블록 더하기·빼기, shape = 칸 모양, palette = 색 36가지 + 칸 색칠
 local passes: { [Player]: { [string]: boolean } } = {}
@@ -279,6 +280,7 @@ local function rebuild(player: Player)
 		pad.display = nil
 	end
 	local design = withCap(activeDesign(data), data)
+	builtCap[player] = design.blockCap
 	local cell = PlaneBuilder.displayCellSize(design.frameId)
 	local model = PlaneBuilder.build(design, { cellSize = cell, display = true })
 	model.Name = "Display"
@@ -411,6 +413,10 @@ function EditorService:Push(player: Player)
 	local data = DataService:Get(player)
 	if data then
 		ensureDesigns(data)
+		-- 레벨이 올라 한도가 바뀌었으면 조립 자리 비행기도 다시 그린다 (빈 칸이었던 곳이 채워져 보이게)
+		if padOf[player] and builtCap[player] ~= Config.Frames.capForLevel(data.level) then
+			rebuild(player)
+		end
 		Net.event("EditorState"):FireClient(player, snapshot(player, data))
 	end
 end
@@ -1089,6 +1095,7 @@ function EditorService:Start()
 		release(player)
 		passes[player] = nil
 		pendingApply[player] = nil
+		builtCap[player] = nil
 	end)
 	Players.PlayerAdded:Connect(checkPass)
 	for _, player in Players:GetPlayers() do
