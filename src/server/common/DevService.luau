@@ -232,6 +232,9 @@ local function onChat(player: Player, message: string)
 		ProgressService:Refresh(player)
 		TutorialService:Set(player, 0)
 		TutorialService:ResetHints(player)
+		if EditorService then
+			EditorService:ResetPasses(player)
+		end
 		refreshEditor(player)
 		player:SetAttribute("FreshJoin", false)
 		player:SetAttribute("FreshJoin", true) -- 시작 화면부터
