@@ -3,7 +3,7 @@
 --   위 탭: [기본틀] [제작사 비행기] [유저 비행기]
 --   카드: 돌아가는 미리 보기 + 이름 + 칸 수·무기 칸 + 열리는 레벨 또는 값. 누르면 [이 틀로 시작] / [사기]
 --   자유 패스가 있으면 기본틀 탭 맨 앞에 "자유틀 (부위마다 1개)" 카드.
---   유저 비행기는 공모전·커뮤니티틀과 함께 소프트 런칭 뒤 (지금은 안내 한 줄).
+--   유저 비행기(fix6): 맨 앞 [공모전에 내기] 카드 + 뽑힌 유저 비행기 카드 (코인으로 사기). 탭을 열 때 NeedCommunity 로 목록을 받는다.
 -- 고르면 Chosen(kind, id) 를 알리고, 사기·지우기 확인은 Confirm 창으로 한 번 묻는다 (EditorController).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,7 +15,8 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Widgets = require(script.Parent.components.Widgets)
 
 local FramePicker = {}
-FramePicker.Chosen = Signal.new() -- (kind: "basic" | "catalog" | "freeStart", id: string)
+FramePicker.Chosen = Signal.new() -- (kind: "basic" | "catalog" | "freeStart" | "community" | "submit", id: string)
+FramePicker.NeedCommunity = Signal.new() -- 유저 비행기 탭을 열었다 → SetCommunity(목록) 로 채워 준다
 
 local gui: ScreenGui
 local body: Frame
@@ -27,6 +28,7 @@ local confirmYes: TextButton
 local onYes: (() -> ())? = nil
 local tab = "basic"
 local state: any = nil
+local community: any = nil -- { list, submitWait } (nil = 받는 중)
 local spinning: { Model } = {}
 local spinConn: RBXScriptConnection? = nil
 
@@ -144,13 +146,15 @@ local function render()
 			local text, color
 			if e.owned then
 				text, color = "이 비행기로 시작", Widgets.GREEN
-			elseif e.robux ~= nil then
+			elseif e.robux ~= nil and not e.forSale then
 				text, color = "준비 중 (로벅스)", Color3.fromRGB(60, 64, 78)
+			elseif e.robux ~= nil then
+				text, color = `💎 R$ {e.robux} 사기`, Widgets.PURPLE
 			else
 				text, color = `🪙 {e.coins} 사기`, Widgets.ORANGE
 			end
 			card(i, e.name, info, PlaneEdit.catalogDesign(entry), text, color, function()
-				if not e.owned and e.robux ~= nil then
+				if not e.owned and e.robux ~= nil and not e.forSale then
 					FramePicker.Toast("로벅스 비행기는 아직 판매 준비 중이에요")
 					return
 				end
@@ -158,9 +162,49 @@ local function render()
 			end)
 		end
 	else
-		local l = Widgets.label(grid, "유저가 만든 비행기는 주간 공모전과 함께 열려요", UDim2.fromOffset(420, 40), UDim2.new(), 16)
-		l.TextColor3 = Widgets.TEXT_DIM
-		layout:Destroy()
+		-- 유저 비행기: 맨 앞은 내 비행기 내기, 그다음 뽑힌 비행기들 (최근 것부터)
+		local wait = if community then community.submitWait or 0 else 0
+		local sendText, sendColor = "공모전에 내기", Widgets.PURPLE
+		if wait > 0 then
+			sendText, sendColor = `{math.ceil(wait / 86400)}일 뒤에 다시 낼 수 있어요`, Color3.fromRGB(60, 64, 78)
+		end
+		card(0, "내 비행기 내기", "일주일에 한 번 · 뽑히면 팔릴 때마다 코인", state.design, sendText, sendColor, function()
+			if wait > 0 then
+				FramePicker.Toast("공모전은 일주일에 한 번 낼 수 있어요")
+				return
+			end
+			FramePicker.Chosen:Fire("submit", "")
+		end)
+		if not community then
+			local l = Widgets.label(grid, "불러오는 중…", UDim2.new(), UDim2.new(), 16)
+			l.TextColor3 = Widgets.TEXT_DIM
+			l.LayoutOrder = 1
+			return
+		end
+		if #community.list == 0 then
+			local l = Widgets.label(grid, "아직 뽑힌 비행기가 없어요.\n첫 번째 주인공이 되어 보세요!", UDim2.new(), UDim2.new(), 15)
+			l.TextColor3 = Widgets.TEXT_DIM
+			l.TextWrapped = true
+			l.LayoutOrder = 1
+		end
+		for i, e in community.list do
+			local over = math.max(0, (e.cells or 0) - (state.blockCap or e.cells or 0))
+			local info = `{e.cells}칸 · {e.className}급`
+			if over > 0 then
+				info ..= ` · {over}칸은 빈 칸`
+			end
+			local text, color
+			if e.mine then
+				text, color = "내 비행기 (무료)", Widgets.GREEN
+			elseif e.owned then
+				text, color = "이 비행기로 시작", Widgets.GREEN
+			else
+				text, color = `🪙 {e.price} 사기`, Widgets.ORANGE
+			end
+			card(i, e.name, info, e.design, text, color, function()
+				FramePicker.Chosen:Fire("community", e.id)
+			end)
+		end
 	end
 end
 
@@ -204,6 +248,10 @@ function FramePicker.Mount(playerGui: Instance)
 		b.LayoutOrder = i
 		b.Activated:Connect(function()
 			tab = t[1]
+			if tab == "user" then
+				community = nil
+				FramePicker.NeedCommunity:Fire()
+			end
 			render()
 		end)
 	end
@@ -296,6 +344,10 @@ function FramePicker.Open(s: any)
 			c.Visible = true
 		end
 	end
+	if tab == "user" then
+		community = nil
+		FramePicker.NeedCommunity:Fire()
+	end
 	render()
 	if not spinConn then
 		spinConn = RunService.RenderStepped:Connect(function(dt)
@@ -313,6 +365,24 @@ function FramePicker.Update(s: any)
 	if windowOpen then
 		render()
 	end
+end
+
+-- 유저 비행기 목록을 받음 (EditorController 가 서버에서 가져와 넣는다)
+function FramePicker.SetCommunity(c: any)
+	community = c or { list = {}, submitWait = 0 }
+	if windowOpen and tab == "user" then
+		render()
+	end
+end
+
+-- 지금 보고 있는 유저 비행기 하나 (값 확인용)
+function FramePicker.CommunityEntry(id: string): any
+	for _, e in (community and community.list or {}) do
+		if e.id == id then
+			return e
+		end
+	end
+	return nil
 end
 
 function FramePicker.Close()

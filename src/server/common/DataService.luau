@@ -33,6 +33,9 @@ local TEMPLATE = {
 	ownedFrames = { "small_basic" },
 	cosmetics = {},
 	ownedCatalog = {}, -- 산 제작사 비행기 [id] = true (에디터 새 구조)
+	ownedCommunity = {}, -- 산 유저 비행기(커뮤니티틀) [id] = true (fix6)
+	contestAt = 0, -- 마지막으로 공모전에 비행기를 낸 때 (os.time, 일주일에 한 번)
+	receipts = {}, -- 처리한 로벅스 결제 [PurchaseId] = os.time (같은 결제를 두 번 주지 않게, 최근 50개)
 	likes = 0, -- 조립 자리에서 받은 좋아요 누적 (fix4). 누른 기록은 likeLog = { day, ids } (하루 1인 1회)
 	settings = {},
 	stats = {},
@@ -116,10 +119,10 @@ local function tryLoad(player: Player): (boolean, any, string?)
 	return true, result
 end
 
-local function save(player: Player, release: boolean)
+local function save(player: Player, release: boolean): boolean
 	local data = profiles[player]
 	if not data or noSave[player] or released[player] or not store then
-		return
+		return noSave[player] == true or (store == nil and RunService:IsStudio()) -- 저장 없는 Studio 는 성공으로 친다
 	end
 	local ok, err = pcall(function()
 		store:UpdateAsync(keyOf(player), function(old)
@@ -135,6 +138,7 @@ local function save(player: Player, release: boolean)
 	if not ok then
 		warn(`[DataService] 저장 오류 {player.Name}: {err}`)
 	end
+	return ok
 end
 
 local function onPlayerAdded(player: Player)
@@ -266,6 +270,11 @@ end
 function DataService:SaveAndRelease(player: Player)
 	save(player, true)
 	released[player] = true
+end
+
+-- 로벅스 결제처럼 지금 바로 저장해야 할 때 (잠금은 그대로). 저장됐으면 true
+function DataService:SaveNow(player: Player): boolean
+	return save(player, false)
 end
 
 -- 텔레포트가 실패해서 이 서버에 남을 때: 다시 저장하기 시작한다 (다음 자동 저장이 잠금을 다시 건다)

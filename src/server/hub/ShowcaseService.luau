@@ -3,11 +3,13 @@
 -- 공항 섬 남서쪽에 지붕 없는 전시장을 만들고, Config/Showcase 표대로 틀마다 예시 비행기를 받침대에 세운다.
 -- 오른쪽 줄은 소형(기본틀·부위 교체·확장틀), 왼쪽 줄은 중형·대형·초대형. 가운데 통로 쪽으로 기수가 향한다.
 -- 팻말: 틀 이름, 열리는 레벨·칸 수·무기 칸. 팻말에서 [색 따라 하기]를 꾹 누르면 내 비행기에 같은 색 (EditorService).
+-- 제작사 비행기 진열(catalogId)은 팻말에 값을 적고 [사기](E)를 붙인다 → EditorService:BuyCatalog (fix6).
 -- 저장·서버 일은 없다. 시작할 때 한 번 만들고 끝.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
+local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 
 local Showcase = Config.Showcase
 local Shapes = Config.FrameShapes
@@ -67,16 +69,32 @@ local function billboard(adornee: BasePart, offset: Vector3, w: number, h: numbe
 end
 
 -- 표 한 줄 → 설계 데이터 (모든 칸을 블록으로 채움. 빈 칸 없이 반짝이게)
+local catalogById: { [string]: any } = {}
+for _, e in Config.Catalog.LIST do
+	catalogById[e.id] = e
+end
+
 local function makeDesign(ex: any): any
-	local design: any = {
-		frameId = ex.frameId,
-		parts = ex.parts or {},
-		colors = ex.colors or {},
-		cells = {},
-		cellColors = {},
-		weapon = ex.weapon or "missile",
-	}
-	design = PlaneBuilder.sanitize(design)
+	local entry = ex.catalogId and catalogById[ex.catalogId]
+	local design: any
+	if entry then
+		-- 제작사 비행기: 틀 고르기 창과 같은 모양 (부위·색·비탈 칸)
+		design = PlaneEdit.catalogDesign({
+			frameId = entry.frameId,
+			parts = entry.parts or ex.parts,
+			colors = entry.colors or ex.colors,
+			smooth = entry.smooth,
+		})
+	else
+		design = PlaneBuilder.sanitize({
+			frameId = ex.frameId,
+			parts = ex.parts or {},
+			colors = ex.colors or {},
+			cells = {},
+			cellColors = {},
+			weapon = ex.weapon or "missile",
+		})
+	end
 	local blocks = ex.blocks or {}
 	for _, slot in PlaneBuilder.slots(design) do
 		local key = blocks[slot.part] or blocks.all
@@ -113,9 +131,14 @@ local function footprint(model: Model): (Vector3, Vector3)
 end
 
 local function buildExhibit(ex: any, index: number, folder: Instance)
-	local shape = Shapes.byId[ex.frameId] :: any
+	local entry = ex.catalogId and catalogById[ex.catalogId]
+	if ex.catalogId and not entry then
+		warn(`[ShowcaseService] 없는 제작사 비행기: {ex.catalogId}`)
+	end
+	local frameId = if entry then entry.frameId else ex.frameId
+	local shape = Shapes.byId[frameId] :: any
 	if not shape then
-		warn(`[ShowcaseService] 없는 틀: {ex.frameId}`)
+		warn(`[ShowcaseService] 없는 틀: {frameId}`)
 		return
 	end
 	local frame = Config.Frames.byId[shape.class]
@@ -151,17 +174,53 @@ local function buildExhibit(ex: any, index: number, folder: Instance)
 	local stand = part("SignStand", Vector3.new(1.2, 3.4, 1.2), CFrame.new(signX, 1.7, ex.z), DARK, Enum.Material.Metal, model)
 	local board = part("Board", Vector3.new(0.3, 1.6, 3), CFrame.new(signX, 3.6, ex.z), Color3.fromRGB(80, 170, 255), Enum.Material.Neon, model)
 	board.CanCollide = false
-	local levelText = if frame.unlockLevel <= 1 then "처음부터" else `Lv {frame.unlockLevel}`
-	local sub = `{levelText} · {frame.cells}칸 · 무기 {frame.weaponSlots}`
+	local title, sub
+	if entry then
+		-- 제작사 비행기: 값 · 크기 · 칸 수
+		local cells = #PlaneBuilder.layout(design)
+		local price
+		if entry.robux ~= nil then
+			price = if (entry.passId or 0) > 0 or (entry.productId or 0) > 0 then `💎 R$ {entry.robux}` else "준비 중"
+		elseif (entry.coins or 0) > 0 then
+			price = `🪙 {entry.coins} 코인`
+		else
+			price = "무료"
+		end
+		title = entry.name
+		sub = `{price} · {Config.Frames.classForCount(cells).name}급 · {cells}칸`
+	else
+		local levelText = if frame.unlockLevel <= 1 then "처음부터" else `Lv {frame.unlockLevel}`
+		title = shape.name
+		sub = `{levelText} · {frame.cells}칸 · 무기 {frame.weaponSlots}`
+	end
 	if ex.note then
 		sub = `{ex.note}  ·  {sub}`
 	end
-	billboard(board, Vector3.new(0, 3.2, 0), 260, 62, shape.name, sub, 60)
+	billboard(board, Vector3.new(0, 3.2, 0), 280, 62, title, sub, 60)
+
+	-- 제작사 비행기 [사기] (무료는 에디터에서 바로 고르니 없음)
+	if entry and ((entry.coins or 0) > 0 or entry.robux ~= nil) then
+		local buy = Instance.new("ProximityPrompt")
+		buy.Name = "BuyPrompt"
+		buy.ActionText = "사기"
+		buy.ObjectText = entry.name
+		buy.KeyboardKeyCode = Enum.KeyCode.E
+		buy.HoldDuration = 0.5
+		buy.MaxActivationDistance = 9
+		buy.RequiresLineOfSight = false
+		buy.UIOffset = Vector2.new(0, 70)
+		buy.Parent = stand
+		buy.Triggered:Connect(function(player: Player)
+			if EditorService then
+				EditorService:BuyCatalog(player, entry.id)
+			end
+		end)
+	end
 
 	local copy = Instance.new("ProximityPrompt")
 	copy.Name = "CopyPrompt"
 	copy.ActionText = "색 따라 하기"
-	copy.ObjectText = shape.name
+	copy.ObjectText = if entry then entry.name else shape.name
 	copy.KeyboardKeyCode = Enum.KeyCode.F
 	copy.HoldDuration = 0.8
 	copy.MaxActivationDistance = 9
