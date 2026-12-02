@@ -180,7 +180,7 @@ local function buildExhibit(ex: any, index: number, folder: Instance)
 		local cells = #PlaneBuilder.layout(design)
 		local price
 		if entry.robux ~= nil then
-			price = if (entry.productId or 0) > 0 then `💎 R$ {entry.robux}` else "준비 중"
+			price = if (entry.passId or 0) > 0 or (entry.productId or 0) > 0 then `💎 R$ {entry.robux}` else "준비 중"
 		elseif (entry.coins or 0) > 0 then
 			price = `🪙 {entry.coins} 코인`
 		else

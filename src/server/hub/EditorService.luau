@@ -313,6 +313,33 @@ for _, e in Config.Catalog.LIST do
 	catalogById[e.id] = e
 end
 
+-- 로벅스 비행기 결제 창: 게임패스(passId) 또는 개발자 상품(productId). 번호가 없으면 false (준비 중)
+local catalogByPass: { [number]: any } = {}
+for _, e in Config.Catalog.LIST do
+	if (e.passId or 0) > 0 then
+		catalogByPass[e.passId] = e
+	end
+end
+local function robuxReady(entry: any): boolean
+	return (entry.passId or 0) > 0 or (entry.productId or 0) > 0
+end
+local grantCatalogPass: (Player, any) -> () -- 아래에서 채움 (게임패스 비행기를 받았을 때)
+local function promptRobux(player: Player, entry: any): boolean
+	if (entry.passId or 0) > 0 and RunService:IsStudio() then
+		-- Studio: 게임 주인은 패스를 늘 "이미 보유"로 보여서 결제 창으로는 시험할 수 없다 → 결제 없이 바로 준다
+		-- 편집 도중에 부르므로 그 편집이 끝난 뒤에 준다
+		Net.event("Notify"):FireClient(player, "(Studio 시험: 결제 없이 줬어요)")
+		task.delay(0.2, grantCatalogPass, player, entry)
+	elseif (entry.passId or 0) > 0 then
+		MarketplaceService:PromptGamePassPurchase(player, entry.passId)
+	elseif (entry.productId or 0) > 0 then
+		MarketplaceService:PromptProductPurchase(player, entry.productId)
+	else
+		return false
+	end
+	return true
+end
+
 -- 제작사 비행기 목록 (산 것 표시)
 local function catalogList(data: any)
 	local out = {}
@@ -325,7 +352,7 @@ local function catalogList(data: any)
 			frameId = e.frameId,
 			coins = e.coins or 0,
 			robux = e.robux,
-			forSale = e.robux == nil or (e.productId or 0) > 0, -- 로벅스 비행기는 상품 번호가 있어야 판다
+			forSale = e.robux == nil or robuxReady(e), -- 로벅스 비행기는 게임패스·상품 번호가 있어야 판다
 			owned = owned[e.id] == true or ((e.coins or 0) == 0 and e.robux == nil),
 			cells = #PlaneBuilder.layout({ frameId = e.frameId, parts = e.parts or {} }),
 			className = if shape then Config.Frames.byId[shape.class].name else "",
@@ -553,11 +580,11 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 		if not data.ownedCatalog[entry.id] and not free then
 			if entry.robux ~= nil then
 				-- 로벅스: 결제 창을 띄우고, 결제가 끝나면 ProcessReceipt 가 주고 이 비행기로 바꿔 준다
-				if (entry.productId or 0) <= 0 then
+				if not robuxReady(entry) then
 					return false, "로벅스 비행기는 아직 판매 준비 중이에요", true
 				end
 				pendingApply[player] = entry.id
-				MarketplaceService:PromptProductPurchase(player, entry.productId)
+				promptRobux(player, entry)
 				return false
 			end
 			if not ProgressService:AddCoins(player, -coins) then
@@ -900,12 +927,12 @@ function EditorService:BuyCatalog(player: Player, id: string)
 		return
 	end
 	if entry.robux ~= nil then
-		if (entry.productId or 0) <= 0 then
+		if not robuxReady(entry) then
 			notify(player, "로벅스 비행기는 아직 판매 준비 중이에요", true)
 			return
 		end
 		pendingApply[player] = nil -- 전시관에서 산 것은 내 비행기를 바꾸지 않는다
-		MarketplaceService:PromptProductPurchase(player, entry.productId)
+		promptRobux(player, entry)
 		return
 	end
 	if not ProgressService:AddCoins(player, -coins) then
@@ -915,6 +942,33 @@ function EditorService:BuyCatalog(player: Player, id: string)
 	data.ownedCatalog[id] = true
 	EditorService:Push(player)
 	notify(player, `{entry.name}을(를) 샀어요! 에디터 [틀 바꾸기] > 제작사 비행기에서 골라요`)
+end
+
+-- 로벅스로 산 비행기를 받은 뒤: 에디터에서 고른 것이면 바로 그 비행기로, 알림
+local function grantedApply(player: Player, entry: any)
+	if pendingApply[player] == entry.id then
+		pendingApply[player] = nil
+		lastEdit[player] = 0
+		onEdit(player, { op = "catalog", id = entry.id })
+	end
+	EditorService:Push(player)
+	notify(player, `💎 {entry.name}을(를) 샀어요!`)
+end
+
+-- 게임패스로 파는 제작사 비행기 (예: 스타라이너): 산 기록을 저장 데이터에도 남기고 바로 저장
+grantCatalogPass = function(player: Player, entry: any)
+	local data = DataService:Get(player)
+	if not data then
+		return
+	end
+	if type(data.ownedCatalog) ~= "table" then
+		data.ownedCatalog = {}
+	end
+	data.ownedCatalog[entry.id] = true
+	grantedApply(player, entry)
+	task.spawn(function()
+		DataService:SaveNow(player)
+	end)
 end
 
 -- 로벅스 결제 (개발자 상품). 같은 결제를 두 번 주지 않게 receipts 에 적고, 바로 저장된 뒤에만 "줬다"고 답한다
@@ -960,13 +1014,7 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	if fresh then
-		if pendingApply[player] == entry.id then
-			pendingApply[player] = nil
-			lastEdit[player] = 0
-			onEdit(player, { op = "catalog", id = entry.id })
-		end
-		EditorService:Push(player)
-		notify(player, `💎 {entry.name}을(를) 샀어요!`)
+		grantedApply(player, entry)
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -1007,6 +1055,29 @@ function EditorService:Start()
 		end
 		ensureDesigns(data)
 		assign(player)
+		-- 게임패스 비행기: 게시 서버에서는 진짜 소유를 확인해 산 목록에 넣는다 (Studio 는 시험 구매 기록만)
+		if not RunService:IsStudio() then
+			task.spawn(function()
+				local changed = false
+				for passId, e in catalogByPass do
+					local ok, owns = pcall(function()
+						return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+					end)
+					if ok and owns then
+						if type(data.ownedCatalog) ~= "table" then
+							data.ownedCatalog = {}
+						end
+						if not data.ownedCatalog[e.id] then
+							data.ownedCatalog[e.id] = true
+							changed = true
+						end
+					end
+				end
+				if changed then
+					EditorService:Push(player)
+				end
+			end)
+		end
 	end)
 	for _, player in Players:GetPlayers() do
 		if DataService:Get(player) then
@@ -1024,6 +1095,11 @@ function EditorService:Start()
 		task.spawn(checkPass, player)
 	end
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
+		local cat = catalogByPass[passId]
+		if bought and cat then
+			grantCatalogPass(player, cat)
+			return
+		end
 		local key = passKeyOfId[passId]
 		if bought and key then
 			passSet(player)[key] = true
