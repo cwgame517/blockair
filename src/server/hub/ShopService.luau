@@ -152,16 +152,9 @@ function ShopService:Start()
 	Net.func("GetShop").OnServerInvoke = function(player: Player)
 		local list = {}
 		for _, p in Config.Shop.PASSES do
-			local owned = false
-			if p.key == "freeFrame" then
-				owned = EditorService:HasPass(player)
-			elseif p.id ~= 0 then
-				local ok, has = pcall(function()
-					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, p.id)
-				end)
-				owned = ok and has == true
-			end
-			table.insert(list, { key = p.key, name = p.name, desc = p.desc, id = p.id, price = p.price, owned = owned })
+			-- 패스 3개는 EditorService 가 입장 때 확인해 둔 값 (Studio 는 채팅 명령으로 켠 값)
+			local owned = EditorService:HasPass(player, p.key)
+			table.insert(list, { key = p.key, name = p.name, desc = p.desc, id = p.id, price = p.price, owned = owned, studio = p.studio })
 		end
 		return list
 	end

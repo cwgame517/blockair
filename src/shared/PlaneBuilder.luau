@@ -8,6 +8,8 @@
 --   colors 는 부위 색, cellColors 는 한 칸만 따로 칠한 색 (있으면 부위 색보다 먼저)
 --   cellShapes = { ["nose:3"] = "wedge:2" } 에디터에서 바꾼 칸 모양 (없으면 틀에 정해진 모양)
 --   cells 에 없는 칸은 기본 블록(Flight.DEFAULT_BLOCK). 대칭 쌍은 칸 이름 하나에 블록 2개.
+--   blockCap = 120 (저장하지 않는 값) 서버가 내 레벨 상한을 적어 보낸다. 칸 수가 이보다 많으면
+--     조종석에서 먼 칸부터 '빈 칸'(투명, 성능·피격 없음)이 된다. 없으면 상한 없음 (에디터 새 구조)
 --
 -- 만들어지는 모델:
 --   Plane (Model, PrimaryPart = Root)
@@ -234,7 +236,58 @@ function PlaneBuilder.sanitize(design: any): any
 	if type(wdef) ~= "table" or not wdef.rangeMax then -- 공격 무기 3종만 (폭탄·설정값 제외)
 		weapon = Shapes.DEFAULT_DESIGN.weapon
 	end
-	return { frameId = frameId, parts = parts, cells = cells, colors = colors, cellColors = cellColors, cellShapes = cellShapes, weapon = weapon, free = free }
+	local cap = if type(d.blockCap) == "number" and d.blockCap >= 1 then math.floor(d.blockCap) else nil
+	return { frameId = frameId, parts = parts, cells = cells, colors = colors, cellColors = cellColors, cellShapes = cellShapes, weapon = weapon, free = free, blockCap = cap }
+end
+
+-- 레벨 상한(blockCap)을 넘어 '빈 칸'이 되는 칸 이름들. 조종석에 가까운 칸부터 상한까지 채우고 나머지.
+-- 대칭 쌍은 블록 2개로 센다 (쌍이 상한에 걸치면 쌍 모두 빈 칸)
+function PlaneBuilder.voidKeys(design: any): ({ [string]: boolean }, number)
+	local out: { [string]: boolean } = {}
+	local cap = design.blockCap
+	local slots = PlaneBuilder.slots(design)
+	local total = 0
+	for _, sl in slots do
+		total += sl.count
+	end
+	if type(cap) ~= "number" or total <= cap then
+		return out, 0
+	end
+	local seat = vec(shapeOf(design.frameId).seat)
+	table.sort(slots, function(a, b)
+		local da, db = (a.pos - seat).Magnitude, (b.pos - seat).Magnitude
+		if da ~= db then
+			return da < db
+		end
+		return a.key < b.key
+	end)
+	local used, voided = 0, 0
+	for _, sl in slots do
+		if used + sl.count <= cap then
+			used += sl.count
+		else
+			out[sl.key] = true
+			voided += sl.count
+		end
+	end
+	return out, voided
+end
+
+-- 이 설계의 등급 (무기 칸·PvP 체력·피격 구슬). 기본틀은 틀 등급, 자유틀·제작사 비행기는 채운 칸 수로
+function PlaneBuilder.frameOf(design: any): any
+	local shape = shapeOf(design.frameId)
+	local kind = Shapes.kindOf(design.frameId)
+	if kind == "basic" then
+		return Config.Frames.byId[shape.class]
+	end
+	local void = PlaneBuilder.voidKeys(design)
+	local n = 0
+	for _, p in PlaneBuilder.layout(design) do
+		if not void[p.key] then
+			n += 1
+		end
+	end
+	return Config.Frames.classForCount(n)
 end
 
 -- 블록 하나의 겉모습: 부위 색에 블록 고유색을 조금 섞고, 재질은 블록 것
@@ -370,7 +423,7 @@ function PlaneBuilder.attachPoints(design: any): (Vector3, { Vector3 })
 		w = Vector3.new(1, o.Y - 1, o.Z) -- 가운데 줄뿐이면 바로 옆 아래
 	end
 	local weapons = {}
-	local frame = Config.Frames.byId[shape.class]
+	local frame = PlaneBuilder.frameOf(design)
 	for i = 1, frame.weaponSlots do
 		table.insert(weapons, w + Vector3.new(0, 0, (i - 1) * 2))
 	end
@@ -380,6 +433,7 @@ end
 export type BuildOptions = {
 	cellSize: number?, -- 칸 크기 (기본 Flight.CELL_SIZE)
 	display: boolean?, -- true 면 허브 에디터 전시용: 고정(Anchored), 밟을 수 있음, 비행 장치 없음, 기본 칸은 반투명
+	solid: boolean?, -- true 면 기본 칸도 반투명하게 하지 않음 (틀 고르기 미리 보기)
 }
 
 -- 설계 데이터로 모델을 만든다. 모델은 원점에 앞(-z)을 보고 만들어진다. 놓을 곳은 PivotTo 로 옮길 것.
@@ -409,12 +463,14 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 		end
 	end
 
+	local void = PlaneBuilder.voidKeys(design)
 	for _, placed in PlaneBuilder.layout(design) do
 		local block = PlaneBuilder.blockAt(design, placed.key)
 		local color, material = PlaneBuilder.blockLook(block, PlaneBuilder.cellHex(design, placed.key, placed.part))
+		local isVoid = void[placed.key] == true
 		local shapeId, rot = PlaneBuilder.cellShape(design, placed.key, placed.shape)
 		local cellCf = CFrame.new(placed.pos * cell) * shapeRotation(shapeId, rot, placed.mirror)
-		local default = display and PlaneBuilder.isDefault(design, placed.key)
+		local default = display and not (options and options.solid) and PlaneBuilder.isDefault(design, placed.key)
 		for i, piece in PIECES[shapeId] do
 			local p = newPart(
 				if i == 1 then "C_" .. placed.key else "C_" .. placed.key .. "_" .. i,
@@ -427,9 +483,18 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 			p:SetAttribute("Cell", placed.key)
 			p:SetAttribute("Part", placed.part)
 			p:SetAttribute("BlockId", block.id)
+			if isVoid then
+				-- 레벨 상한을 넘는 빈 칸: 모양만 흐리게 (성능·피격 없음). 레벨이 오르면 채워진다
+				p.Transparency = 0.88
+				p.Material = Enum.Material.ForceField
+				p.CanQuery = display -- 에디터에서는 눌러서 볼 수 있게
+				if i == 1 then
+					p:SetAttribute("Void", true)
+				end
+			end
 			if display then
-				p.CanCollide = true -- 위에 올라가 걸을 수 있게
-				if default then
+				p.CanCollide = not isVoid -- 위에 올라가 걸을 수 있게
+				if default and not isVoid then
 					-- 아직 기본 블록인 빈 칸: 많이 투명하게. 주인 화면에서는 부위 색 테두리를 덧그린다 (EditorController)
 					p.Transparency = 0.72
 					if i == 1 then

@@ -38,14 +38,38 @@ type Pad = {
 local pads: { Pad } = {}
 local padOf: { [Player]: Pad } = {}
 local lastEdit: { [Player]: number } = {}
-local hasPass: { [Player]: boolean } = {} -- 자유틀 게임패스 (Studio 는 /pass·/freepass 로 켜고 끔)
+-- 패스 3개 (에디터 새 구조): free = 블록 더하기·빼기, shape = 칸 모양, palette = 색 36가지 + 칸 색칠
+local passes: { [Player]: { [string]: boolean } } = {}
+local PASS_KEYS = { "free", "shape", "palette" }
+local passIdOf: { [string]: number } = {}
+local passKeyOfId: { [number]: string } = {}
+for _, p in Config.Shop.PASSES do
+	passIdOf[p.key] = p.id
+	if p.id > 0 then
+		passKeyOfId[p.id] = p.key
+	end
+end
 -- 게임패스 소유 확인:
 --   게시 서버: 입장 때 UserOwnsGamePassAsync, 구매 창에서 사면 PromptGamePassPurchaseFinished 로 그 세션 동안 바로 켬.
 --   Studio: '테스트 구매'는 로블록스에 소유로 남지 않아 다시 들어오면 꺼진다. 그래서 Studio 에서만
---     테스트 구매·/pass 결과를 저장 데이터 settings.studioFreePass 에 적어 두고, 다음 Studio 실행 때 다시 켠다.
+--     테스트 구매·채팅 명령 결과를 저장 데이터 settings.studioPasses 에 적어 두고, 다음 Studio 실행 때 다시 켠다.
 --     게시 서버에서는 이 값을 절대 보지 않는다.
 
-local function setStudioPass(player: Player, on: boolean)
+local function passSet(player: Player): { [string]: boolean }
+	local t = passes[player]
+	if not t then
+		t = {}
+		passes[player] = t
+	end
+	return t
+end
+
+local function has(player: Player, key: string): boolean
+	local t = passes[player]
+	return t ~= nil and t[key] == true
+end
+
+local function setStudioPass(player: Player, key: string, on: boolean)
 	if not RunService:IsStudio() then
 		return
 	end
@@ -54,20 +78,27 @@ local function setStudioPass(player: Player, on: boolean)
 		if type(data.settings) ~= "table" then
 			data.settings = {}
 		end
-		data.settings.studioFreePass = if on then true else nil
+		if type(data.settings.studioPasses) ~= "table" then
+			data.settings.studioPasses = {}
+		end
+		data.settings.studioPasses[key] = if on then true else nil
+		if key == "free" then
+			data.settings.studioFreePass = nil -- 예전 저장 칸은 정리
+		end
 	end
 end
 
 local function checkPass(player: Player)
-	local id = Editor.FREE_PASS_ID
-	if id <= 0 then
-		return
-	end
-	local ok, owns = pcall(function()
-		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, id)
-	end)
-	if ok and owns then
-		hasPass[player] = true
+	for _, key in PASS_KEYS do
+		local id = passIdOf[key] or 0
+		if id > 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, id)
+			end)
+			if ok and owns then
+				passSet(player)[key] = true
+			end
+		end
 	end
 end
 
@@ -92,8 +123,16 @@ local FREE_WHY = {
 }
 
 local WEAPONS = { cannon = true, missile = true, laser = true }
+-- 색: 앞 BASIC_COLORS 색은 누구나(부위 색칠), 나머지 12색·덧색 24가지·칸 색칠은 팔레트 패스
 local PALETTE: { [string]: boolean } = {}
-for _, hex in Editor.PALETTE do
+local BASIC: { [string]: boolean } = {}
+for i, hex in Editor.PALETTE do
+	PALETTE[hex] = true
+	if i <= Editor.BASIC_COLORS then
+		BASIC[hex] = true
+	end
+end
+for _, hex in Editor.EXTRA_PALETTE do
 	PALETTE[hex] = true
 end
 
@@ -215,6 +254,13 @@ local function activeDesign(data: any): any
 	return data.planes[data.activePlane]
 end
 
+-- 설계 복사본에 내 레벨 상한을 적는다 (저장하지 않음. 전시·막대·출격이 같은 빈 칸 규칙을 쓰게)
+local function withCap(design: any, data: any): any
+	local d = table.clone(design)
+	d.blockCap = Config.Frames.capForLevel(data.level)
+	return d
+end
+
 local function rebuild(player: Player)
 	local pad = padOf[player]
 	local data = DataService:Get(player)
@@ -225,7 +271,7 @@ local function rebuild(player: Player)
 		pad.display:Destroy()
 		pad.display = nil
 	end
-	local design = activeDesign(data)
+	local design = withCap(activeDesign(data), data)
 	local cell = PlaneBuilder.displayCellSize(design.frameId)
 	local model = PlaneBuilder.build(design, { cellSize = cell, display = true })
 	model.Name = "Display"
@@ -241,14 +287,40 @@ local function frameList(player: Player, data: any)
 	local out = {}
 	for _, id in Shapes.order do
 		local shape = Shapes.byId[id]
-		local need = Config.Frames.byId[shape.class].unlockLevel
-		local pass = (shape :: any).free == true
+		local frame = Config.Frames.byId[shape.class]
 		table.insert(out, {
 			id = id,
+			name = shape.name,
 			short = shape.short,
-			unlocked = data.level >= need and (not pass or hasPass[player] == true),
-			level = need,
-			pass = pass,
+			unlocked = data.level >= frame.unlockLevel,
+			level = frame.unlockLevel,
+			cells = frame.cells,
+			weapons = frame.weaponSlots,
+		})
+	end
+	return out
+end
+
+local catalogById: { [string]: any } = {}
+for _, e in Config.Catalog.LIST do
+	catalogById[e.id] = e
+end
+
+-- 제작사 비행기 목록 (산 것 표시)
+local function catalogList(data: any)
+	local out = {}
+	local owned = if type(data.ownedCatalog) == "table" then data.ownedCatalog else {}
+	for _, e in Config.Catalog.LIST do
+		local shape = Shapes.byId[e.frameId]
+		table.insert(out, {
+			id = e.id,
+			name = e.name,
+			frameId = e.frameId,
+			coins = e.coins or 0,
+			robux = e.robux,
+			owned = owned[e.id] == true or ((e.coins or 0) == 0 and e.robux == nil),
+			cells = #PlaneBuilder.layout({ frameId = e.frameId, parts = e.parts or {} }),
+			className = if shape then Config.Frames.byId[shape.class].name else "",
 		})
 	end
 	return out
@@ -276,15 +348,27 @@ local function snapshot(player: Player, data: any)
 		end
 		return PlaneEdit.quality(a.id) > PlaneEdit.quality(b.id)
 	end)
+	local cap = Config.Frames.capForLevel(data.level)
+	local design = withCap(activeDesign(data), data)
+	local _, voided = PlaneBuilder.voidKeys(design)
+	local total = 0
+	for _ in PlaneBuilder.layout(design) do
+		total += 1
+	end
 	return {
-		design = activeDesign(data),
+		design = design,
 		slot = data.activePlane,
 		slots = Editor.SLOTS,
 		inventory = inv,
 		level = data.level,
 		frames = frameList(player, data),
-		freePass = hasPass[player] == true,
-		passId = Editor.FREE_PASS_ID,
+		catalog = catalogList(data),
+		passes = { free = has(player, "free"), shape = has(player, "shape"), palette = has(player, "palette") },
+		passIds = passIdOf,
+		blockCap = cap,
+		voidCount = voided,
+		cellCount = total,
+		kind = Shapes.kindOf(design.frameId),
 	}
 end
 
@@ -356,22 +440,32 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 		if not validPart(design, op.part) or type(op.hex) ~= "string" or not PALETTE[op.hex] then
 			return false
 		end
+		if not BASIC[op.hex] and not has(player, "palette") then
+			return false, "이 색은 팔레트 패스가 있어야 해요", true
+		end
 		PlaneEdit.paintPart(design, op.part, op.hex)
 		return true
 	elseif kind == "shape" then
-		-- 칸 모양 직접 고르기는 자유 에디터(게임패스, 나중에) 전용
-		if not (Editor.FREE_SHAPES or PlaneBuilder.isFree(design)) or type(op.key) ~= "string" or type(op.shape) ~= "string" then
+		-- 칸 모양 바꾸기는 모형틀 패스 (기본틀·제작사 비행기·자유틀 모두)
+		if not has(player, "shape") then
+			return false, "칸 모양 바꾸기는 모형틀 패스가 있어야 해요", true
+		end
+		if type(op.key) ~= "string" or type(op.shape) ~= "string" then
 			return false
 		end
 		local ok = PlaneEdit.setShape(design, op.key, op.shape)
-		local other = if op.mirror == true then mirrorKey(op.key) else nil
+		local other = if op.mirror == true and PlaneBuilder.isFree(design) then mirrorKey(op.key) else nil
 		local id, rot = PlaneBuilder.parseShape(op.shape)
 		if ok and other and design.free[other] and id and rot then
 			PlaneEdit.setShape(design, other, `{id}:{PlaneEdit.mirrorRot(rot)}`)
 		end
 		return ok
 	elseif kind == "add" then
-		-- 자유틀: 블록 붙이기 (mirror 면 반대쪽에도)
+		-- 자유틀: 블록 붙이기 (mirror 면 반대쪽에도). 자유 패스, 칸 수는 레벨 상한까지
+		if not has(player, "free") then
+			return false, "블록 더하기는 자유 패스가 있어야 해요", true
+		end
+		local cap = Config.Frames.capForLevel(data.level)
 		local p = op.pos
 		local block = blockArg(op.block)
 		if type(p) ~= "table" or block == nil then
@@ -383,8 +477,11 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 		end
 		local pos = Vector3.new(math.round(x), math.round(y), math.round(z))
 		local shapeStr = if type(op.shape) == "string" then op.shape else nil
-		local ok, why = PlaneEdit.addCell(design, inv, pos, block, shapeStr)
+		local ok, why = PlaneEdit.addCell(design, inv, pos, block, shapeStr, cap)
 		if not ok then
+			if why == "max" then
+				return false, `레벨 {data.level}은 블록 {cap}개까지예요. 레벨이 오르면 더 붙일 수 있어요`, true
+			end
 			return false, FREE_WHY[why or ""], true
 		end
 		if op.mirror == true and pos.X ~= 0 then
@@ -393,13 +490,16 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 			if id and rot then
 				mShape = `{id}:{PlaneEdit.mirrorRot(rot)}`
 			end
-			local ok2, why2 = PlaneEdit.addCell(design, inv, Vector3.new(-pos.X, pos.Y, pos.Z), block, mShape)
+			local ok2, why2 = PlaneEdit.addCell(design, inv, Vector3.new(-pos.X, pos.Y, pos.Z), block, mShape, cap)
 			if not ok2 and why2 == "blocks" then
 				return true, "반대쪽은 블록이 모자라 못 붙였어요", true
 			end
 		end
 		return true
 	elseif kind == "remove" then
+		if not has(player, "free") then
+			return false, "블록 빼기는 자유 패스가 있어야 해요", true
+		end
 		if type(op.key) ~= "string" then
 			return false
 		end
@@ -413,8 +513,9 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 		end
 		return true
 	elseif kind == "frame" then
+		-- 만들어진 틀(기본틀)로 새로 시작. 레벨이 되어야 열림. 지금 블록은 창고로 갔다가 같은 블록으로 다시 채움
 		local shape = type(op.id) == "string" and Shapes.byId[op.id]
-		if not shape then
+		if not shape or Shapes.kindOf(op.id) ~= "basic" then
 			return false
 		end
 		local need = Config.Frames.byId[shape.class].unlockLevel
@@ -424,21 +525,66 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 		if design.frameId == op.id then
 			return true
 		end
-		if (shape :: any).free and not hasPass[player] then
-			return false, "자유틀은 게임패스가 있어야 해요", true
-		end
 		local defaults = PlaneEdit.setFrame(design, inv, op.id)
-		if (shape :: any).free then
-			return true, "자유틀! 블록을 눌러 붙이고 떼고, 모양을 바꿔 보세요"
-		end
 		if defaults > 0 and PlaneEdit.placedBlocks(design) > 0 then
 			return true, `{shape.name}으로 바꿨어요. 모자란 {defaults}칸은 기본 블록`
 		end
 		return true, `{shape.name}으로 바꿨어요`
+	elseif kind == "catalog" then
+		-- 제작사 비행기: 안 샀으면 코인으로 사고, 그 모양으로 새로 시작 (레벨 제한 없음, 넘는 칸은 빈 칸)
+		local entry = type(op.id) == "string" and catalogById[op.id]
+		if not entry then
+			return false
+		end
+		if type(data.ownedCatalog) ~= "table" then
+			data.ownedCatalog = {}
+		end
+		local coins = entry.coins or 0
+		local free = coins == 0 and entry.robux == nil
+		local bought = false
+		if not data.ownedCatalog[entry.id] and not free then
+			if entry.robux ~= nil then
+				return false, "로벅스 비행기는 아직 판매 준비 중이에요", true
+			end
+			if not ProgressService:AddCoins(player, -coins) then
+				return false, `코인이 모자라요 ({coins} 코인 필요)`, true
+			end
+			data.ownedCatalog[entry.id] = true
+			bought = true
+		end
+		local defaults = PlaneEdit.applyTemplate(design, inv, PlaneEdit.catalogDesign(entry))
+		local _, voided = PlaneBuilder.voidKeys(withCap(design, data))
+		local head = if bought then `{entry.name}을(를) 샀어요!` else `{entry.name}으로 바꿨어요`
+		if voided > 0 then
+			return true, `{head} {voided}칸은 레벨이 오르면 채워져요`
+		elseif defaults > 0 and PlaneEdit.placedBlocks(design) > 0 then
+			return true, `{head} 모자란 {defaults}칸은 기본 블록`
+		end
+		return true, head
+	elseif kind == "toFree" then
+		-- 기본틀·제작사 비행기 → 자유틀 (블록 더하기·빼기를 처음 쓸 때). 되돌릴 수 없음 (화면에서 한 번 확인)
+		if not has(player, "free") then
+			return false, "블록 더하기·빼기는 자유 패스가 있어야 해요", true
+		end
+		if PlaneBuilder.isFree(design) then
+			return true
+		end
+		PlaneEdit.toFree(design, inv, Shapes.FREE_ID)
+		return true, "자유틀이 됐어요! 블록을 눌러 붙이고 떼 보세요"
+	elseif kind == "freeStart" then
+		-- 자유틀 시작 모양 (부위마다 1개씩)
+		if not has(player, "free") then
+			return false, "자유틀은 자유 패스가 있어야 해요", true
+		end
+		PlaneEdit.applyTemplate(design, inv, PlaneEdit.freeStartDesign())
+		return true, "작은 자유틀로 시작해요. 블록을 붙여 키워 보세요"
 	elseif kind == "paintCell" then
 		-- hex 가 "" 이면 원래(부위) 색으로
 		if type(op.key) ~= "string" or type(op.hex) ~= "string" or (op.hex ~= "" and not PALETTE[op.hex]) then
 			return false
+		end
+		if not has(player, "palette") then
+			return false, "칸 하나씩 색칠은 팔레트 패스가 있어야 해요", true
 		end
 		local hex = if op.hex == "" then nil else op.hex
 		local ok = PlaneEdit.paintCell(design, op.key, hex)
@@ -457,7 +603,7 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 		if data.level < Editor.PARTS_LEVEL then
 			return false, `부위 교체는 레벨 {Editor.PARTS_LEVEL}에 열려요`, true
 		end
-		if type(op.parts) ~= "table" then
+		if type(op.parts) ~= "table" or PlaneBuilder.isFree(design) then
 			return false
 		end
 		local want = {}
@@ -603,19 +749,24 @@ function EditorService:CopyColors(player: Player, source: any): boolean
 	ensureDesigns(data)
 	local src = PlaneBuilder.sanitize(source)
 	local design = activeDesign(data)
+	-- 팔레트 패스가 없으면 누구나 쓰는 색만 따라 하고 칸 색칠은 가져오지 않는다
+	local palette = has(player, "palette")
+	local skipped = false
 	for partName in design.colors do
 		local hex = src.colors[partName] or src.colors.body
-		if hex then
+		if hex and (palette or BASIC[hex]) then
 			design.colors[partName] = hex
+		elseif hex then
+			skipped = true
 		end
 	end
-	if src.frameId == design.frameId then
+	if src.frameId == design.frameId and palette then
 		design.cellColors = PlaneEdit.copy(src.cellColors)
 	end
 	data.planes[data.activePlane] = PlaneBuilder.sanitize(design)
 	rebuild(player)
 	EditorService:Push(player)
-	notify(player, "🎨 색을 따라 했어요! 내 조립 자리에서 확인해 보세요")
+	notify(player, if skipped then "🎨 색을 따라 했어요! (팔레트 패스 색은 빼고)" else "🎨 색을 따라 했어요! 내 조립 자리에서 확인해 보세요")
 	return true
 end
 
@@ -662,15 +813,16 @@ local function release(player: Player)
 	end
 end
 
--- Studio 테스트 명령 /pass (/freepass): 게임패스를 가진 것처럼 켜고 끄기
-function EditorService:SetDevPass(player: Player, on: boolean)
-	hasPass[player] = on or nil
-	setStudioPass(player, on)
+-- Studio 테스트 명령 /pass · /shapepass · /palettepass: 패스를 가진 것처럼 켜고 끄기 (key 없으면 자유 패스)
+function EditorService:SetDevPass(player: Player, on: boolean, key: string?)
+	local k = key or "free"
+	passSet(player)[k] = on or nil
+	setStudioPass(player, k, on)
 	EditorService:Push(player)
 end
 
-function EditorService:HasPass(player: Player): boolean
-	return hasPass[player] == true
+function EditorService:HasPass(player: Player, key: string?): boolean
+	return has(player, key or "free")
 end
 
 function EditorService:Init(services)
@@ -699,9 +851,18 @@ function EditorService:Start()
 	end
 
 	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
-		-- Studio 에서 예전에 테스트 구매·/pass 로 켠 자유틀 (게시 서버는 무시)
-		if RunService:IsStudio() and type(data.settings) == "table" and data.settings.studioFreePass == true then
-			hasPass[player] = true
+		-- Studio 에서 예전에 테스트 구매·채팅 명령으로 켠 패스 (게시 서버는 무시)
+		if RunService:IsStudio() and type(data.settings) == "table" then
+			if data.settings.studioFreePass == true then
+				passSet(player).free = true
+			end
+			if type(data.settings.studioPasses) == "table" then
+				for _, key in PASS_KEYS do
+					if data.settings.studioPasses[key] == true then
+						passSet(player)[key] = true
+					end
+				end
+			end
 		end
 		ensureDesigns(data)
 		assign(player)
@@ -714,18 +875,20 @@ function EditorService:Start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		release(player)
-		hasPass[player] = nil
+		passes[player] = nil
 	end)
 	Players.PlayerAdded:Connect(checkPass)
 	for _, player in Players:GetPlayers() do
 		task.spawn(checkPass, player)
 	end
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
-		if bought and passId == Editor.FREE_PASS_ID then
-			hasPass[player] = true
-			setStudioPass(player, true) -- Studio 테스트 구매는 소유로 안 남으니 저장 데이터에 기억
+		local key = passKeyOfId[passId]
+		if bought and key then
+			passSet(player)[key] = true
+			setStudioPass(player, key, true) -- Studio 테스트 구매는 소유로 안 남으니 저장 데이터에 기억
 			EditorService:Push(player)
-			Net.event("Notify"):FireClient(player, "자유틀이 열렸어요!")
+			local names = { free = "블록 더하기·빼기", shape = "칸 모양 바꾸기", palette = "팔레트" }
+			Net.event("Notify"):FireClient(player, `{names[key]}가 열렸어요!`)
 		end
 	end)
 

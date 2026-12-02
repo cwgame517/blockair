@@ -232,6 +232,9 @@ function PlaneService:Spawn(player: Player, at: CFrame?, force: boolean?): boole
 	end
 
 	local design = PlaneBuilder.sanitize(designOf(player))
+	-- 레벨 상한을 넘는 칸은 빈 칸으로 출격 (에디터 새 구조: 제작사 비행기·자유틀)
+	local pdata = DataService and DataService:Get(player)
+	design.blockCap = Config.Frames.capForLevel(if pdata then pdata.level else 1)
 	local stats = PlaneStats.compute(design)
 	stats.maxSpeed *= speedMul
 	stats.minSpeed *= speedMul

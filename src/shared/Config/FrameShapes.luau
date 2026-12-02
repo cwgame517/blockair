@@ -15,6 +15,7 @@ export type Shape = {
 	name: string,
 	short: string, -- 에디터 버튼 이름
 	class: string, -- Frames.byId 의 등급
+	kind: string?, -- "basic"(만들어진 틀, 레벨로 열림) | "catalog"(제작사 비행기, 사서 씀) | "free"(자유틀). 없으면 basic
 	partOrder: { string },
 	swappable: { string }, -- 바꿀 수 있는 부위 (에디터 탭 순서)
 	partNames: { [string]: string },
@@ -88,6 +89,7 @@ local small_ext: Shape = {
 	name = "소형 확장 기본틀",
 	short = "확장틀",
 	class = "small",
+	kind = "catalog", -- 에디터 새 구조: 제작사 비행기(무료)로 옮김 (Config/Catalog)
 	partOrder = { "body", "nose", "wing", "tail" },
 	swappable = { "nose", "wing", "tail" },
 	partNames = { body = "몸통", nose = "기수", wing = "날개", tail = "꼬리" },
@@ -134,11 +136,13 @@ local small_ext: Shape = {
 -- core 칸(조종석 아래)은 뗄 수 없다. 처음에는 지금 비행기 모양을 그대로 옮겨 와서 시작한다.
 local small_free: Shape = {
 	id = "small_free",
-	name = "소형 자유틀",
+	name = "자유틀",
 	short = "자유틀",
-	class = "small",
+	class = "giant", -- 저장 상한은 가장 큰 등급. 실제로 채울 수 있는 블록 수는 레벨 상한(Frames.capForLevel)
+	kind = "free",
 	free = true,
-	box = { x = 7, yMin = -3, yMax = 4, zMin = -8, zMax = 8 }, -- 블록을 놓을 수 있는 상자 (칸 단위)
+	-- 블록을 놓을 수 있는 상자 (칸 단위). 거대형 기본틀도 통째로 옮겨 올 수 있는 크기
+	box = { x = 16, yMin = -5, yMax = 8, zMin = -17, zMax = 17 },
 	core = { 0, 0, -1 },
 	partOrder = { "body" },
 	swappable = {},
@@ -331,8 +335,18 @@ local function makeShape(p: Params): Shape
 	}
 end
 
+-- 에디터 새 구조 (2026-12-02): 기본틀 5종 Lv 1·5·10·15·20. 저장된 설계가 깨지지 않게 예전 틀 id 는 그대로 두고
+-- 등급만 한 칸씩 올렸다 (medium_basic → 대형, large_basic → 초대형, xlarge_basic → 거대형), 중형은 새 틀 mid_basic.
+local mid_basic = makeShape({
+	id = "mid_basic", name = "중형 기본틀", short = "중형", class = "medium",
+	bw = 1, bh = 2, front = -3, back = 3, nose = 3,
+	span = 6, chord = 3, wingZ = -1, wingT = 1,
+	tail = 3, fin = 3, stab = 3, weapons = 2,
+	colors = { body = "#3D7FD9", nose = "#F2F2F2", wing = "#F2C230", tail = "#2B2B30" },
+})
+
 local medium_basic = makeShape({
-	id = "medium_basic", name = "중형 기본틀", short = "중형", class = "medium",
+	id = "medium_basic", name = "대형 기본틀", short = "대형", class = "large",
 	bw = 1, bh = 2, front = -4, back = 4, nose = 3,
 	span = 9, chord = 4, wingZ = -1, wingT = 1,
 	tail = 4, fin = 3, stab = 3, weapons = 2,
@@ -340,7 +354,7 @@ local medium_basic = makeShape({
 })
 
 local large_basic = makeShape({
-	id = "large_basic", name = "대형 기본틀", short = "대형", class = "large",
+	id = "large_basic", name = "초대형 기본틀", short = "초대형", class = "xlarge",
 	bw = 2, bh = 2, front = -6, back = 6, nose = 3,
 	span = 9, chord = 5, wingZ = -2, wingT = 2,
 	tail = 5, fin = 3, stab = 3, weapons = 3,
@@ -348,7 +362,7 @@ local large_basic = makeShape({
 })
 
 local xlarge_basic = makeShape({
-	id = "xlarge_basic", name = "초대형 기본틀", short = "초대형", class = "xlarge",
+	id = "xlarge_basic", name = "거대형 기본틀", short = "거대형", class = "giant",
 	bw = 2, bh = 3, front = -8, back = 8, nose = 4,
 	span = 11, chord = 6, wingZ = -3, wingT = 2,
 	tail = 6, fin = 5, stab = 5, weapons = 4,
@@ -357,10 +371,11 @@ local xlarge_basic = makeShape({
 
 local byId: { [string]: Shape } = {
 	small_basic = small_basic, small_ext = small_ext, small_free = small_free,
-	medium_basic = medium_basic, large_basic = large_basic, xlarge_basic = xlarge_basic,
+	mid_basic = mid_basic, medium_basic = medium_basic, large_basic = large_basic, xlarge_basic = xlarge_basic,
 }
--- 에디터 [틀] 버튼 순서 (자유틀은 게임패스)
-local order = { "small_basic", "small_ext", "medium_basic", "large_basic", "xlarge_basic", "small_free" }
+-- 틀 고르기 창의 기본틀 순서 (레벨 순). 제작사 비행기는 Config/Catalog, 자유틀은 블록 더하기·빼기로 넘어감
+local order = { "small_basic", "mid_basic", "medium_basic", "large_basic", "xlarge_basic" }
+local FREE_ID = "small_free" -- 자유틀 (예전 저장본과 같은 id)
 
 -- 틀마다 가장 긴 길이(칸): 가로 폭·앞뒤 길이 중 큰 것 (모든 부위 모양 중 최대).
 -- 에디터 전시 크기와 비행 카메라 거리를 맞출 때 쓴다. 자유틀은 상자 크기.
@@ -393,4 +408,13 @@ local DEFAULT_DESIGN = {
 	weapon = "cannon",
 }
 
-return { byId = byId, order = order, DEFAULT_DESIGN = DEFAULT_DESIGN, SMALL_EXTENT = SMALL_EXTENT }
+-- 틀 종류 ("basic" | "catalog" | "free")
+local function kindOf(id: string?): string
+	local s = id and byId[id] :: any
+	if not s then
+		return "basic"
+	end
+	return s.kind or (if s.free then "free" else "basic")
+end
+
+return { byId = byId, order = order, FREE_ID = FREE_ID, kindOf = kindOf, DEFAULT_DESIGN = DEFAULT_DESIGN, SMALL_EXTENT = SMALL_EXTENT }

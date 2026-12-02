@@ -32,6 +32,7 @@ local TEMPLATE = {
 	activePlane = 1,
 	ownedFrames = { "small_basic" },
 	cosmetics = {},
+	ownedCatalog = {}, -- 산 제작사 비행기 [id] = true (에디터 새 구조)
 	likes = 0, -- 조립 자리에서 받은 좋아요 누적 (fix4). 누른 기록은 likeLog = { day, ids } (하루 1인 1회)
 	settings = {},
 	stats = {},

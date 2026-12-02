@@ -1,10 +1,12 @@
 --!strict
 -- 허브 에디터 화면 (내 조립 자리 근처에 서 있을 때만 보임). 에디터·허브 묶음(fix4)에서 탭으로 정리.
---   아래 탭 4개 고정: [채우기] [칠하기] [부위] [무기]  (자유틀이면 [부위] 대신 [모양])
---     잠긴 탭은 자물쇠와 레벨만. 기본틀에서는 작은 [모양★] 탭이 "자유틀에서 할 수 있어요"만 알려 준다.
+--   아래 탭: [채우기] [칠하기] [부위] [무기] [모양] [더하기·빼기]  (에디터 새 구조, 2026-12-02)
+--     앞 넷은 누구나. [모양]은 모형틀 패스, [더하기·빼기]는 자유 패스, 칠하기의 덧색·한 칸 색칠은 팔레트 패스.
+--     패스가 없는 탭·색은 자물쇠, 누르면 구매 창. 자유틀이 되면 [부위]가 빠진다.
 --   탭 아래 줄: 그 탭에서 고르는 것 (한 칸/부위 전체, 자동 채우기 등) + 지금 고른 블록 이름
 --   맨 아래 단축바: 블록(큰 색 칸 + 등급 + 개수) / 색 / 모양 / 무기 카드
---   오른쪽: 속도·튼튼함·화력·채굴력 막대 (칸에 마우스를 올리면 바뀔 양을 초록·빨강으로 미리), 틀, 설계 1·2·3, [시험 비행]
+--   오른쪽: 속도·튼튼함·화력·채굴력 막대 (칸에 마우스를 올리면 바뀔 양을 초록·빨강으로 미리),
+--     블록 수(자유틀·제작사 비행기), 지금 틀 이름 + [틀 바꾸기](틀 고르기 창), 설계 1·2·3, [시험 비행]
 -- 화면은 그리기만 하고, 누르면 EditorController 에 알린다.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -47,18 +49,18 @@ local subRow: Frame
 local hotbar: ScrollingFrame
 local tabButtons: { [string]: TextButton } = {}
 local slotButtons: { TextButton } = {}
-local frameRow: ScrollingFrame
-local frameButtons: { [string]: TextButton } = {}
+local frameLabel: TextLabel
+local capLabel: TextLabel
 local flyButton: TextButton
 local heavyLabel: TextLabel
 local toastLabel: TextLabel
 local bars: { [string]: any } = {}
 
 -- 탭과 탭 안 선택 → 실제 모드
-local tab = "fill" -- "fill" | "paint" | "shape" | "weapon"
-local fillSub = "one" -- 기본틀: "one"(한 칸) | "part"(부위 전체)
-local freeFillSub = "build" -- 자유틀: "build"(붙이기·떼기) | "cell"(블록 바꾸기)
-local paintSub = "part" -- "one"(칸 색칠) | "part"(부위 색칠)
+local tab = "fill" -- "fill" | "paint" | "weapon" | "shape" | "addremove"
+local fillSub = "one" -- "one"(한 칸) | "part"(부위 전체)
+local paintSub = "part" -- "one"(칸 색칠, 팔레트 패스) | "part"(부위 색칠)
+local passes: { [string]: boolean } = {}
 local mode = "cell"
 local freeMode = false
 local mirror = true -- 자유틀 대칭 (기본 켬)
@@ -116,14 +118,13 @@ end
 
 local function computeMode(): string
 	if tab == "paint" then
-		return if paintSub == "one" then "paintCell" else "paint"
+		return if paintSub == "one" and passes.palette then "paintCell" else "paint"
 	elseif tab == "shape" then
 		return "shape"
 	elseif tab == "weapon" then
 		return "weapon"
-	end
-	if freeMode then
-		return freeFillSub
+	elseif tab == "addremove" then
+		return "build"
 	end
 	return if fillSub == "part" then "fill" else "cell"
 end
@@ -162,11 +163,25 @@ local function renderColors()
 			renderAll()
 		end)
 	end
-	for i, hex in Editor.PALETTE do
-		local b = button(hotbar, "", Color3.fromHex(hex), UDim2.fromOffset(56, 56))
+	-- 앞 BASIC_COLORS 색은 누구나, 나머지(12색 + 덧색 24)는 팔레트 패스
+	local all = table.clone(Editor.PALETTE)
+	for _, hex in Editor.EXTRA_PALETTE do
+		table.insert(all, hex)
+	end
+	for i, hex in all do
+		local locked = i > Editor.BASIC_COLORS and not passes.palette
+		local b = button(hotbar, if locked then "🔒" else "", Color3.fromHex(hex), UDim2.fromOffset(48, 56))
 		b.LayoutOrder = i
+		b.TextSize = 14
+		if locked then
+			b.BackgroundTransparency = 0.55
+		end
 		stroke(b, hex == selectedColor)
 		b.Activated:Connect(function()
+			if locked then
+				EditorPanel.Action:Fire("buyPass", "palette")
+				return
+			end
 			selectedColor = hex
 			EditorPanel.ColorChosen:Fire(hex)
 			renderAll()
@@ -350,25 +365,15 @@ end
 local function renderSub()
 	clearChildren(subRow)
 	if tab == "fill" then
-		if freeMode then
-			subButton("붙이기·떼기", freeFillSub == "build", 96, 1, function()
-				freeFillSub = "build"
-				renderAll()
-			end)
-			subButton("블록 바꾸기", freeFillSub == "cell", 92, 2, function()
-				freeFillSub = "cell"
-				renderAll()
-			end)
-			mirrorButton(3)
-		else
-			subButton("한 칸", fillSub == "one", 64, 1, function()
-				fillSub = "one"
-				renderAll()
-			end)
-			subButton("부위 전체", fillSub == "part", 84, 2, function()
-				fillSub = "part"
-				renderAll()
-			end)
+		subButton("한 칸", fillSub == "one", 64, 1, function()
+			fillSub = "one"
+			renderAll()
+		end)
+		subButton(if freeMode then "전체" else "부위 전체", fillSub == "part", 84, 2, function()
+			fillSub = "part"
+			renderAll()
+		end)
+		if not freeMode then
 			local auto = subButton("자동 채우기", false, 92, 4, function()
 				EditorPanel.Action:Fire("auto")
 			end)
@@ -377,17 +382,27 @@ local function renderSub()
 		subButton("모두 빼기", false, 80, 5, function()
 			EditorPanel.Action:Fire("clear")
 		end)
-		local name = if selectedBlock > 0 then blockName(selectedBlock) elseif selectedBlock == -2 then "기본 블록" else "빼기"
+		local name = if selectedBlock > 0 then blockName(selectedBlock) else "빼기"
 		local grade = if selectedBlock > 0 and Config.Blocks.byId[selectedBlock] then " " .. Config.Blocks.byId[selectedBlock].grade else ""
 		local l = subLabel(`고른 블록: {name}{grade}`, 9, 170)
 		l.TextColor3 = if selectedBlock > 0 then tierColor(selectedBlock) else Widgets.TEXT_DIM
 		l.TextSize = 14
+	elseif tab == "addremove" then
+		mirrorButton(1)
+		subLabel("블록을 누르면 그 옆에 붙어요 · [떼기]를 고르고 누르면 떼요", 9, 400)
 	elseif tab == "paint" then
-		subButton("한 칸", paintSub == "one", 64, 1, function()
+		local one = subButton(if passes.palette then "한 칸" else "🔒 한 칸", paintSub == "one" and passes.palette == true, 72, 1, function()
+			if not passes.palette then
+				EditorPanel.Action:Fire("buyPass", "palette")
+				return
+			end
 			paintSub = "one"
 			renderAll()
 		end)
-		subButton(if freeMode then "전체" else "부위 전체", paintSub == "part", 84, 2, function()
+		if not passes.palette then
+			one.BackgroundColor3 = LOCKED
+		end
+		subButton(if freeMode then "전체" else "부위 전체", paintSub == "part" or not passes.palette, 84, 2, function()
 			paintSub = "part"
 			renderAll()
 		end)
@@ -396,7 +411,9 @@ local function renderSub()
 		end
 		subLabel("색을 고르고 비행기를 눌러요", 9, 220)
 	elseif tab == "shape" then
-		mirrorButton(1)
+		if freeMode then
+			mirrorButton(1)
+		end
 		subLabel("모양을 고르고 칸을 눌러요. 같은 칸을 또 누르면 돌아가요", 9, 380)
 	elseif tab == "weapon" then
 		subLabel("기체마다 무기 1종 · 기관포 > 미사일 > 레이저 > 기관포", 9, 420)
@@ -408,58 +425,46 @@ end
 local function renderTabs()
 	clearChildren(tabRow)
 	table.clear(tabButtons)
-	local defs: { { any } }
-	if freeMode then
-		defs = { { "fill", "🧱 붙이기", 112 }, { "paint", "🎨 칠하기", 112 }, { "shape", "◆ 모양", 100 }, { "weapon", "🔫 무기", 100 } }
-	else
+	local defs: { { any } } = {
+		{ "fill", "🧱 채우기", 100 },
+		{ "paint", "🎨 칠하기", 100 },
+	}
+	if not freeMode then
 		local partsOpen = playerLevel >= Editor.PARTS_LEVEL
-		defs = {
-			{ "fill", "🧱 채우기", 112 },
-			{ "paint", "🎨 칠하기", 112 },
-			{ "parts", if partsOpen then "✈ 부위" else `🔒 부위 Lv{Editor.PARTS_LEVEL}`, 112 },
-			{ "weapon", "🔫 무기", 100 },
-		}
-		if not Editor.FREE_SHAPES then
-			table.insert(defs, { "shapeLock", "◆ 모양★", 84 })
-		end
+		table.insert(defs, { "parts", if partsOpen then "✈ 부위" else `🔒 부위 Lv{Editor.PARTS_LEVEL}`, 100 })
 	end
+	table.insert(defs, { "weapon", "🔫 무기", 88 })
+	table.insert(defs, { "shape", if passes.shape then "◆ 모양" else "🔒 모양", 88 })
+	table.insert(defs, { "addremove", if passes.free then "➕ 더하기·빼기" else "🔒 더하기·빼기", 136 })
 	for i, d in defs do
 		local id = d[1] :: string
 		local b = button(tabRow, d[2] :: string, GRAY, UDim2.fromOffset(d[3] :: number, 38))
 		b.LayoutOrder = i
-		b.TextSize = 17
+		b.TextSize = 16
 		tabButtons[id] = b
+		local locked = (id == "parts" and playerLevel < Editor.PARTS_LEVEL) or (id == "shape" and not passes.shape) or (id == "addremove" and not passes.free)
 		if id == tab then
 			b.BackgroundColor3 = Widgets.ACCENT
-		elseif id == "shapeLock" then
+		elseif locked then
 			b.BackgroundColor3 = LOCKED
 			b.TextSize = 14
-			b.TextTransparency = 0.25
-		elseif id == "parts" and playerLevel < Editor.PARTS_LEVEL then
-			b.BackgroundColor3 = LOCKED
-			b.TextSize = 14
-			b.TextTransparency = 0.25
+			b.TextTransparency = 0.2
 		end
 		b.Activated:Connect(function()
 			if id == "parts" then
 				EditorPanel.Action:Fire("parts") -- 부위 교체 화면 (잠겼으면 컨트롤러가 안내)
 				return
-			elseif id == "shapeLock" then
-				EditorPanel.Toast("칸 모양 바꾸기는 ★자유틀(게임패스)에서 할 수 있어요")
-				local star: TextButton? = nil
-				for _, fb in frameButtons do
-					if string.find(fb.Text, "자유", 1, true) then
-						star = fb
-					end
-				end
-				if star then
-					frameRow.CanvasPosition = Vector2.zero
-					Widgets.pulse(star, true)
-					task.delay(2.5, function()
-						Widgets.pulse(star, false)
-					end)
-				end
+			elseif id == "shape" and not passes.shape then
+				EditorPanel.Action:Fire("buyPass", "shape")
 				return
+			elseif id == "addremove" then
+				if not passes.free then
+					EditorPanel.Action:Fire("buyPass", "free")
+					return
+				elseif not freeMode then
+					EditorPanel.Action:Fire("toFree") -- 확인 창 → 서버가 자유틀로 바꾸면 이 탭으로
+					return
+				end
 			end
 			tab = id
 			renderAll()
@@ -506,7 +511,7 @@ function EditorPanel.Mount(playerGui: Instance)
 	local bottom = Instance.new("Frame")
 	bottom.AnchorPoint = Vector2.new(0.5, 1)
 	bottom.Position = UDim2.new(0.5, 0, 1, -10)
-	bottom.Size = UDim2.fromOffset(640, 168)
+	bottom.Size = UDim2.fromOffset(680, 168)
 	bottom.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(bottom)
 	bottom.BackgroundTransparency = 0.15
@@ -548,7 +553,7 @@ function EditorPanel.Mount(playerGui: Instance)
 	local side = Instance.new("Frame")
 	side.AnchorPoint = Vector2.new(1, 0.5)
 	side.Position = UDim2.new(1, -10, 0.45, 0)
-	side.Size = UDim2.fromOffset(220, 316)
+	side.Size = UDim2.fromOffset(220, 336)
 	side.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(side)
 	side.BackgroundTransparency = 0.15
@@ -578,24 +583,24 @@ function EditorPanel.Mount(playerGui: Instance)
 	heavyLabel.TextColor3 = Color3.fromRGB(255, 140, 120)
 	heavyLabel.Visible = false
 
-	-- 틀 버튼 줄: 등급이 늘어 (자유틀, 소형 기본·확장, 중형, 대형, 초대형) 옆으로 밀어서 본다
-	local frow = Instance.new("ScrollingFrame")
-	frow.Position = UDim2.fromOffset(12, 198)
-	frow.Size = UDim2.new(1, -24, 0, 34)
-	frow.BackgroundTransparency = 1
-	frow.BorderSizePixel = 0
-	frow.ScrollBarThickness = 6 -- 옆으로 더 있다는 게 보이게
-	frow.ScrollingDirection = Enum.ScrollingDirection.X
-	frow.CanvasSize = UDim2.new()
-	frow.AutomaticCanvasSize = Enum.AutomaticSize.X
-	frow.Parent = side
-	hlist(frow, 4)
-	local fl = Widgets.label(frow, "틀", UDim2.fromOffset(24, 28), UDim2.new(), 14)
-	fl.LayoutOrder = 0
-	frameRow = frow
+	-- 블록 수 (자유틀·제작사 비행기): "블록 42 / 100", 넘는 칸이 있으면 빨갛게
+	capLabel = Widgets.label(side, "", UDim2.new(1, -24, 0, 16), UDim2.fromOffset(12, 196), 13)
+	capLabel.TextColor3 = Widgets.TEXT_DIM
+	capLabel.TextWrapped = true
+	capLabel.TextScaled = true
+	capLabel.Visible = false
+
+	-- 지금 틀 이름 + [틀 바꾸기] (틀 고르기 창)
+	frameLabel = Widgets.label(side, "", UDim2.fromOffset(110, 30), UDim2.fromOffset(12, 216), 14)
+	frameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	local change = button(side, "틀 바꾸기", Widgets.PURPLE, UDim2.fromOffset(84, 30), UDim2.fromOffset(124, 216))
+	change.TextSize = 14
+	change.Activated:Connect(function()
+		EditorPanel.Action:Fire("picker")
+	end)
 
 	local srow = Instance.new("Frame")
-	srow.Position = UDim2.fromOffset(12, 238)
+	srow.Position = UDim2.fromOffset(12, 254)
 	srow.Size = UDim2.new(1, -24, 0, 30)
 	srow.BackgroundTransparency = 1
 	srow.Parent = side
@@ -611,7 +616,7 @@ function EditorPanel.Mount(playerGui: Instance)
 		end)
 	end
 
-	flyButton = button(side, "시험 비행", Widgets.ACCENT, UDim2.new(1, -24, 0, 34), UDim2.fromOffset(12, 274))
+	flyButton = button(side, "시험 비행", Widgets.ACCENT, UDim2.new(1, -24, 0, 34), UDim2.fromOffset(12, 292))
 	flyButton.TextSize = 17
 	flyButton.Activated:Connect(function()
 		EditorPanel.Action:Fire("fly")
@@ -658,13 +663,14 @@ function EditorPanel.SetState(state: any)
 	inventory = state.inventory
 	playerLevel = state.level or playerLevel
 	currentWeapon = state.design.weapon or currentWeapon
-	local free = state.design.free ~= nil
-	if free ~= freeMode then
-		freeMode = free
-		-- 기본틀의 [부위] ↔ 자유틀의 [모양]: 없는 탭이면 채우기로
-		if (tab == "shape" and not free) then
-			tab = "fill"
-		end
+	passes = state.passes or {}
+	freeMode = state.design.free ~= nil
+	-- 없는 탭·잠긴 탭에 머물러 있지 않게
+	if (tab == "addremove" and (not freeMode or not passes.free)) or (tab == "shape" and not passes.shape) then
+		tab = "fill"
+	end
+	if not passes.palette then
+		paintSub = "part"
 	end
 	-- 처음 열 때는 가장 좋은 블록을 고른다 (다 떨어지면 그대로 둔다. 빼기로 바뀌지 않게)
 	if selectedBlock == -1 then
@@ -674,24 +680,40 @@ function EditorPanel.SetState(state: any)
 	for i, b in slotButtons do
 		b.BackgroundColor3 = if state.slot == i then Widgets.ACCENT else GRAY
 	end
-	-- 틀 버튼 (자유틀·기본틀·확장틀·중형·대형·초대형). 처음 받을 때 만든다
-	for i, f in state.frames or {} do
-		local b = frameButtons[f.id]
-		if not b then
-			b = button(frameRow, f.short, GRAY, UDim2.fromOffset(if f.pass then 84 else 70, 28))
-			b.TextSize = 13
-			b.TextWrapped = true
-			-- 자유틀(게임패스)은 줄 맨 앞에 둔다. 맨 뒤에 있으면 화면 밖으로 밀려 안 보였다
-			b.LayoutOrder = if f.pass then 1 else i + 1
-			frameButtons[f.id] = b
-			b.Activated:Connect(function()
-				EditorPanel.Action:Fire("frame", f.id)
-			end)
+	-- 지금 틀 이름
+	local name = if freeMode then "자유틀" else nil
+	for _, f in state.frames or {} do
+		if f.id == state.design.frameId then
+			name = f.name
 		end
-		b.Text = if f.unlocked then (if f.pass then `★{f.short}` else f.short)
-			elseif f.pass and state.level >= f.level then `🔒{f.short}` else `{f.short} Lv{f.level}`
-		b.BackgroundColor3 = if state.design.frameId == f.id then Widgets.ACCENT elseif f.pass then Widgets.PURPLE else GRAY
 	end
+	for _, e in state.catalog or {} do
+		if not name and e.frameId == state.design.frameId and state.kind == "catalog" then
+			name = e.name
+		end
+	end
+	frameLabel.Text = name or "제작사 비행기"
+	-- 블록 수 (레벨 상한). 기본틀은 늘 상한 안이라 넘는 칸이 있을 때만
+	local void = state.voidCount or 0
+	local cells = state.cellCount or 0
+	if state.kind ~= "basic" or void > 0 then
+		capLabel.Visible = true
+		if void > 0 then
+			capLabel.Text = `블록 {cells - void} / {state.blockCap} · {void}칸은 레벨이 오르면 채워져요`
+			capLabel.TextColor3 = Color3.fromRGB(255, 130, 120)
+		else
+			capLabel.Text = `블록 {cells} / {state.blockCap} (레벨 {playerLevel})`
+			capLabel.TextColor3 = Widgets.TEXT_DIM
+		end
+	else
+		capLabel.Visible = false
+	end
+	renderAll()
+end
+
+-- 탭 바꾸기 (자유틀로 바뀐 뒤 [더하기·빼기]로 보내 줄 때)
+function EditorPanel.SetTab(id: string)
+	tab = id
 	renderAll()
 end
 

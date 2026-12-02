@@ -38,6 +38,8 @@
 --   /party 3      (섬) 함께 뛰는 인원을 3명으로 친다 (협동 보너스·희귀 블록 덤 혼자 시험). 0 이면 원래대로
 --   ── 에디터·허브 묶음 ──
 --   /like         (허브) 내 비행기에 좋아요 하나 (이름표 ❤·코인 시험. 10개면 ⭐)
+--   ── 에디터 새 구조 ──
+--   /pass         (허브) 자유 패스(블록 더하기·빼기) 켜기/끄기   /shapepass 모형틀 패스   /palettepass 팔레트 패스   /allpass 셋 다
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -142,14 +144,17 @@ local function onChat(player: Player, message: string)
 		end
 		print(`[Dev] {player.Name} 창고에 블록 36종 × {each}개`)
 		refreshEditor(player)
-	elseif cmd == "freepass" or cmd == "pass" then
+	elseif cmd == "freepass" or cmd == "pass" or cmd == "shapepass" or cmd == "palettepass" or cmd == "allpass" then
 		if not EditorService then
-			print("[Dev] /pass 는 허브에서만 됩니다")
+			print("[Dev] 패스 명령은 허브에서만 됩니다")
 			return
 		end
-		local on = not EditorService:HasPass(player)
-		EditorService:SetDevPass(player, on)
-		print(`[Dev] {player.Name} 자유틀 게임패스 {if on then "켬" else "끔"}`)
+		local keys = ({ shapepass = { "shape" }, palettepass = { "palette" }, allpass = { "free", "shape", "palette" } } :: any)[cmd] or { "free" }
+		local on = not EditorService:HasPass(player, keys[1])
+		for _, key in keys do
+			EditorService:SetDevPass(player, on, key)
+		end
+		print(`[Dev] {player.Name} 패스 {table.concat(keys, ",")} {if on then "켬" else "끔"}`)
 	elseif cmd == "like" then
 		if not EditorService then
 			print("[Dev] /like 는 허브에서만 됩니다")

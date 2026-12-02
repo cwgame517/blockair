@@ -26,5 +26,6 @@ return {
 	Sky = require(script.Sky),
 	Strata = require(script.Strata),
 	Showcase = require(script.Showcase),
+	Catalog = require(script.Catalog),
 	Build = require(script.Build),
 }

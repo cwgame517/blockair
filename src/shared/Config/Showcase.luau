@@ -37,14 +37,14 @@ return {
 		},
 		{
 			frameId = "small_ext", side = "east", z = 132, fit = 16,
+			colors = { body = "#D94FB0", nose = "#F2F2F2", wing = "#6A4FD9", tail = "#F2F2F2" },
 			blocks = { all = "titanium_2" },
-			note = "모양 블록이 들어간 비행기",
+			note = "제작사 비행기 (무료)",
 		},
 		{
-			frameId = "small_ext", side = "east", z = 154, fit = 16,
-			colors = { body = "#D94FB0", nose = "#F2F2F2", wing = "#6A4FD9", tail = "#F2F2F2" },
-			blocks = { all = "Vibranium" },
-			note = "확장틀 꾸미기 예시",
+			frameId = "mid_basic", side = "east", z = 154, fit = 18,
+			parts = { nose = "B", wing = "A", tail = "C" },
+			blocks = { all = "Iron_2" },
 		},
 		{
 			frameId = "medium_basic", side = "west", z = 72, fit = 24,
