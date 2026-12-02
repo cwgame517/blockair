@@ -25,7 +25,7 @@ return {
 		{
 			key = "palette",
 			name = "팔레트 패스",
-			desc = "색 36가지 + 칸 하나씩 색칠",
+			desc = "색 30가지 + 칸 하나씩 색칠",
 			id = Editor.PALETTE_PASS_ID,
 			price = 99,
 			studio = "/palettepass",

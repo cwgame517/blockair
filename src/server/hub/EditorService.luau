@@ -89,6 +89,11 @@ local function setStudioPass(player: Player, key: string, on: boolean)
 end
 
 local function checkPass(player: Player)
+	-- Studio 에서는 진짜 소유를 묻지 않는다: 패스를 만든 사람(게임 주인)은 늘 "가지고 있음"으로 나와서
+	-- 잠긴 탭·구매 창을 시험할 수 없다. Studio 는 /pass 등 명령·테스트 구매 기록(studioPasses)만 따른다
+	if RunService:IsStudio() then
+		return
+	end
 	for _, key in PASS_KEYS do
 		local id = passIdOf[key] or 0
 		if id > 0 then
@@ -818,6 +823,12 @@ function EditorService:SetDevPass(player: Player, on: boolean, key: string?)
 	local k = key or "free"
 	passSet(player)[k] = on or nil
 	setStudioPass(player, k, on)
+	EditorService:Push(player)
+end
+
+-- /reset: 이 세션에서 켜 둔 패스를 모두 끈다 (Studio 시험용, 저장 기록은 Reset 이 지움)
+function EditorService:ResetPasses(player: Player)
+	passes[player] = nil
 	EditorService:Push(player)
 end
 
