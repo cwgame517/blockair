@@ -448,6 +448,9 @@ function PartsScreen.Mount(playerGui: Instance)
 	colorRow.Parent = bottom
 	hlist(colorRow, 5)
 	for i, hex in Editor.PALETTE do
+		if i > Editor.BASIC_COLORS then
+			break -- 누구나 쓰는 색만. 덧색은 에디터 칠하기 탭 (팔레트 패스)
+		end
 		local b = button(colorRow, "", Color3.fromHex(hex), UDim2.fromOffset(38, 38))
 		b.LayoutOrder = i
 		b.Activated:Connect(function()

@@ -325,6 +325,65 @@ function PlaneEdit.setFrame(design: any, inv: any, frameId: string): number
 	return defaults
 end
 
+-- 틀 고르기 창의 견본(제작사 비행기·자유틀 시작 모양)으로 바꾸기. 블록은 모두 창고로 돌아갔다가
+-- 같은 블록을 먼저 다시 채운다 (setFrame 과 같은 규칙). 돌려줌: 기본 블록으로 남은 칸 수
+function PlaneEdit.applyTemplate(design: any, inv: any, tpl: any): number
+	local back: { [number]: boolean } = {}
+	for _, id in design.cells do
+		back[id] = true
+	end
+	PlaneEdit.clearAll(design, inv)
+	local t = PlaneBuilder.sanitize(tpl)
+	design.frameId = t.frameId
+	design.parts = deepCopy(t.parts)
+	design.free = deepCopy(t.free)
+	design.colors = deepCopy(t.colors)
+	design.cellColors = deepCopy(t.cellColors)
+	design.cellShapes = deepCopy(t.cellShapes)
+	design.cells = {}
+	local slots = PlaneBuilder.slots(design)
+	if next(back) ~= nil then
+		fillEmpty(design, inv, slots, back, true)
+	end
+	local defaults = 0
+	for _, sl in slots do
+		if not design.cells[sl.key] then
+			defaults += 1
+		end
+	end
+	return defaults
+end
+
+-- 제작사 비행기 견본 (Config/Catalog 한 줄 → 블록 없는 설계). smooth 면 기수·날개 앞 끝 칸을 비탈로 깎는다
+function PlaneEdit.catalogDesign(entry: any): any
+	local d = PlaneBuilder.sanitize({ frameId = entry.frameId, parts = entry.parts, colors = entry.colors, weapon = "missile" })
+	if entry.smooth then
+		local occupied: { [string]: boolean } = {}
+		for _, p in PlaneBuilder.layout(d) do
+			occupied[PlaneBuilder.freeKey(p.pos)] = true
+		end
+		for _, p in PlaneBuilder.slots(d) do
+			if (p.part == "nose" or p.part == "wing") and not p.shape then
+				local front = occupied[PlaneBuilder.freeKey(p.pos + Vector3.new(0, 0, -1))]
+				local above = occupied[PlaneBuilder.freeKey(p.pos + Vector3.new(0, 1, 0))]
+				if not front and not above then
+					d.cellShapes[p.key] = "wedge:0"
+				end
+			end
+		end
+	end
+	return d
+end
+
+-- 자유틀 시작 모양: 부위마다 1개씩 (몸통 3 · 기수 1 · 날개 2 · 꼬리 2)
+function PlaneEdit.freeStartDesign(): any
+	local free = {}
+	for _, c in { { 0, 0, -1 }, { 0, 0, 0 }, { 0, 0, 1 }, { 0, 0, -2 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 2 }, { 0, 1, 2 } } do
+		free[PlaneBuilder.freeKey(Vector3.new(c[1], c[2], c[3]))] = true
+	end
+	return PlaneBuilder.sanitize({ frameId = Shapes.FREE_ID, parts = { body = "A" }, free = free })
+end
+
 -- 거울(좌우 반대) 칸의 회전 번호
 function PlaneEdit.mirrorRot(rot: number): number
 	return (4 - rot % 4) % 4 + (if rot >= 4 then 4 else 0)
@@ -391,7 +450,8 @@ local NEIGHBORS = {
 
 -- 자유틀에 블록 하나 붙이기. blockId 0 = 기본 블록(공짜). 실패 이유:
 -- "free"(자유틀 아님) | "box"(상자 밖) | "taken"(이미 있음) | "touch"(붙어 있는 칸 없음) | "max"(칸 수 상한) | "blocks"(블록 모자람)
-function PlaneEdit.addCell(design: any, inv: any, pos: Vector3, blockId: number, shapeStr: string?): (boolean, string?)
+-- cap: 내 레벨이 채울 수 있는 블록 수 (Frames.capForLevel). 칸 수가 이만큼이면 "max"
+function PlaneEdit.addCell(design: any, inv: any, pos: Vector3, blockId: number, shapeStr: string?, cap: number?): (boolean, string?)
 	local shape = Shapes.byId[design.frameId] :: any
 	if not shape or not shape.free then
 		return false, "free"
@@ -417,7 +477,7 @@ function PlaneEdit.addCell(design: any, inv: any, pos: Vector3, blockId: number,
 	for _ in design.free do
 		n += 1
 	end
-	if n >= Config.Frames.byId[shape.class].cells then
+	if n >= math.min(Config.Frames.byId[shape.class].cells, cap or math.huge) then
 		return false, "max"
 	end
 	if blockId ~= 0 then

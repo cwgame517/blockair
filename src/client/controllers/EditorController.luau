@@ -26,6 +26,7 @@ EditorController.ZoneChanged = Signal.new() -- (inZone: boolean) 에디터 화�
 local FlightController: any
 local Panel: any
 local Parts: any
+local Picker: any
 
 local state: any = nil
 local lastStats: any = nil
@@ -73,6 +74,9 @@ local function setState(s: any)
 	showStats()
 	if Parts.IsOpen() then
 		Parts.Update(s)
+	end
+	if Picker and Picker.IsOpen() then
+		Picker.Update(s)
 	end
 end
 
@@ -376,6 +380,9 @@ local function checkZone()
 		Panel.Hide()
 		clearHover()
 		refreshOutlines()
+		if Picker.IsOpen() then
+			Picker.Close()
+		end
 		Panel.PreviewStats(nil)
 		previewKey = nil
 		if Parts.IsOpen() then
@@ -400,32 +407,77 @@ function EditorController:Start()
 	local ui = script.Parent.Parent:WaitForChild("ui")
 	Panel = require(ui:WaitForChild("EditorPanel") :: ModuleScript) :: any
 	Parts = require(ui:WaitForChild("PartsScreen") :: ModuleScript) :: any
+	Picker = require(ui:WaitForChild("FramePicker") :: ModuleScript) :: any
 	local playerGui = player:WaitForChild("PlayerGui")
 	Panel.Mount(playerGui)
 	Parts.Mount(playerGui)
+	Picker.Mount(playerGui)
+
+	local PASS_NAMES = { free = "자유 패스", shape = "모형틀 패스", palette = "팔레트 패스" }
+	local STUDIO_CMD = { free = "/pass", shape = "/shapepass", palette = "/palettepass" }
+	-- 패스 구매 창 (번호가 없으면 Studio 시험 명령 안내)
+	local function buyPass(key: string)
+		local id = state and state.passIds and state.passIds[key] or 0
+		if id > 0 then
+			MarketplaceService:PromptGamePassPurchase(player, id)
+		else
+			Panel.Toast(`{PASS_NAMES[key] or "패스"}는 준비 중이에요 (Studio 시험: 채팅 {STUDIO_CMD[key] or "/pass"})`, true)
+		end
+	end
+
+	-- 틀 고르기 창에서 고름: 자유틀이면 지워진다는 것, 사는 것이면 값을 한 번 묻는다
+	Picker.Chosen:Connect(function(kind: string, id: string)
+		if not state then
+			return
+		end
+		local function go()
+			local op = if kind == "basic" then { op = "frame", id = id } elseif kind == "catalog" then { op = "catalog", id = id } else { op = "freeStart" }
+			local r = send(op)
+			if r then
+				Picker.Close()
+				if kind == "freeStart" then
+					Panel.SetTab("addremove")
+				end
+			else
+				Picker.Update(state)
+			end
+		end
+		local function afterWipeCheck()
+			if state.kind == "free" then
+				Picker.Confirm("지금 자유틀 설계는 지워지고 새로 시작해요.\n블록은 창고로 돌아가요. 괜찮을까요?", "새로 시작", go)
+			else
+				go()
+			end
+		end
+		if kind == "catalog" then
+			for _, e in state.catalog or {} do
+				if e.id == id and not e.owned and (e.coins or 0) > 0 then
+					Picker.Confirm(`{e.name}을(를) {e.coins} 코인에 살까요?`, "사기", afterWipeCheck)
+					return
+				end
+			end
+		end
+		afterWipeCheck()
+	end)
 
 	Panel.Action:Connect(function(name: string, arg: any)
 		if name == "auto" or name == "clear" then
 			send({ op = name })
 		elseif name == "weapon" then
 			send({ op = "weapon", id = arg })
-		elseif name == "frame" then
-			-- 게임패스 틀인데 아직 없으면 구매 창 (번호가 없으면 Studio 안내)
-			local info = nil
-			for _, f in (state and state.frames) or {} do
-				if f.id == arg then
-					info = f
-				end
+		elseif name == "picker" then
+			if state then
+				Picker.Open(state)
 			end
-			if info and info.pass and not state.freePass and state.level >= info.level then
-				if (state.passId or 0) > 0 then
-					MarketplaceService:PromptGamePassPurchase(player, state.passId)
-				else
-					Panel.Toast("자유틀은 게임패스 전용이에요 (Studio 테스트: /pass)", true)
+		elseif name == "buyPass" then
+			buyPass(arg)
+		elseif name == "toFree" then
+			-- 기본틀 → 자유틀: 되돌릴 수 없으니 한 번 묻는다
+			Picker.Confirm("블록 더하기·빼기를 쓰면 이 비행기는 자유틀이 돼요.\n기본틀로 돌아갈 수 없어요. 바꿀까요?", "자유틀로", function()
+				if send({ op = "toFree" }) then
+					Panel.SetTab("addremove")
 				end
-				return
-			end
-			send({ op = "frame", id = arg })
+			end)
 		elseif name == "slot" then
 			send({ op = "slot", index = arg })
 		elseif name == "parts" then

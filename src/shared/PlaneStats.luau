@@ -40,14 +40,17 @@ end
 
 function PlaneStats.compute(rawDesign: any): Stats
 	local design = PlaneBuilder.sanitize(rawDesign)
-	local shape = Config.FrameShapes.byId[design.frameId]
-	local frame = Config.Frames.byId[shape.class]
+	local frame = PlaneBuilder.frameOf(design)
+	local void = PlaneBuilder.voidKeys(design) -- 레벨 상한을 넘는 빈 칸은 성능 0 (에디터 새 구조)
 
 	local count = 0
 	local weight = 0
 	local hardness = 0
 	local power = 0
 	for _, placed in PlaneBuilder.layout(design) do
+		if void[placed.key] then
+			continue
+		end
 		local block = PlaneBuilder.blockAt(design, placed.key)
 		count += 1
 		weight += block.weight
@@ -84,6 +87,9 @@ end
 function PlaneStats.bars(stats: Stats, frameId: string?): Bars
 	local shape = Config.FrameShapes.byId[frameId or Config.FrameShapes.DEFAULT_DESIGN.frameId]
 	local frame = Config.Frames.byId[shape.class]
+	if Config.FrameShapes.kindOf(frameId) ~= "basic" then
+		frame = Config.Frames.classForCount(stats.cells) -- 자유틀·제작사 비행기는 채운 칸 수로 정한 등급
+	end
 	local maxHardness = 0
 	for _, b in Config.Blocks.list do
 		maxHardness = math.max(maxHardness, b.hardness)
