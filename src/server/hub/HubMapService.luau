@@ -133,6 +133,11 @@ local function build()
 		if x > x0 and x < x1 and z > z0 and z < z1 then
 			continue
 		end
+		-- 비행기 전시관(ShowcaseService) 바닥 근처도 비운다
+		local S = Config.Showcase
+		if math.abs(x - S.CENTER.X) < S.SIZE.X / 2 + 8 and math.abs(z - S.CENTER.Z) < S.SIZE.Z / 2 + 8 then
+			continue
+		end
 		tree(Vector3.new(x, 0, z), rng)
 	end
 
