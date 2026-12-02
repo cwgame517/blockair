@@ -6,6 +6,7 @@
 --   blocks: 부위마다 채울 블록 key (all = 나머지 부위 모두), stripe: 줄무늬로 칠할 두 번째 색 (앞뒤로 한 칸씩 번갈아)
 --   side: "east"(오른쪽 줄, 소형) | "west"(왼쪽 줄, 큰 틀), z: 줄 안에서 앞뒤 자리, fit: 가장 긴 길이(스터드)
 --   note: 팻말 둘째 줄 앞에 붙는 한마디
+--   catalogId: 제작사 비행기(Config/Catalog) 진열이면 그 id. 모양·색은 거기서 가져오고, 팻말에 값과 [사기](E)가 붙는다 (fix6)
 return {
 	-- 전시장 바닥 (공항 섬 위. 활주로·격납고·조립 자리와 겹치지 않는 남서쪽)
 	CENTER = Vector3.new(-26, 0, 110),
@@ -36,28 +37,24 @@ return {
 			note = "삼각 날개 + 칸 색칠 줄무늬",
 		},
 		{
-			frameId = "small_ext", side = "east", z = 132, fit = 16,
+			catalogId = "ext_small", frameId = "small_ext", side = "east", z = 132, fit = 16,
 			colors = { body = "#D94FB0", nose = "#F2F2F2", wing = "#6A4FD9", tail = "#F2F2F2" },
 			blocks = { all = "titanium_2" },
-			note = "제작사 비행기 (무료)",
 		},
 		{
-			frameId = "mid_basic", side = "east", z = 154, fit = 18,
-			parts = { nose = "B", wing = "A", tail = "C" },
+			catalogId = "sweep_jet", frameId = "mid_basic", side = "east", z = 154, fit = 18,
 			blocks = { all = "Iron_2" },
 		},
 		{
-			frameId = "medium_basic", side = "west", z = 72, fit = 24,
-			parts = { nose = "B", wing = "B", tail = "B" },
+			catalogId = "delta_fighter", frameId = "medium_basic", side = "west", z = 66, fit = 22,
 			blocks = { all = "Iron_4" },
 		},
 		{
-			frameId = "large_basic", side = "west", z = 108, fit = 28,
-			parts = { nose = "C", wing = "C", tail = "B" },
+			catalogId = "heavy_cruiser", frameId = "large_basic", side = "west", z = 100, fit = 26,
 			blocks = { all = "titanium_4" },
 		},
 		{
-			frameId = "xlarge_basic", side = "west", z = 148, fit = 32,
+			catalogId = "star_liner", frameId = "xlarge_basic", side = "west", z = 140, fit = 30,
 			blocks = { all = "Gundarium" },
 		},
 	},

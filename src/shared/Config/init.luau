@@ -27,5 +27,6 @@ return {
 	Strata = require(script.Strata),
 	Showcase = require(script.Showcase),
 	Catalog = require(script.Catalog),
+	Community = require(script.Community),
 	Build = require(script.Build),
 }

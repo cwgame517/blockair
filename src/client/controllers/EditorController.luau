@@ -430,8 +430,27 @@ function EditorController:Start()
 		if not state then
 			return
 		end
+		-- 유저 비행기 목록 다시 받기 (공모전에 낸 뒤·산 뒤)
+		local function reloadCommunity()
+			task.spawn(function()
+				local ok, c = pcall(function()
+					return Net.func("GetCommunity"):InvokeServer()
+				end)
+				Picker.SetCommunity(if ok then c else nil)
+			end)
+		end
+		if kind == "submit" then
+			Picker.Confirm("지금 비행기를 공모전에 낼까요?\n일주일에 한 번만 낼 수 있어요.", "내기", function()
+				send({ op = "submit" })
+				reloadCommunity()
+			end)
+			return
+		end
 		local function go()
-			local op = if kind == "basic" then { op = "frame", id = id } elseif kind == "catalog" then { op = "catalog", id = id } else { op = "freeStart" }
+			local op = if kind == "basic" then { op = "frame", id = id }
+				elseif kind == "catalog" then { op = "catalog", id = id }
+				elseif kind == "community" then { op = "community", id = id }
+				else { op = "freeStart" }
 			local r = send(op)
 			if r then
 				Picker.Close()
@@ -451,13 +470,29 @@ function EditorController:Start()
 		end
 		if kind == "catalog" then
 			for _, e in state.catalog or {} do
-				if e.id == id and not e.owned and (e.coins or 0) > 0 then
+				if e.id == id and not e.owned and e.robux == nil and (e.coins or 0) > 0 then
 					Picker.Confirm(`{e.name}을(를) {e.coins} 코인에 살까요?`, "사기", afterWipeCheck)
 					return
 				end
+				-- 로벅스는 로블록스 결제 창이 한 번 묻는다 (결제가 끝나면 서버가 이 비행기로 바꿔 줌)
+			end
+		elseif kind == "community" then
+			local e = Picker.CommunityEntry(id)
+			if e and not e.owned and not e.mine then
+				Picker.Confirm(`{e.name}을(를) {e.price} 코인에 살까요?\n만든 사람에게 코인 일부가 가요.`, "사기", afterWipeCheck)
+				return
 			end
 		end
 		afterWipeCheck()
+	end)
+
+	Picker.NeedCommunity:Connect(function()
+		task.spawn(function()
+			local ok, c = pcall(function()
+				return Net.func("GetCommunity"):InvokeServer()
+			end)
+			Picker.SetCommunity(if ok then c else nil)
+		end)
 	end)
 
 	Panel.Action:Connect(function(name: string, arg: any)

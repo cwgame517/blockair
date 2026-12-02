@@ -5,7 +5,10 @@
 -- 산 비행기는 누구나 채우기·칠하기·무기를 쓰고, 블록 더하기·빼기는 자유 패스, 칸 모양 바꾸기는 모형틀 패스.
 --   frameId: 바탕 틀, parts: 부위 모양, colors: 부위 색
 --   smooth: true 면 기수·날개 앞쪽 끝 칸을 비탈(wedge)로 깎아 매끈하게 (PlaneEdit.catalogDesign)
---   coins: 코인 값 (0 = 무료), robux: 로벅스 전용이면 개발자 상품 번호 (0 이면 "준비 중")
+--   coins: 코인 값 (0 = 무료)
+--   robux: 로벅스 전용이면 화면에 보여 줄 값, productId: 그 개발자 상품 번호 (0 이면 "준비 중")
+--     개발자 상품은 크리에이터 허브 > 내 게임 > 수익 창출 > 개발자 상품 에서 만들고, 값은 거기서 정한 값과 맞춘다.
+--     결제가 끝나면 서버 ProcessReceipt 가 ownedCatalog 에 넣고 바로 저장한다 (EditorService).
 return {
 	LIST = {
 		{
@@ -27,7 +30,7 @@ return {
 			colors = { body = "#2E9E5B", nose = "#F2F2F2", wing = "#8B5A2B", tail = "#2E9E5B" },
 		},
 		{
-			id = "star_liner", name = "스타라이너", frameId = "xlarge_basic", coins = 0, robux = 0, smooth = true,
+			id = "star_liner", name = "스타라이너", frameId = "xlarge_basic", coins = 0, robux = 199, productId = 0, smooth = true,
 			parts = { nose = "B", wing = "B", tail = "C" },
 			colors = { body = "#6A4FD9", nose = "#F2F2F2", wing = "#D94FB0", tail = "#F2F2F2" },
 		},
