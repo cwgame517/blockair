@@ -1,8 +1,10 @@
 --!strict
--- 구름 벽과 구름 바다 (섬 묶음 fix3). 원정 섬·허브 둘 다, 화면 장식이라 내 화면에서만 만든다.
---   구름 벽: 비행 경계(WorldRadius)를 따라 흰 구름 덩어리를 쌓는다. 닿으면 하얀 물결 + "구름 너머로는 못 가요"
---   구름 바다: 섬 아래 흰 구름층 (판 몇 장 + 볼록한 덩어리). 천천히 돈다
---   구름 속(구름 바다 아래, 구름 벽 안)에 카메라가 들어가면 안개가 짙어진다
+-- 하늘 섬의 구름과 경계 효과 (fix9). 원정 섬·허브 둘 다, 화면 장식이라 내 화면에서만 만든다.
+--   구름 바다: 섬 아래 멀리 깔린 흰 구름층 (판 몇 장 + 뭉게구름 무더기). 천천히 돈다
+--   섬 밑동 구름: 섬 아래쪽을 둘러싼 구름 덩어리 (둥둥 떠 있는 느낌)
+--   먼 구름: 경계 바깥 낮은 곳에 드문드문 떠 있는 무더기 (벽처럼 둘러싸지 않음)
+--   경계: 평소엔 안 보이고, 부딪힌 자리에만 6각형 그물(HexFx)이 떴다 사라진다
+--   구름 바다 아래로 카메라가 들어가면 안개가 짙어진다
 -- 수치는 Config/Sky
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -12,6 +14,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
+local HexFx = require(script.Parent.Parent.util.HexFx)
 
 local Sky = Config.Sky
 local Flight = Config.Flight
@@ -24,9 +27,9 @@ local seaPuffs: { BasePart } = {}
 local seaHome: { CFrame } = {}
 local wallR = 0
 local seaY = 0
-local puffSize = 0
+local islandR = 0
+local islandBottom = 0
 local toastLabel: TextLabel? = nil
-local lastFx = 0
 local lastToast = 0
 
 local function cloudPart(size: Vector3, cf: CFrame, color: Color3, transparency: number, round: boolean): Part
@@ -58,23 +61,20 @@ local function shade(base: Color3, rng: Random): Color3
 	return Color3.new(base.R * k, base.G * k, math.min(1, base.B * k + 0.02))
 end
 
-local function buildWall(ceiling: number, rng: Random)
-	local n = Sky.WALL_PUFFS
-	puffSize = 2 * math.pi * wallR / n * Sky.WALL_PUFF_SCALE
-	local step = puffSize * Sky.WALL_ROW_STEP
-	local r = wallR + puffSize * Sky.WALL_OUTSET
-	local row = 0
-	local y = seaY
-	while y < ceiling + step do
-		local offset = if row % 2 == 0 then 0 else 0.5
-		for i = 1, n do
-			local a = (i - 1 + offset + rng:NextNumber(-0.15, 0.15)) / n * math.pi * 2
-			local s = puffSize * rng:NextNumber(0.85, 1.15)
-			local pos = Vector3.new(math.cos(a) * r, y + rng:NextNumber(-0.15, 0.15) * step, math.sin(a) * r)
-			cloudPart(Vector3.new(s, s * 0.8, s), CFrame.new(pos), shade(Sky.WALL_COLOR, rng), 0, true)
+-- 뭉게구름 무더기: 큰 덩어리 하나 둘레에 작은 덩어리 몇 개 (윗면이 볼록볼록하게)
+local function cluster(center: Vector3, size: number, rng: Random, transparency: number, drift: boolean)
+	local n = rng:NextInteger(3, 6)
+	for i = 1, n do
+		local s = if i == 1 then size else size * rng:NextNumber(0.45, 0.8)
+		local off = if i == 1
+			then Vector3.zero
+			else Vector3.new(rng:NextNumber(-0.6, 0.6) * size, rng:NextNumber(-0.05, 0.2) * size, rng:NextNumber(-0.6, 0.6) * size)
+		local cf = CFrame.new(center + off)
+		local p = cloudPart(Vector3.new(s, s * rng:NextNumber(0.4, 0.6), s * rng:NextNumber(0.75, 1.2)), cf, shade(Sky.SEA_COLOR, rng), transparency, true)
+		if drift then
+			table.insert(seaPuffs, p)
+			table.insert(seaHome, cf)
 		end
-		row += 1
-		y += step
 	end
 end
 
@@ -93,16 +93,41 @@ local function buildSea(rng: Random)
 			end
 		end
 	end
-	-- 윗면의 볼록한 덩어리
+	-- 윗면의 뭉게구름 무더기
 	local lo, hi = Sky.SEA_PUFF_SIZE[1], Sky.SEA_PUFF_SIZE[2]
-	for _ = 1, Sky.SEA_PUFFS do
+	for _ = 1, Sky.SEA_CLUSTERS do
 		local a = rng:NextNumber() * math.pi * 2
 		local d = math.sqrt(rng:NextNumber()) * R
 		local s = rng:NextNumber(lo, hi)
-		local cf = CFrame.new(math.cos(a) * d, seaY - s * 0.12, math.sin(a) * d)
-		local p = cloudPart(Vector3.new(s, s * 0.4, s * rng:NextNumber(0.7, 1.2)), cf, shade(Sky.SEA_COLOR, rng), 0, true)
-		table.insert(seaPuffs, p)
-		table.insert(seaHome, cf)
+		cluster(Vector3.new(math.cos(a) * d, seaY - s * 0.1, math.sin(a) * d), s, rng, 0, true)
+	end
+end
+
+-- 섬 밑동을 감싸는 구름 (섬 아래쪽 가장자리 둘레)
+local function buildBelt(rng: Random)
+	if islandR <= 0 then
+		return
+	end
+	local thick = math.max(0 - islandBottom, 20) -- 섬 윗면(Y=0)에서 바닥까지
+	for i = 1, Sky.BELT_PUFFS do
+		local a = (i - 1 + rng:NextNumber(-0.3, 0.3)) / Sky.BELT_PUFFS * math.pi * 2
+		local d = islandR * rng:NextNumber(Sky.BELT_RADIUS[1], Sky.BELT_RADIUS[2])
+		local y = islandBottom + thick * rng:NextNumber(Sky.BELT_HEIGHT[1], Sky.BELT_HEIGHT[2])
+		local s = islandR * rng:NextNumber(Sky.BELT_SIZE[1], Sky.BELT_SIZE[2])
+		local cf = CFrame.new(math.cos(a) * d, y, math.sin(a) * d)
+		cloudPart(Vector3.new(s, s * 0.45, s * rng:NextNumber(0.8, 1.3)), cf, shade(Sky.SEA_COLOR, rng), Sky.BELT_TRANSPARENCY, true)
+	end
+end
+
+-- 멀리 떠 있는 구름 무더기 (경계 바깥, 섬보다 낮게)
+local function buildFar(rng: Random)
+	local top = if islandR > 0 then islandBottom + (0 - islandBottom) * 0.6 else seaY + 80
+	for i = 1, Sky.FAR_CLUSTERS do
+		local a = (i - 1 + rng:NextNumber(-0.4, 0.4)) / Sky.FAR_CLUSTERS * math.pi * 2
+		local d = wallR + rng:NextNumber(Sky.FAR_DISTANCE[1], Sky.FAR_DISTANCE[2])
+		local y = rng:NextNumber(seaY + 20, math.max(top, seaY + 40))
+		local s = rng:NextNumber(Sky.FAR_PUFF_SIZE[1], Sky.FAR_PUFF_SIZE[2])
+		cluster(Vector3.new(math.cos(a) * d, y, math.sin(a) * d), s, rng, 0, false)
 	end
 end
 
@@ -125,7 +150,7 @@ local function startDrift()
 	end)
 end
 
--- 구름 속 안개: 카메라가 구름 바다 아래나 구름 벽 속이면 짙게
+-- 구름 속 안개: 카메라가 구름 바다 아래로 들어가면 짙게
 local function startFog()
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere") or Lighting:WaitForChild("Atmosphere", 10)
 	if not atm or not atm:IsA("Atmosphere") then
@@ -140,8 +165,7 @@ local function startFog()
 			return
 		end
 		local p = cam.CFrame.Position
-		local flat = Vector2.new(p.X, p.Z).Magnitude
-		local now = p.Y < seaY + 2 or flat > wallR + puffSize * (Sky.WALL_OUTSET - 0.35)
+		local now = p.Y < seaY + 2
 		if now == inside then
 			return
 		end
@@ -186,40 +210,19 @@ local function toast(text: string)
 	end)
 end
 
--- 구름 벽에 닿았을 때 하얀 물결 (서바이벌 붕괴 중 빨간 벽은 SurvivalController 가 그림)
+-- 보이지 않는 경계(바깥 벽·천장)에 닿았을 때: 닿은 자리에만 6각형 그물
+-- (서바이벌 붕괴 중 빨간 벽은 SurvivalController 가 빨간 그물로 그림)
 local function onWallHit(at: Vector3, out: Vector3)
-	if out.Y > 0.5 then
-		return -- 천장
+	local ceilingHit = out.Y > 0.5
+	if not ceilingHit then
+		local storm = ReplicatedStorage:GetAttribute("StormRadius") :: number? or 0
+		local world = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or Flight.WORLD_RADIUS
+		if storm > 0 and storm < world then
+			return
+		end
 	end
-	local storm = ReplicatedStorage:GetAttribute("StormRadius") :: number? or 0
-	local world = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or Flight.WORLD_RADIUS
-	if storm > 0 and storm < world then
-		return
-	end
-	local t = os.clock()
-	if t - lastFx < 0.12 then
-		return
-	end
-	lastFx = t
-	local p = Instance.new("Part")
-	p.Shape = Enum.PartType.Cylinder
-	p.Size = Vector3.new(0.4, 8, 8)
-	p.CFrame = CFrame.lookAt(at, at + out) * CFrame.Angles(0, math.pi / 2, 0)
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Material = Enum.Material.Neon
-	p.Color = Color3.fromRGB(235, 245, 255)
-	p.Transparency = 0.3
-	p.Parent = workspace
-	local tw = TweenService:Create(p, TweenInfo.new(0.6), { Size = Vector3.new(0.4, 30, 30), Transparency = 1 })
-	tw.Completed:Connect(function()
-		p:Destroy()
-	end)
-	tw:Play()
-	toast(Sky.WALL_TOAST)
+	HexFx.hit(at, out, Sky.HEX_COLOR)
+	toast(if ceilingHit then Sky.CEILING_TOAST else Sky.WALL_TOAST)
 end
 
 function CloudController:Init(controllers)
@@ -228,7 +231,6 @@ end
 
 function CloudController:Start()
 	local kind = getPlaceKind()
-	local ceiling
 	if kind == "island" then
 		-- 섬 서버가 경계와 구름 높이를 알려 줄 때까지 기다린다
 		while ReplicatedStorage:GetAttribute("CloudSeaY") == nil do
@@ -236,18 +238,21 @@ function CloudController:Start()
 		end
 		seaY = ReplicatedStorage:GetAttribute("CloudSeaY") :: number
 		wallR = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or Flight.WORLD_RADIUS
-		ceiling = Config.Islands.CEILING
+		islandR = ReplicatedStorage:GetAttribute("IslandRadius") :: number? or 0
+		islandBottom = ReplicatedStorage:GetAttribute("IslandBottom") :: number? or seaY
 	else
 		seaY = Sky.HUB_SEA_Y
 		wallR = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or Flight.WORLD_RADIUS
-		ceiling = Flight.CEILING
+		islandR = Sky.HUB_ISLAND_RADIUS -- 공항 섬 크기 (Studio 맵으로 바꾸면 Config/Sky 값도 맞추기)
+		islandBottom = Sky.HUB_ISLAND_BOTTOM
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Clouds"
 	folder.Parent = workspace
 	local rng = Random.new(7)
 	buildSea(rng)
-	buildWall(ceiling, rng)
+	buildBelt(rng)
+	buildFar(rng)
 	startDrift()
 	startFog()
 	FlightController.WallHit:Connect(onWallHit)

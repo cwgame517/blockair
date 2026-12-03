@@ -132,6 +132,8 @@ function IslandService:Init(_services)
 	ReplicatedStorage:SetAttribute("Ceiling", Islands.CEILING)
 	-- 구름 바다 (fix3): 섬 맨 아래보다 조금 아래가 구름 윗면. 그 속으로 조금만 들어가고 더는 못 내려감
 	local seaY = grid.corner.Y - Config.Sky.SEA_BELOW_ISLAND
+	ReplicatedStorage:SetAttribute("IslandRadius", diameter / 2 * Islands.BLOCK_SIZE) -- 섬 밑동 구름 자리 (fix9)
+	ReplicatedStorage:SetAttribute("IslandBottom", grid.corner.Y)
 	ReplicatedStorage:SetAttribute("CloudSeaY", seaY)
 	ReplicatedStorage:SetAttribute("Floor", math.max(Islands.FLOOR, seaY - Config.Sky.SEA_FLOOR_DEPTH))
 
