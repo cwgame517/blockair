@@ -208,7 +208,7 @@ function Widgets.window(gui: ScreenGui, title: string, w: number, h: number, onC
 	return win, body
 end
 
--- 작은 화면(휴대폰) 비율. 화면 높이 560 이상이면 1, 그보다 작으면 줄이되 0.7 아래로는 안 줄인다.
+-- 작은 화면(휴대폰) 비율. 화면 높이 560 이상이면 1, 그보다 작으면 줄이되 0.6 아래로는 안 줄인다.
 -- 테스트: ReplicatedStorage 의 UIScaleTest 속성(/ui 명령)이 있으면 그 값을 쓴다.
 function Widgets.uiScale(): number
 	local test = game:GetService("ReplicatedStorage"):GetAttribute("UIScaleTest")
@@ -217,12 +217,18 @@ function Widgets.uiScale(): number
 	end
 	local cam = workspace.CurrentCamera
 	local h = if cam then cam.ViewportSize.Y else 720
-	return math.clamp(h / 560, 0.7, 1)
+	return math.clamp(h / 560, 0.6, 1)
+end
+
+-- 엄지로 누르는 버튼·스틱 비율: 표시보다 덜 줄인다 (0.6 → 0.8). 너무 작으면 누르기 어려워서
+function Widgets.thumbScale(): number
+	return 1 - (1 - Widgets.uiScale()) * 0.5
 end
 
 -- 화면 전체를 덮는 바탕 틀. 이 안에 넣은 표시들은 작은 화면에서 같은 비율로 함께 작아진다
--- (위치 간격까지 같이 줄어서 휴대폰에서도 배치가 그대로 유지됨). 엄지로 누르는 큰 버튼은 넣지 않는다.
-function Widgets.scaleRoot(gui: Instance): Frame
+-- (위치 간격까지 같이 줄어서 휴대폰에서도 배치가 그대로 유지됨).
+-- thumb = true 면 엄지 버튼용 비율(thumbScale)을 쓴다. 엄지 버튼은 모두 화면 모서리에 붙여 두어야 서로 안 겹친다.
+function Widgets.scaleRoot(gui: Instance, thumb: boolean?): Frame
 	local root = Instance.new("Frame")
 	root.Name = "ScaleRoot"
 	root.BackgroundTransparency = 1
@@ -231,7 +237,7 @@ function Widgets.scaleRoot(gui: Instance): Frame
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
 	local function update()
-		local s = Widgets.uiScale()
+		local s = if thumb then Widgets.thumbScale() else Widgets.uiScale()
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
 	end

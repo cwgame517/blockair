@@ -19,6 +19,7 @@ IslandHUD.TOP_ROW2 = TOP_ROW2
 
 local gui: ScreenGui
 local root: Frame
+local thumbRoot: Frame -- 공격·폭탄 버튼·무기 막대 (엄지 버튼 비율로 줄어듦, 스틱·속도 막대와 같은 비율)
 local strip: Frame
 local levelLabel: TextLabel
 local xpLabel: TextLabel
@@ -79,8 +80,9 @@ function IslandHUD.Mount(playerGui: Instance)
 	gui.IgnoreGuiInset = false
 	gui.Enabled = false
 
-	-- 작은 화면에서 함께 작아지는 바탕 틀 (엄지 버튼인 공격·폭탄·무기 막대는 넣지 않음)
+	-- 작은 화면에서 함께 작아지는 바탕 틀. 엄지 버튼은 덜 줄어드는 틀에 따로
 	root = Widgets.scaleRoot(gui)
+	thumbRoot = Widgets.scaleRoot(gui, true)
 
 	-- 왼쪽 위 한 줄: [Lv·코인] [화물] [HP] [연료] [?]. 화면 가운데를 비워 휴대폰에서도 앞이 잘 보이게
 	-- (예전엔 가운데 위에 4칸을 세로로 쌓아서 시야를 가렸음)
@@ -228,7 +230,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	bombButton.Text = "폭탄"
 	bombButton.Visible = false
 	bombButton.ClipsDescendants = true
-	bombButton.Parent = gui
+	bombButton.Parent = thumbRoot
 	Widgets.corner(bombButton, 42)
 	bombShade = Instance.new("Frame")
 	bombShade.AnchorPoint = Vector2.new(0, 1)
@@ -258,7 +260,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	fireButton.Visible = false
 	fireButton.AutoButtonColor = true
 	fireButton:SetAttribute("AimDrag", true) -- 모바일: 공격 버튼을 누른 채 밀면 조준도 된다 (TouchFlightControls)
-	fireButton.Parent = gui
+	fireButton.Parent = thumbRoot
 	Widgets.corner(fireButton, 48)
 	fireButton.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -284,7 +286,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	Widgets.style(weaponPanel)
 	weaponPanel.BackgroundTransparency = 0.2
 	weaponPanel.Visible = false
-	weaponPanel.Parent = gui
+	weaponPanel.Parent = thumbRoot
 	Widgets.corner(weaponPanel, 10)
 	weaponLabel = Widgets.label(weaponPanel, "", UDim2.fromOffset(184, 20), UDim2.fromOffset(8, 3), 14)
 	weaponBar = Widgets.bar(weaponPanel, UDim2.fromOffset(184, 10), UDim2.fromOffset(8, 27), Color3.fromRGB(255, 200, 80))

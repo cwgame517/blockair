@@ -616,7 +616,8 @@ local function mountButton()
 	button.TextSize = 17
 	button.TextColor3 = Color3.new(1, 1, 1)
 	button.AutoButtonColor = true
-	button.Parent = gui
+	local root = Widgets.scaleRoot(gui) -- 휴대폰에선 함께 작아짐
+	button.Parent = root
 	Widgets.corner(button, 10)
 	Widgets.stroke(button, Widgets.EDGE, 2, 0.3)
 	status = Instance.new("TextLabel")
@@ -629,7 +630,7 @@ local function mountButton()
 	status.TextColor3 = Color3.new(1, 1, 1)
 	status.TextStrokeTransparency = 0.3
 	status.TextXAlignment = Enum.TextXAlignment.Left
-	status.Parent = gui
+	status.Parent = root
 	button.Activated:Connect(function()
 		AutoBotController:SetOn(not on)
 	end)
