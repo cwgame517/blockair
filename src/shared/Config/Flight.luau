@@ -56,6 +56,10 @@ return {
 	-- 충돌 피하기 (비행기는 벽을 뚫지 않고 미끄러진다)
 	PROBE_RADIUS = 3,
 	PROBE_MARGIN = 6,
+	CLIMB_WALL_NY = 0.6, -- 벽의 기울기(법선 Y)가 이보다 작으면 가파른 벽: 막힌 속도를 위로 바꿔 타고 넘어감
+	CLIMB_FACTOR = 0.9, -- 막힌 속도의 몇 배를 위로 바꿀지
+	STUCK_TIME = 0.8, -- 이 시간(초) 넘게 끼어 있으면 위·뒤로 빼냄
+	UNSTICK_SPEED = 30, -- 빼낼 때 위로 가는 속도
 
 	-- 허브 하늘의 경계
 	WORLD_RADIUS = 1400,

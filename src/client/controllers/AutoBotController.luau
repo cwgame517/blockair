@@ -471,6 +471,35 @@ local function keepClear(pos: Vector3, dir: Vector3): Vector3
 	return dir
 end
 
+-- 앞에 벽이 있으면 미리 기수를 든다 (fix7-2). 섬 땅만 검사 (비행기·몹·캐릭터 제외)
+local aheadParams = RaycastParams.new()
+aheadParams.FilterType = Enum.RaycastFilterType.Exclude
+local aheadAt = 0
+local function avoidAhead(root: BasePart, dir: Vector3): Vector3
+	local now = os.clock()
+	if now - aheadAt > 1 then
+		aheadAt = now
+		local list: { Instance } = {}
+		for _, name in { "Planes", "Bots", "Mobs", "FuelCrystals", "Hangars" } do
+			local f = workspace:FindFirstChild(name)
+			if f then
+				table.insert(list, f)
+			end
+		end
+		if player.Character then
+			table.insert(list, player.Character)
+		end
+		aheadParams.FilterDescendantsInstances = list
+	end
+	local speed = root.AssemblyLinearVelocity.Magnitude
+	local look = math.max(40, speed * 1.2)
+	local hit = workspace:Spherecast(root.Position, 4, dir.Unit * look, aheadParams)
+	if hit and math.abs(hit.Normal.Y) < 0.6 then
+		return (flat(dir).Unit + Vector3.new(0, 1.3, 0)).Unit
+	end
+	return dir
+end
+
 -- FlightController 가 매 프레임 부른다. 켜져 있으면 사람 입력 대신 이 명령을 쓴다
 function AutoBotController:GetCommand(_dt: number, state: any, root: BasePart): any?
 	if not on then
@@ -548,6 +577,9 @@ function AutoBotController:GetCommand(_dt: number, state: any, root: BasePart): 
 		end
 	end
 
+	if dir and throttle > Flight.HOVER_ZONE and flat(dir).Magnitude > 1e-3 and now >= unstuckUntil then
+		dir = avoidAhead(root, dir)
+	end
 	if CombatController then
 		CombatController:SetBotTrigger(fire)
 	end
