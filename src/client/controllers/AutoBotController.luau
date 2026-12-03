@@ -1,5 +1,5 @@
 --!strict
--- 오토 봇: 버튼(또는 B 키)을 누르면 내 비행기를 사람 대신 자동으로 조종한다.
+-- 오토 봇: 화면 왼쪽 위 버튼(또는 B 키)을 누르면 내 비행기를 사람 대신 자동으로 조종한다.
 -- 지금은 혼자서 멀티 테스트를 하려고 만든 기능이라 Studio 에서만 버튼이 보인다 (Config.AutoBot).
 --   - 허브: 비행기에 타서 근처를 돌아다닌다
 --   - 원정 섬: 캘 곳으로 날아가 제자리 비행하며 폭탄 → 몹이 오면 싸움 → 화물칸이 차거나 연료·HP 가
@@ -608,8 +608,9 @@ local function mountButton()
 	gui.DisplayOrder = 20
 	button = Instance.new("TextButton")
 	button.Name = "AutoBot"
-	button.AnchorPoint = Vector2.new(1, 0)
-	button.Position = UDim2.new(1, -12, 0, 8)
+	-- 왼쪽 위 (오른쪽 위는 로블록스 플레이어 목록이 가림)
+	button.AnchorPoint = Vector2.new(0, 0)
+	button.Position = UDim2.new(0, 12, 0, 8)
 	button.Size = UDim2.fromOffset(170, 38)
 	button.Font = Enum.Font.GothamBold
 	button.TextSize = 17
@@ -619,15 +620,15 @@ local function mountButton()
 	Widgets.corner(button, 10)
 	Widgets.stroke(button, Widgets.EDGE, 2, 0.3)
 	status = Instance.new("TextLabel")
-	status.AnchorPoint = Vector2.new(1, 0)
-	status.Position = UDim2.new(1, -12, 0, 50)
+	status.AnchorPoint = Vector2.new(0, 0)
+	status.Position = UDim2.new(0, 14, 0, 50)
 	status.Size = UDim2.fromOffset(170, 22)
 	status.BackgroundTransparency = 1
 	status.Font = Enum.Font.GothamBold
 	status.TextSize = 15
 	status.TextColor3 = Color3.new(1, 1, 1)
 	status.TextStrokeTransparency = 0.3
-	status.TextXAlignment = Enum.TextXAlignment.Right
+	status.TextXAlignment = Enum.TextXAlignment.Left
 	status.Parent = gui
 	button.Activated:Connect(function()
 		AutoBotController:SetOn(not on)

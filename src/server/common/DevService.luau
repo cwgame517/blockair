@@ -41,7 +41,7 @@
 --   ── 에디터 새 구조 ──
 --   /pass         (허브) 자유 패스(블록 더하기·빼기) 켜기/끄기   /shapepass 모형틀 패스   /palettepass 팔레트 패스   /allpass 셋 다
 --   ── 오토 봇 (테스트용 자동 조종) ──
---   /autobot      내 오토 봇 켜기/끄기 (화면 오른쪽 위 버튼·B 키와 같음)
+--   /autobot      내 오토 봇 켜기/끄기 (화면 왼쪽 위 버튼·B 키와 같음)
 --   /autobot all  나 말고 접속한 모두의 오토 봇 켜기 (창 4개를 띄우고 한 창에서 입력)
 --   /autobot off  모두의 오토 봇 끄기
 local Players = game:GetService("Players")
