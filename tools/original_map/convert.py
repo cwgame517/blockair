@@ -46,6 +46,11 @@ OUT_DIR = pathlib.Path(__file__).resolve().parent / "out"
 
 PAINT_FIRST_ID = 100  # 섬 칸 번호 100~199 = 원작 색 블록 (몸통 1~36, 보물 211~ 과 겹치지 않음)
 GROUND_KEYS = {"grass", "dirt", "sand", "stone"}  # 원작 땅 (자동 찾기에서 건축물로 치지 않음)
+EXTRA_GROUND: set = set()  # --ground 로 더 정한 원작 번호 (예: 도시맵의 검은 바닥 219)
+
+
+def is_ground(num, key):
+    return key in GROUND_KEYS or num in EXTRA_GROUND
 
 
 # ---------------------------------------------------------------- 원작 파일 읽기
@@ -161,7 +166,7 @@ def structures(blocks, keys, min_cells=200):
 
     build = np.zeros(256, dtype=bool)
     for num, key in keys.items():
-        if key not in GROUND_KEYS and key != "air":
+        if not is_ground(num, key) and key != "air":
             build[num] = True
     mask = build[blocks]
     seen = np.zeros_like(mask)
@@ -377,10 +382,12 @@ def main():
     ap.add_argument("--pick", type=int, default=1, help="자동 찾기에서 몇 번째로 큰 건축물 (기본 1)")
     ap.add_argument("--keep-ground", action="store_true", help="--crop 범위의 땅(잔디·흙·모래·돌)도 같이 가져옴")
     ap.add_argument("--max-treasure", type=int, default=12, help="보물 칸(금광석·보석)을 최대 몇 개 남길지 (기본 12)")
+    ap.add_argument("--ground", type=int, nargs="*", default=[], help="땅으로 칠 원작 번호 더 (예: 도시 검은 바닥 219)")
     ap.add_argument("--info", action="store_true", help="맵 정보만 보여 주고 끝")
     ap.add_argument("--no-preview", action="store_true")
     a = ap.parse_args()
 
+    EXTRA_GROUND.update(a.ground)
     doc, blocks = load_map(a.map)
     lut, keys, paints, ids = load_tables()
     size, height = blocks.shape[0], blocks.shape[2]
@@ -408,7 +415,7 @@ def main():
         if not a.keep_ground:
             ground = np.zeros(256, dtype=bool)
             for num, key in keys.items():
-                ground[num] = key in GROUND_KEYS
+                ground[num] = is_ground(num, key)
             part[ground[part]] = 0
         note = f"x {x0}~{x1}, z {z0}~{z1}"
     else:
@@ -425,14 +432,14 @@ def main():
     lo_y = int(nzc[:, 2].min())
     ground = np.zeros(256, dtype=bool)
     for num, key in keys.items():
-        ground[num] = key in GROUND_KEYS
+        ground[num] = is_ground(num, key)
     gmask = ground[blocks]
     tops = []
     for x, z, y in nzc[nzc[:, 2] == lo_y]:
-        col = np.nonzero(gmask[x, z])[0]
+        col = np.nonzero(gmask[x, z, : lo_y + 8])[0]  # 건축물 바닥 근처의 땅만 (위쪽 땅 블록 장식은 무시)
         if len(col):
             tops.append(int(col.max()))
-    bury = max(0, (max(tops) + 1 - lo_y) // a.shrink) if tops and not a.keep_ground else 0
+    bury = max(0, (int(np.median(tops)) + 1 - lo_y) // a.shrink) if tops and not a.keep_ground else 0
     part = lut[part]  # 원작 번호 → 섬 칸 번호
     vox = trim(shrink(trim(part), a.shrink, a.fill))
     treasure_ids = {i for k, i in ids.items() if k in ("goldOre", "gem", "bigGem")}

@@ -27,7 +27,7 @@ function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Gr
 	local W = math.ceil(diameter / chunk) * chunk
 	local D = W
 	local H = Islands.HEIGHT
-	local lm = Landmark.current()
+	local lm = Landmark.current(seed)
 	if lm then
 		H = math.max(H, Landmark.neededHeight(lm)) -- 키 큰 건축물이 들어가도록 섬 공간을 높인다
 	end

@@ -96,13 +96,27 @@ function Landmark.load(name: string): Data?
 	return data
 end
 
--- 지금 설정(Config.Islands.LANDMARK)의 랜드마크. 빈 문자열이면 nil
-function Landmark.current(): Data?
-	local name = Config.Islands.LANDMARK
-	if not name or name == "" then
+-- 이 섬(씨앗)의 랜드마크 이름. Config.Islands.LANDMARK 가 있으면 그것, 비었으면 LANDMARKS 목록에서 씨앗으로 고름.
+-- "none" 이면 랜드마크 없음
+function Landmark.pick(seed: number): string?
+	local Islands = Config.Islands
+	local name = Islands.LANDMARK
+	if name == "none" then
 		return nil
 	end
-	return Landmark.load(name)
+	if name == "" then
+		local list = Islands.LANDMARKS
+		if #list == 0 then
+			return nil
+		end
+		name = list[seed % #list + 1]
+	end
+	return name
+end
+
+function Landmark.current(seed: number): Data?
+	local name = Landmark.pick(seed)
+	return if name then Landmark.load(name) else nil
 end
 
 -- 이 랜드마크를 올리려면 섬 공간 높이가 얼마나 필요한지 (칸)

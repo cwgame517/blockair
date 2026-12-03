@@ -33,8 +33,17 @@ return {
 	CLIFF_WOBBLE = 0.25, -- 절벽 아랫선이 울퉁불퉁한 정도 (0~0.5)
 	TREES_PER_96 = 9, -- 지름 96 섬 기준 나무 수
 	-- 원작 건축물(랜드마크): 섬 가운데에 올린다. Config/Landmarks/<이름> (tools/original_map/convert.py 로 만듦).
-	-- "BigTree" = 큰나무 초원맵의 큰나무 절반 크기, "BigTreeFull" = 원래 크기, "" = 없음
-	LANDMARK = "BigTree",
+	-- LANDMARK 를 비워 두면 LANDMARKS 에서 섬 씨앗으로 하나 고른다 (테마가 생기면 테마별로).
+	-- 하나만 보고 싶으면 이름을 적는다 (예: "Pyramid"). "none" = 랜드마크 없음
+	LANDMARK = "",
+	LANDMARKS = {
+		"BigTree", -- 큰나무 초원맵 큰나무 (절반 크기. 원래 크기는 "BigTreeFull")
+		"OrangeTree", -- 절벽맵 주황 나무
+		"Pyramid", -- 큰집맵 보라 피라미드
+		"Palace", -- 궁전 (화산.bytes 안에 있던 흰 궁전의 본관)
+		"CityTower", -- 도시맵 초록 유리 건물
+		"SnowMountain", -- 설산맵 눈 덮인 산
+	},
 
 	-- 깊이(표면에서 몇 칸 아래)별 바탕 블록. 위에서부터 차례로 맞는 첫 줄을 쓴다.
 	LAYERS = {
