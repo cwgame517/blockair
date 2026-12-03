@@ -1,5 +1,6 @@
 --!strict
--- 안내 문구 상자 (8단계): 화면 위쪽 가운데(레벨 상자 아래). "1/5  할 일" + 조작 도움말 한 줄.
+-- 안내 문구 상자 (8단계): 허브는 위쪽 가운데(레벨 상자 아래), 섬은 아래 가운데(속도 막대 위, fix8).
+-- "1/5  할 일" + 조작 도움말 한 줄.
 local TweenService = game:GetService("TweenService")
 
 local Widgets = require(script.Parent.components.Widgets)
@@ -27,7 +28,7 @@ function TutorialPanel.Mount(playerGui: Instance)
 	box.Size = UDim2.new(1, -32, 0, 70)
 	box.BackgroundColor3 = Color3.fromRGB(35, 55, 95)
 	box.BackgroundTransparency = 0.1
-	box.Parent = gui
+	box.Parent = Widgets.scaleRoot(gui) -- 휴대폰에서 함께 작아짐
 	Widgets.corner(box, 14)
 	Widgets.style(box)
 	Widgets.stroke(box, Widgets.GOLD, 2, 0.2)
@@ -49,15 +50,19 @@ function TutorialPanel.Mount(playerGui: Instance)
 	gui.Parent = playerGui
 end
 
--- 허브: 위쪽 가운데 (레벨 상자 아래). 섬: 위쪽 가운데가 HP·연료로 차 있어 왼쪽 가운데
+-- 허브: 위쪽 가운데 (레벨 상자 아래).
+-- 섬: 아래 가운데, 속도 막대 바로 위 (fix8). 왼쪽은 상태 줄·깊이 막대, 가운데는 비워 둔다.
+-- 휴대폰에서도 왼쪽 스틱과 오른쪽 공격 버튼 사이에 들어가는 폭.
 function TutorialPanel.SetPlace(kind: string)
 	if kind == "island" then
-		box.AnchorPoint = Vector2.new(0, 0.5)
-		basePos = UDim2.new(0, 10, 0.42, 0)
-		box.Size = UDim2.new(0.45, 0, 0, 84)
-		limit.MaxSize = Vector2.new(360, 84)
+		Widgets.fullScreen(gui) -- 아래 테두리 기준 (스틱·버튼과 같은 기준)
+		box.AnchorPoint = Vector2.new(0.5, 1)
+		basePos = UDim2.new(0.5, 0, 1, -86)
+		box.Size = UDim2.new(1, -32, 0, 70)
+		limit.MaxSize = Vector2.new(300, 70)
 		subLabel.TextWrapped = true
-		subLabel.Size = UDim2.new(1, -76, 0, 36)
+		subLabel.Size = UDim2.new(1, -76, 0, 26)
+		subLabel.TextSize = 13
 	else
 		box.AnchorPoint = Vector2.new(0.5, 0)
 		basePos = UDim2.new(0.5, 0, 0, 100)
@@ -71,7 +76,7 @@ function TutorialPanel.Show(step: number, total: number, text: string, sub: stri
 	subLabel.Text = sub or ""
 	if not gui.Enabled then
 		gui.Enabled = true
-		box.Position = basePos - UDim2.fromOffset(0, 30)
+		box.Position = basePos + UDim2.fromOffset(0, if box.AnchorPoint.Y == 1 then 30 else -30)
 		TweenService:Create(box, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Position = basePos }):Play()
 	end
 end

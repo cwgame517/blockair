@@ -1,5 +1,5 @@
 --!strict
--- 지층 깊이 막대 (섬 묶음 fix3): 화면 왼쪽에 표면·중간층·심층 세 칸.
+-- 지층 깊이 막대 (섬 묶음 fix3): 화면 왼쪽(상태 줄 아래)에 표면·중간층·심층 세 칸.
 -- 폭탄이 떨어질 자리의 깊이에 ▶ 표시가 내려가고, 그 층에서 나오는 블록 아이콘 몇 개를 옆에 보여 준다.
 -- 글 설명 없이 "깊이 팔수록 좋은 블록"을 눈으로 알게 하는 장치.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,7 +10,7 @@ local Widgets = require(script.Parent.components.Widgets)
 
 local DepthGauge = {}
 
-local SEG_H = 46
+local SEG_H = 42
 local SEG_W = 64
 local DEEP_VIEW = 30 -- 심층 칸은 이 깊이까지를 막대 끝으로 본다
 
@@ -55,7 +55,8 @@ end
 function DepthGauge.Mount(gui: Instance)
 	root = Instance.new("Frame")
 	root.Name = "DepthGauge"
-	root.Position = UDim2.new(0, 14, 0.5, -60) -- 「? 조작법」 버튼 아래, 모바일 스틱 위
+	-- 왼쪽, 메뉴 줄 바로 아래 (fix8, SetTop 으로 맞춤). 휴대폰에서도 모바일 스틱보다 위에서 끝난다
+	root.Position = UDim2.fromOffset(12, 84)
 	root.Size = UDim2.fromOffset(220, SEG_H * #Strata.zones)
 	root.BackgroundTransparency = 1
 	root.Visible = false
@@ -98,6 +99,11 @@ function DepthGauge.Mount(gui: Instance)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Padding = UDim.new(0, 0)
 	list.Parent = iconBox
+end
+
+-- top = 메뉴 줄 바로 아래 y (바탕 틀 단위). 제목 글자 자리만큼 띄운다
+function DepthGauge.SetTop(top: number)
+	root.Position = UDim2.fromOffset(12, top + 24)
 end
 
 function DepthGauge.SetLevel(lv: number)

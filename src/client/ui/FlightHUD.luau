@@ -7,6 +7,7 @@ local Widgets = require(script.Parent.components.Widgets)
 local FlightHUD = {}
 
 local gui: ScreenGui
+local panelGui: ScreenGui -- 속도 막대·안내 글자·조작법 버튼 (작은 화면에서 함께 작아짐)
 local aimMark: Frame
 local noseMark: Frame
 local speedLabel: TextLabel
@@ -47,19 +48,28 @@ function FlightHUD.Mount(playerGui: Instance)
 	aimStroke = aimMark:FindFirstChildOfClass("UIStroke") :: UIStroke
 	noseMark = ring(gui, 12, Widgets.GOLD, 3)
 
+	-- 조준점처럼 3D 위치에 붙는 표시는 gui(화면 전체 기준), 나머지 표시는 작아지는 바탕 틀에 둔다
+	panelGui = Instance.new("ScreenGui")
+	panelGui.Name = "FlightHUDPanels"
+	panelGui.ResetOnSpawn = false
+	panelGui.Enabled = false
+	Widgets.fullScreen(panelGui)
+	local root = Widgets.scaleRoot(panelGui)
+
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.fromOffset(240, 46)
+	panel.Size = UDim2.fromOffset(220, 42)
 	panel.AnchorPoint = Vector2.new(0.5, 1)
-	panel.Position = UDim2.new(0.5, 0, 1, -20)
+	panel.Position = UDim2.new(0.5, 0, 1, -12)
 	panel.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(panel)
 	panel.BackgroundTransparency = 0.3
-	panel.Parent = gui
+	panel.Parent = root
 	Widgets.corner(panel, 10)
-	speedLabel = Widgets.label(panel, "속도 0", UDim2.fromOffset(220, 20), UDim2.fromOffset(10, 4), 16)
-	speedBar = Widgets.bar(panel, UDim2.fromOffset(220, 10), UDim2.fromOffset(10, 28), Widgets.ACCENT)
+	speedLabel = Widgets.label(panel, "속도 0", UDim2.fromOffset(200, 18), UDim2.fromOffset(10, 4), 15)
+	speedBar = Widgets.bar(panel, UDim2.fromOffset(200, 8), UDim2.fromOffset(10, 26), Widgets.ACCENT)
 
-	hint = Widgets.label(gui, "마우스·WASD: 방향   Shift/Ctrl: 속도   F: 내리기", UDim2.fromOffset(900, 20), UDim2.new(0.5, -450, 1, -92), 15)
+	-- PC 조작 안내: 속도 막대 바로 위 (섬 안내 상자는 그 위)
+	hint = Widgets.label(root, "마우스·WASD: 방향   Shift/Ctrl: 속도   F: 내리기", UDim2.fromOffset(900, 20), UDim2.new(0.5, -450, 1, -80), 14)
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextStrokeTransparency = 0.5
 
@@ -71,15 +81,15 @@ function FlightHUD.Mount(playerGui: Instance)
 	hangarMark.TextStrokeTransparency = 0.2
 	hangarMark.Visible = false
 
-	-- 제자리 비행에 들어가면 잠깐 뜨는 글자 (모바일에도 보이게 화면 가운데)
-	hoverPop = Widgets.label(gui, "제자리 비행  ·  폭탄은 바로 아래로", UDim2.fromOffset(420, 32), UDim2.new(0.5, -210, 0.5, 60), 22)
+	-- 제자리 비행에 들어가면 잠깐 뜨는 글자 (모바일에도 보이게 화면 가운데, 2.5초만)
+	hoverPop = Widgets.label(root, "제자리 비행  ·  폭탄은 바로 아래로", UDim2.fromOffset(420, 32), UDim2.new(0.5, -210, 0.5, 60), 22)
 	hoverPop.TextXAlignment = Enum.TextXAlignment.Center
 	hoverPop.TextColor3 = Color3.fromRGB(140, 230, 255)
 	hoverPop.TextStrokeTransparency = 0.3
 	hoverPop.Visible = false
 
 	-- 조작법 버튼 (왼쪽 가운데). 누르면 PC·모바일 조작 그림 창 (PC 는 H 키)
-	helpButton = Widgets.button(gui, "? 조작법", Widgets.PANEL, UDim2.fromOffset(96, 40), UDim2.new(0, 10, 0.5, -120), 16) -- 허브 랭킹·상점 버튼 위
+	helpButton = Widgets.button(root, "? 조작법", Widgets.PANEL, UDim2.fromOffset(96, 40), UDim2.new(0, 10, 0.5, -120), 16) -- 허브 랭킹·상점 버튼 위
 	helpButton.BackgroundTransparency = 0.2
 	helpButton.Activated:Connect(function()
 		if helpCallback then
@@ -88,6 +98,7 @@ function FlightHUD.Mount(playerGui: Instance)
 	end)
 
 	gui.Parent = playerGui
+	panelGui.Parent = playerGui
 end
 
 -- 조작법 버튼을 누르면 부를 함수
@@ -136,10 +147,12 @@ function FlightHUD.Show()
 	hoverPopToken += 1
 	hoverPop.Visible = false
 	gui.Enabled = true
+	panelGui.Enabled = true
 end
 
 function FlightHUD.Hide()
 	gui.Enabled = false
+	panelGui.Enabled = false
 end
 
 -- 화면 좌표(픽셀)와 보이는지 여부를 받아 표시를 옮긴다

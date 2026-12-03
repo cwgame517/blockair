@@ -102,11 +102,31 @@ function UIController:Start()
 			hud.SetFuel(f.tank, f.reserve, f.gliding, f.towIn)
 		end)
 		-- 섬 묶음 (fix3): 격납고 블록 판, 지층 깊이 막대, 처음 얻은 블록 NEW 알림
-		local islandGui = playerGui:WaitForChild("IslandHUD")
+		-- 작은 화면에서 함께 작아지도록 IslandHUD 의 바탕 틀에 붙인다 (fix8)
+		local islandRoot = hud.GetRoot()
 		local blocks = require(ui:WaitForChild("HangarBlocks") :: ModuleScript) :: any
-		blocks.Mount(islandGui)
+		blocks.Mount(islandRoot)
 		local gauge = require(ui:WaitForChild("DepthGauge") :: ModuleScript) :: any
-		gauge.Mount(islandGui)
+		gauge.Mount(islandRoot)
+		if hud.TopBelow then
+			gauge.SetTop(hud.TopBelow)
+		end
+		hud.LayoutChanged = gauge.SetTop
+		-- 「? 조작법」 버튼은 섬에선 왼쪽 위 상태 줄 맨 끝의 작은 「?」 (화면 왼쪽 가운데를 비우려고)
+		task.spawn(function()
+			local FlightHUD = require(ui:WaitForChild("FlightHUD") :: ModuleScript) :: any
+			local help = FlightHUD.GetHelpButton()
+			while not help do
+				task.wait(0.1)
+				help = FlightHUD.GetHelpButton()
+			end
+			help.Text = "?"
+			help.TextSize = 22
+			help.Size = UDim2.fromOffset(42, 46)
+			help.Position = UDim2.new()
+			help.LayoutOrder = 99
+			help.Parent = hud.GetStrip()
+		end)
 		game:GetService("RunService").RenderStepped:Connect(function()
 			gauge.Set(if FlightController:IsFlying() then MiningController.AimDepth else nil)
 		end)

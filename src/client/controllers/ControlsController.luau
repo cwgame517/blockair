@@ -25,6 +25,7 @@ local SPEED_NEEDED = 0.2 -- 속도 레버를 이만큼(누적) 움직여 보면 
 
 local doneBits: number? = nil -- 서버에서 받기 전엔 nil (그동안은 안 띄움)
 local gui: ScreenGui
+local root: Frame -- 말풍선이 붙는 바탕 틀 (휴대폰에서 함께 작아짐)
 type Bubble = { frame: Frame, label: TextLabel, bit: number }
 local bubbles: { Bubble } = {}
 
@@ -46,19 +47,21 @@ end
 
 local function bubble(bit: number): Bubble
 	local f = Instance.new("Frame")
-	f.AutomaticSize = Enum.AutomaticSize.X
-	f.Size = UDim2.fromOffset(0, 40)
+	f.AutomaticSize = Enum.AutomaticSize.XY -- 두 줄 글도 되게
+	f.Size = UDim2.fromOffset(0, 0)
 	f.BackgroundColor3 = Color3.fromRGB(35, 55, 95)
 	f.BackgroundTransparency = 0.05
 	f.Visible = false
-	f.Parent = gui
+	f.Parent = root
 	Widgets.corner(f, 12)
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 12)
 	pad.PaddingRight = UDim.new(0, 12)
+	pad.PaddingTop = UDim.new(0, 9)
+	pad.PaddingBottom = UDim.new(0, 9)
 	pad.Parent = f
-	local l = Widgets.label(f, "", UDim2.fromScale(0, 1), UDim2.new(), 17)
-	l.AutomaticSize = Enum.AutomaticSize.X
+	local l = Widgets.label(f, "", UDim2.fromOffset(0, 0), UDim2.new(), 17)
+	l.AutomaticSize = Enum.AutomaticSize.XY
 	l.TextColor3 = Color3.new(1, 1, 1)
 	l.Parent = f
 	Widgets.pulse(f, true) -- 금색 테두리가 반짝임
@@ -72,8 +75,10 @@ local function place(b: Bubble, obj: GuiObject?, fallback: UDim2, anchor: Vector
 	if obj and obj.Visible and obj.AbsoluteSize.X > 0 then
 		local p = obj.AbsolutePosition
 		local s = obj.AbsoluteSize
+		local k = Widgets.uiScale() -- 말풍선은 작아지는 바탕 틀 안이라 픽셀을 그 단위로 바꾼다
+		local o = root.AbsolutePosition
 		b.frame.AnchorPoint = Vector2.new(anchor.X, 1)
-		b.frame.Position = UDim2.fromOffset(p.X + s.X * anchor.X, p.Y - 8 - (lift or 0))
+		b.frame.Position = UDim2.fromOffset((p.X - o.X + s.X * anchor.X) / k, (p.Y - o.Y - 8 - (lift or 0)) / k)
 	else
 		b.frame.AnchorPoint = anchor
 		b.frame.Position = fallback
@@ -156,8 +161,9 @@ local function update()
 	attackB.frame.Visible = onIsland() and not has(BIT_ATTACK)
 	if attackB.frame.Visible then
 		if touch then
-			attackB.label.Text = "빨강 = 적 공격   주황 = 폭탄으로 블록 캐기"
-			place(attackB, findButton("Fire"), UDim2.new(1, -220, 1, -190), Vector2.new(1, 1), 56) -- 무기 막대 위
+			-- 두 줄로 좁게, 무기 막대 위 오른쪽 끝 맞춤 (한 줄일 땐 「허브로 귀환」 버튼과 겹쳤음)
+			attackB.label.Text = "빨강 = 적 공격\n주황 = 폭탄으로 블록 캐기"
+			place(attackB, findButton("WeaponPanel"), UDim2.new(1, -106, 1, -170), Vector2.new(1, 1))
 		else
 			attackB.label.Text = "클릭·E = 적 공격   Space = 폭탄으로 블록 캐기"
 			place(attackB, nil, UDim2.new(1, -24, 1, -190), Vector2.new(1, 1))
@@ -176,6 +182,8 @@ function ControlsController:Start()
 	gui.Name = "ControlHints"
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 6
+	Widgets.fullScreen(gui) -- 스틱·버튼 화면과 같은 기준이어야 말풍선이 버튼 옆에 정확히 붙음
+	root = Widgets.scaleRoot(gui)
 	gui.Parent = playerGui
 	dirB = bubble(BIT_DIR)
 	speedB = bubble(BIT_SPEED)

@@ -18,6 +18,8 @@ TouchFlightControls.ExitPressed = Signal.new()
 local STICK_SIZE = 150
 local KNOB_SIZE = 64
 local SLIDER_W, SLIDER_H = 64, 170
+local EDGE = 26 -- 화면 옆 테두리와 간격
+local EDGE_B = 20 -- 화면 아래 테두리와 간격
 
 local exitButton: TextButton? = nil
 local dragInput: any = nil -- 화면 드래그 조준 중인 손가락 (InputObject) 또는 "mouse2"
@@ -45,11 +47,12 @@ end
 local function updateStick(pos: Vector3)
 	local center = stickBase.AbsolutePosition + stickBase.AbsoluteSize / 2
 	local offset = Vector2.new(pos.X, pos.Y) - center
-	local radius = STICK_SIZE / 2
+	local radius = stickBase.AbsoluteSize.X / 2 -- 화면 픽셀 (작은 화면에선 스틱이 줄어 있음)
 	if offset.Magnitude > radius then
 		offset = offset.Unit * radius
 	end
-	knob.Position = UDim2.new(0.5, offset.X, 0.5, offset.Y)
+	local k = stickBase.AbsoluteSize.X / STICK_SIZE -- 줄어든 비율만큼 나눠야 손가락을 따라감
+	knob.Position = UDim2.new(0.5, offset.X / k, 0.5, offset.Y / k)
 	local v = offset / radius
 	if v.Magnitude < Flight.STICK_DEAD_ZONE then
 		v = Vector2.zero
@@ -69,16 +72,19 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	gui.ResetOnSpawn = false
 	gui.Enabled = false
 	gui.DisplayOrder = 5
+	Widgets.fullScreen(gui) -- 화면 끝 기준: 휴대폰에서 스틱·슬라이더를 테두리에 붙임 (fix8-3)
+	-- 작은 화면(휴대폰)에선 스틱·슬라이더도 함께 줄인다 (fix8-2). 안 줄이면 가운데로 몰려 시야를 가림
+	local root = Widgets.scaleRoot(gui, true)
 
 	stickBase = Instance.new("Frame")
 	stickBase.Name = "Stick"
 	stickBase.Size = UDim2.fromOffset(STICK_SIZE, STICK_SIZE)
 	stickBase.AnchorPoint = Vector2.new(0, 1)
-	stickBase.Position = UDim2.new(0, 40, 1, -30)
+	stickBase.Position = UDim2.new(0, EDGE, 1, -EDGE_B)
 	stickBase.BackgroundColor3 = Color3.new(0, 0, 0)
 	stickBase.BackgroundTransparency = 0.6
 	stickBase.Active = true
-	stickBase.Parent = gui
+	stickBase.Parent = root
 	Widgets.corner(stickBase, STICK_SIZE // 2)
 
 	knob = Instance.new("Frame")
@@ -94,12 +100,12 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	slider.Name = "Throttle"
 	slider.Size = UDim2.fromOffset(SLIDER_W, SLIDER_H)
 	slider.AnchorPoint = Vector2.new(1, 1)
-	slider.Position = UDim2.new(1, -40, 1, -30)
+	slider.Position = UDim2.new(1, -EDGE, 1, -EDGE_B)
 	slider.BackgroundColor3 = Color3.new(0, 0, 0)
 	slider.BackgroundTransparency = 0.6
 	slider.ClipsDescendants = true
 	slider.Active = true
-	slider.Parent = gui
+	slider.Parent = root
 	Widgets.corner(slider, 14)
 
 	fill = Instance.new("Frame")
@@ -114,7 +120,7 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	sliderLabel = Widgets.label(slider, "", UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0, 6), 16)
 	sliderLabel.TextXAlignment = Enum.TextXAlignment.Center
 	sliderLabel.ZIndex = 2
-	local caption = Widgets.label(gui, "속도", UDim2.fromOffset(SLIDER_W, 20), UDim2.new(1, -40 - SLIDER_W, 1, -30 - SLIDER_H - 24), 15)
+	local caption = Widgets.label(root, "속도", UDim2.fromOffset(SLIDER_W, 20), UDim2.new(1, -EDGE - SLIDER_W, 1, -EDGE_B - SLIDER_H - 24), 15)
 	caption.TextXAlignment = Enum.TextXAlignment.Center
 	caption.TextStrokeTransparency = 0.5
 
@@ -128,7 +134,7 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	exit.TextSize = 18
 	exit.TextColor3 = Color3.new(1, 1, 1)
 	exit.Text = "내리기"
-	exit.Parent = gui
+	exit.Parent = root
 	Widgets.corner(exit, 10)
 	exitButton = exit
 	exit.Activated:Connect(function()

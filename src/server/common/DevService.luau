@@ -44,6 +44,8 @@
 --   /autobot      내 오토 봇 켜기/끄기 (화면 왼쪽 위 버튼·B 키와 같음)
 --   /autobot all  나 말고 접속한 모두의 오토 봇 켜기 (창 4개를 띄우고 한 창에서 입력)
 --   /autobot off  모두의 오토 봇 끄기
+--   ── 전투 UI (휴대폰 시야) ──
+--   /ui 0.7       화면 표시 크기를 휴대폰처럼 0.7배로 (PC 에서 휴대폰 배치 미리 보기). /ui 0 이면 자동
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -297,6 +299,9 @@ local function onChat(player: Player, message: string)
 	elseif cmd == "rank" then
 		LeaderboardService:Refresh(player)
 		print("[Dev] 랭킹 다시 읽기 (랭킹 창을 다시 열어 보세요)")
+	elseif cmd == "ui" then
+		ReplicatedStorage:SetAttribute("UIScaleTest", if n and n > 0 then math.clamp(n, 0.4, 1.5) else nil)
+		print(`[Dev] 화면 표시 크기 {if n and n > 0 then n else "자동"}`)
 	elseif cmd == "perf" then
 		Net.event("PerfToggle"):FireClient(player)
 		print(`[Dev] {PerfService:Report()}`)

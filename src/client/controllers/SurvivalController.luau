@@ -101,17 +101,26 @@ local function mount()
 	gui.DisplayOrder = 5
 	gui.Enabled = false
 
-	-- 위: 시간 (가운데 레벨 패널 오른쪽)
+	Widgets.fullScreen(gui)
+	local root = Widgets.scaleRoot(gui) -- 휴대폰에서 함께 작아짐 (fix8)
+
+	-- 위 가운데 둘째 줄: 시간 (왼쪽 위 상태 줄 아래, 가운데는 비움)
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.fromOffset(190, 62)
-	panel.Position = UDim2.new(0.5, 140, 0, 8)
+	panel.Size = UDim2.fromOffset(190, 58)
+	panel.AnchorPoint = Vector2.new(0.5, 0)
+	panel.Position = UDim2.new(0.5, 0, 0, 60)
 	panel.BackgroundColor3 = Color3.fromRGB(60, 20, 24)
 	panel.BackgroundTransparency = 0.15
-	panel.Parent = gui
+	panel.Parent = root
 	Widgets.corner(panel, 12)
+	-- 메뉴 줄 바로 아래 (섬 상태 줄은 메뉴 줄 안에 있음)
+	Widgets.onLayout(function()
+		local _, _, _, y1 = Widgets.topbar()
+		panel.Position = UDim2.new(0.5, 0, 0, (y1 + 8) / Widgets.uiScale())
+	end)
 	timeLabel = Widgets.label(panel, "서바이벌 15:00", UDim2.new(1, -20, 0, 28), UDim2.fromOffset(10, 4), 22)
 	timeLabel.TextColor3 = Color3.fromRGB(255, 220, 200)
-	phaseLabel = Widgets.label(panel, "", UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 34), 14)
+	phaseLabel = Widgets.label(panel, "", UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 32), 14)
 	phaseLabel.TextColor3 = Color3.fromRGB(255, 190, 170)
 
 	-- 가운데: 큰 글씨 (다시 나가기·관전)

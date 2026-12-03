@@ -208,4 +208,146 @@ function Widgets.window(gui: ScreenGui, title: string, w: number, h: number, onC
 	return win, body
 end
 
+-- 작은 화면(휴대폰) 비율. 화면 높이 560 이상이면 1, 그보다 작으면 줄이되 0.6 아래로는 안 줄인다.
+-- 테스트: ReplicatedStorage 의 UIScaleTest 속성(/ui 명령)이 있으면 그 값을 쓴다.
+function Widgets.uiScale(): number
+	local test = game:GetService("ReplicatedStorage"):GetAttribute("UIScaleTest")
+	if type(test) == "number" and test > 0 then
+		return test
+	end
+	local cam = workspace.CurrentCamera
+	local h = if cam then cam.ViewportSize.Y else 720
+	return math.clamp(h / 560, 0.6, 1)
+end
+
+-- 엄지로 누르는 버튼·스틱 비율: 표시보다 덜 줄인다 (0.6 → 0.8). 너무 작으면 누르기 어려워서
+function Widgets.thumbScale(): number
+	return 1 - (1 - Widgets.uiScale()) * 0.5
+end
+
+-- 기기 안전 영역의 좌우 여백 (화면 픽셀, 한쪽). 아이폰 가로의 카메라 섬·둥근 모서리 자리.
+-- 기기 안전 영역만 쓰는 빈 ScreenGui 하나의 크기로 잰다 (iOS 가로는 좌우 여백이 같음)
+local probe: ScreenGui? = nil
+local function getProbe(): ScreenGui?
+	if probe then
+		return probe
+	end
+	local player = game:GetService("Players").LocalPlayer
+	local pg = player and player:FindFirstChildOfClass("PlayerGui")
+	if not pg then
+		return nil
+	end
+	local g = Instance.new("ScreenGui")
+	g.Name = "SafeAreaProbe"
+	g.ResetOnSpawn = false
+	pcall(function()
+		(g :: any).ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	end)
+	g.Parent = pg
+	probe = g
+	return g
+end
+
+function Widgets.sideSafe(): number
+	local g = getProbe()
+	local cam = workspace.CurrentCamera
+	if not g or not cam or g.AbsoluteSize.X <= 0 then
+		return 0
+	end
+	return math.max(0, (cam.ViewportSize.X - g.AbsoluteSize.X) / 2)
+end
+
+local function isFullScreen(gui: Instance): boolean
+	local ok, v = pcall(function()
+		return (gui :: any).ScreenInsets
+	end)
+	return ok and v == Enum.ScreenInsets.None
+end
+
+-- 화면 전체를 덮는 바탕 틀. 이 안에 넣은 표시들은 작은 화면에서 같은 비율로 함께 작아진다
+-- (위치 간격까지 같이 줄어서 휴대폰에서도 배치가 그대로 유지됨).
+-- thumb = true 면 엄지 버튼용 비율(thumbScale)을 쓴다. 엄지 버튼은 모두 화면 모서리에 붙여 두어야 서로 안 겹친다.
+-- gui 가 fullScreen 이면 좌우 기기 안전 여백만큼 안쪽에 놓인다 (위·아래는 화면 끝 그대로, 위 좌표 = 화면 좌표).
+function Widgets.scaleRoot(gui: Instance, thumb: boolean?): Frame
+	local safe = Instance.new("Frame")
+	safe.Name = "SafeSides"
+	safe.BackgroundTransparency = 1
+	safe.Size = UDim2.fromScale(1, 1)
+	safe.Parent = gui
+	local root = Instance.new("Frame")
+	root.Name = "ScaleRoot"
+	root.BackgroundTransparency = 1
+	root.Size = UDim2.fromScale(1, 1)
+	root.Parent = safe
+	local scale = Instance.new("UIScale")
+	scale.Parent = root
+	local function update()
+		local s = if thumb then Widgets.thumbScale() else Widgets.uiScale()
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		local side = if isFullScreen(gui) then Widgets.sideSafe() else 0
+		safe.Position = UDim2.fromOffset(side, 0)
+		safe.Size = UDim2.new(1, -2 * side, 1, 0)
+	end
+	Widgets.onLayout(update)
+	pcall(function()
+		gui:GetPropertyChangedSignal("ScreenInsets"):Connect(update)
+	end)
+	return root
+end
+
+-- 화면 끝까지 쓰기 (fix8-5): 로블록스 안전 여백을 끄고 화면 끝 기준으로 둔다.
+-- 좌우 기기 안전 영역(아이폰 카메라 섬)은 scaleRoot 가 알아서 피한다. 위쪽 메뉴 줄은 Widgets.topbar() 로 피한다.
+-- 섬 화면은 모두 이 기준을 써야 위치 계산이 서로 맞는다.
+function Widgets.fullScreen(gui: ScreenGui)
+	gui.IgnoreGuiInset = true
+	pcall(function()
+		(gui :: any).ScreenInsets = Enum.ScreenInsets.None
+	end)
+end
+
+-- 로블록스 메뉴 줄에서 개발자가 써도 되는 칸 (화면 픽셀): 왼쪽 x, 위 y, 오른쪽 x, 아래 y(=메뉴 줄 아래 끝)
+function Widgets.topbar(): (number, number, number, number)
+	local GuiService = game:GetService("GuiService")
+	local ok, r = pcall(function()
+		return (GuiService :: any).TopbarInset :: Rect
+	end)
+	if ok and r and r.Height > 0 then
+		return r.Min.X, r.Min.Y, r.Max.X, r.Max.Y
+	end
+	local inset = GuiService:GetGuiInset()
+	local cam = workspace.CurrentCamera
+	local w = if cam then cam.ViewportSize.X else 1280
+	return 140, 0, w - 12, math.max(inset.Y, 36)
+end
+
+-- 메뉴 줄·화면 크기·기기 안전 영역·/ui 테스트 값이 바뀔 때마다 fn 을 부른다 (처음에도 한 번)
+function Widgets.onLayout(fn: () -> ())
+	local GuiService = game:GetService("GuiService")
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fn)
+	end)
+	local camConn: RBXScriptConnection? = nil
+	local function hook()
+		if camConn then
+			camConn:Disconnect()
+		end
+		local cam = workspace.CurrentCamera
+		if cam then
+			camConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(fn)
+		end
+	end
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		hook()
+		fn()
+	end)
+	game:GetService("ReplicatedStorage"):GetAttributeChangedSignal("UIScaleTest"):Connect(fn)
+	local g = getProbe()
+	if g then
+		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(fn)
+	end
+	hook()
+	fn()
+end
+
 return Widgets

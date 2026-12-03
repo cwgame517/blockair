@@ -1,7 +1,8 @@
 --!strict
 -- 하늘 섬 UI: 레벨·코인, 화물칸 게이지("화물 32/50"), 비행기 HP, 연료(5단계), 격납고 수리 막대, 알림,
 -- 내려 있을 때 "비행기 타기"·"허브로" 버튼, 날 때 폭탄 버튼(재장전 표시), 공격 버튼·무기 막대(6단계), 보스 HP 막대.
--- 디자인은 8단계에서 다듬는다.
+-- 배치 (전투 UI 묶음 fix8): 화면 가운데는 비운다. 상태는 왼쪽 위 한 줄, 잠깐 뜨는 것은 위 가운데 둘째 줄,
+-- 엄지 버튼만 아래. 휴대폰처럼 작은 화면은 Widgets.scaleRoot 로 함께 작아진다.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -9,10 +10,17 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Widgets = require(script.Parent.components.Widgets)
 
 local IslandHUD = {}
+IslandHUD.TopBelow = nil :: number? -- 메뉴 줄 바로 아래 y (바탕 틀 단위)
+IslandHUD.LayoutChanged = nil :: ((number) -> ())? -- 그 값이 바뀌면 부름 (깊이 막대)
 
 local RED = Color3.fromRGB(255, 110, 110)
+local CELL_H = 46 -- 왼쪽 위 상태 칸 높이
+local STRIP_W = 150 + 124 * 3 + 42 + 6 * 4 -- 상태 줄 전체 폭 (날 때)
 
 local gui: ScreenGui
+local root: Frame
+local thumbRoot: Frame -- 공격·폭탄 버튼·무기 막대 (엄지 버튼 비율로 줄어듦, 스틱·속도 막대와 같은 비율)
+local strip: Frame
 local levelLabel: TextLabel
 local xpLabel: TextLabel
 local coinLabel: TextLabel
@@ -69,88 +77,94 @@ function IslandHUD.Mount(playerGui: Instance)
 	gui = Instance.new("ScreenGui")
 	gui.Name = "IslandHUD"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
 	gui.Enabled = false
+	Widgets.fullScreen(gui) -- 화면 끝 기준 (휴대폰에서 좌우 여백 없이 테두리에 붙임)
 
-	-- 가운데 위: 레벨·코인·XP (왼쪽 위는 채팅창, 오른쪽 위는 순위표 자리)
-	local panel = Instance.new("Frame")
-	panel.Size = UDim2.fromOffset(260, 84)
-	panel.AnchorPoint = Vector2.new(0.5, 0)
-	panel.Position = UDim2.new(0.5, 0, 0, 8)
-	panel.BackgroundColor3 = Widgets.PANEL
-	Widgets.style(panel)
-	panel.BackgroundTransparency = 0.15
-	panel.Parent = gui
-	Widgets.corner(panel, 12)
+	-- 작은 화면에서 함께 작아지는 바탕 틀. 엄지 버튼은 덜 줄어드는 틀에 따로
+	root = Widgets.scaleRoot(gui)
+	thumbRoot = Widgets.scaleRoot(gui, true)
 
-	levelLabel = Widgets.label(panel, "Lv 1", UDim2.fromOffset(120, 28), UDim2.fromOffset(14, 8), 22)
-	coinLabel = Widgets.label(panel, "0", UDim2.fromOffset(110, 28), UDim2.fromOffset(136, 8), 20)
+	-- 맨 위 로블록스 메뉴 줄 안, 오른쪽 끝에 붙인 한 줄: [Lv·코인] [화물] [HP] [연료] [?] (fix8-5, 오른쪽·위 정렬)
+	-- 화면 가운데를 비워 휴대폰에서도 앞이 잘 보이게 (예전엔 가운데 위에 4칸을 세로로 쌓아서 시야를 가렸음)
+	strip = Instance.new("Frame")
+	strip.Name = "StatusStrip"
+	strip.AnchorPoint = Vector2.new(1, 0) -- 오른쪽 끝 기준 (HP·연료가 숨으면 왼쪽이 줄어듦)
+	strip.Position = UDim2.fromOffset(8, 6)
+	strip.Size = UDim2.fromOffset(0, CELL_H)
+	strip.AutomaticSize = Enum.AutomaticSize.X
+	strip.BackgroundTransparency = 1
+	strip.Parent = root
+	local stripScale = Instance.new("UIScale") -- 메뉴 줄 높이·폭에 맞추는 추가 비율
+	stripScale.Parent = strip
+	local stripLayout = Instance.new("UIListLayout")
+	stripLayout.FillDirection = Enum.FillDirection.Horizontal
+	stripLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	stripLayout.Padding = UDim.new(0, 6)
+	stripLayout.Parent = strip
+
+	local function cell(order: number, w: number): Frame
+		local f = Instance.new("Frame")
+		f.Size = UDim2.fromOffset(w, CELL_H)
+		f.BackgroundColor3 = Widgets.PANEL
+		f.BackgroundTransparency = 0.25
+		f.LayoutOrder = order
+		f.Parent = strip
+		Widgets.style(f)
+		Widgets.corner(f, 10)
+		return f
+	end
+
+	local lvCell = cell(1, 150)
+	levelLabel = Widgets.label(lvCell, "Lv 1", UDim2.fromOffset(60, 20), UDim2.fromOffset(10, 4), 17)
+	coinLabel = Widgets.label(lvCell, "0", UDim2.fromOffset(84, 20), UDim2.fromOffset(56, 4), 15)
 	coinLabel.TextXAlignment = Enum.TextXAlignment.Right
 	coinLabel.TextColor3 = Widgets.GOLD
-	xpBar = Widgets.bar(panel, UDim2.fromOffset(232, 12), UDim2.fromOffset(14, 44), Widgets.ACCENT)
-	xpLabel = Widgets.label(panel, "0 / 100 XP", UDim2.fromOffset(232, 18), UDim2.fromOffset(14, 60), 13)
+	xpBar = Widgets.bar(lvCell, UDim2.fromOffset(130, 7), UDim2.fromOffset(10, 28), Widgets.ACCENT)
+	-- XP 숫자는 막대 위에 아주 작게 (자리를 아끼려고 따로 줄을 두지 않음)
+	xpLabel = Widgets.label(lvCell, "0 / 100 XP", UDim2.fromOffset(130, 10), UDim2.fromOffset(10, 36), 9)
 	xpLabel.TextColor3 = Color3.fromRGB(180, 195, 220)
+	xpLabel.TextXAlignment = Enum.TextXAlignment.Right
 
-	-- 그 아래: 화물칸
-	local cargo = Instance.new("Frame")
-	cargo.Size = UDim2.fromOffset(260, 46)
-	cargo.AnchorPoint = Vector2.new(0.5, 0)
-	cargo.Position = UDim2.new(0.5, 0, 0, 98)
-	cargo.BackgroundColor3 = Widgets.PANEL
-	Widgets.style(cargo)
-	cargo.BackgroundTransparency = 0.15
-	cargo.Parent = gui
-	Widgets.corner(cargo, 12)
-	cargoLabel = Widgets.label(cargo, "화물 0/50", UDim2.fromOffset(232, 20), UDim2.fromOffset(14, 4), 16)
-	cargoBar = Widgets.bar(cargo, UDim2.fromOffset(232, 12), UDim2.fromOffset(14, 27), Color3.fromRGB(190, 140, 80))
+	local cargoCell = cell(2, 124)
+	cargoLabel = Widgets.label(cargoCell, "화물 0/50", UDim2.fromOffset(108, 20), UDim2.fromOffset(10, 4), 15)
+	cargoBar = Widgets.bar(cargoCell, UDim2.fromOffset(104, 7), UDim2.fromOffset(10, 28), Color3.fromRGB(190, 140, 80))
 
-	-- 그 아래: 비행기 HP (날 때만)
-	hpPanel = Instance.new("Frame")
-	hpPanel.Size = UDim2.fromOffset(260, 30)
-	hpPanel.AnchorPoint = Vector2.new(0.5, 0)
-	hpPanel.Position = UDim2.new(0.5, 0, 0, 150)
-	hpPanel.BackgroundColor3 = Widgets.PANEL
-	Widgets.style(hpPanel)
-	hpPanel.BackgroundTransparency = 0.15
+	-- 비행기 HP (날 때만)
+	hpPanel = cell(3, 124)
 	hpPanel.Visible = false
-	hpPanel.Parent = gui
-	Widgets.corner(hpPanel, 10)
-	hpLabel = Widgets.label(hpPanel, "HP", UDim2.fromOffset(90, 30), UDim2.fromOffset(12, 0), 14)
-	hpBar = Widgets.bar(hpPanel, UDim2.fromOffset(150, 12), UDim2.fromOffset(98, 9), Color3.fromRGB(90, 210, 110))
+	hpLabel = Widgets.label(hpPanel, "HP", UDim2.fromOffset(108, 20), UDim2.fromOffset(10, 4), 15)
+	hpBar = Widgets.bar(hpPanel, UDim2.fromOffset(104, 7), UDim2.fromOffset(10, 28), Color3.fromRGB(90, 210, 110))
 
-	-- 그 아래: 연료 (날 때만). "연료 63%  저장 +40%"
-	fuelPanel = Instance.new("Frame")
-	fuelPanel.Size = UDim2.fromOffset(260, 30)
-	fuelPanel.AnchorPoint = Vector2.new(0.5, 0)
-	fuelPanel.Position = UDim2.new(0.5, 0, 0, 186)
-	fuelPanel.BackgroundColor3 = Widgets.PANEL
-	Widgets.style(fuelPanel)
-	fuelPanel.BackgroundTransparency = 0.15
+	-- 연료 (날 때만). "연료 63%"
+	fuelPanel = cell(4, 124)
 	fuelPanel.Visible = false
-	fuelPanel.Parent = gui
-	Widgets.corner(fuelPanel, 10)
-	fuelLabel = Widgets.label(fuelPanel, "연료", UDim2.fromOffset(110, 30), UDim2.fromOffset(12, 0), 13)
-	fuelBar = Widgets.bar(fuelPanel, UDim2.fromOffset(130, 12), UDim2.fromOffset(118, 9), Color3.fromRGB(255, 170, 60))
+	fuelLabel = Widgets.label(fuelPanel, "연료", UDim2.fromOffset(108, 20), UDim2.fromOffset(10, 4), 15)
+	fuelLabel.TextScaled = true
+	local fuelText = Instance.new("UITextSizeConstraint")
+	fuelText.MaxTextSize = 15
+	fuelText.Parent = fuelLabel
+	fuelBar = Widgets.bar(fuelPanel, UDim2.fromOffset(104, 7), UDim2.fromOffset(10, 28), Color3.fromRGB(255, 170, 60))
 
-	-- 가운데: 격납고 수리 막대 (3초 동안 차오름)
+	-- 위 가운데 둘째 줄: 격납고 수리 막대 (3초 동안 차오름). 왼쪽 위 줄 아래라 휴대폰에서도 안 겹침
 	repairPanel = Instance.new("Frame")
-	repairPanel.Size = UDim2.fromOffset(240, 54)
-	repairPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-	repairPanel.Position = UDim2.fromScale(0.5, 0.62)
+	repairPanel.Size = UDim2.fromOffset(220, 46)
+	repairPanel.AnchorPoint = Vector2.new(0.5, 0)
+	repairPanel.Position = UDim2.new(0.5, 0, 0, 60)
 	repairPanel.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(repairPanel)
 	repairPanel.BackgroundTransparency = 0.15
 	repairPanel.Visible = false
-	repairPanel.Parent = gui
+	repairPanel.Parent = root
 	Widgets.corner(repairPanel, 12)
-	local repairLabel = Widgets.label(repairPanel, "수리 중...", UDim2.fromOffset(216, 22), UDim2.fromOffset(12, 4), 17)
+	local repairLabel = Widgets.label(repairPanel, "수리 중...", UDim2.fromOffset(196, 20), UDim2.fromOffset(12, 3), 15)
 	repairLabel.TextXAlignment = Enum.TextXAlignment.Center
-	repairBar = Widgets.bar(repairPanel, UDim2.fromOffset(216, 14), UDim2.fromOffset(12, 32), Color3.fromRGB(90, 220, 255))
+	repairBar = Widgets.bar(repairPanel, UDim2.fromOffset(196, 10), UDim2.fromOffset(12, 28), Color3.fromRGB(90, 220, 255))
 
-	toast = Widgets.label(gui, "", UDim2.fromOffset(520, 48), UDim2.new(0.5, -260, 0, 240), 26)
+	-- 알림: 위 가운데 셋째 줄 (잠깐 떴다 사라짐)
+	toast = Widgets.label(root, "", UDim2.fromOffset(480, 48), UDim2.new(0.5, -240, 0, 114), 24)
 	toast.TextXAlignment = Enum.TextXAlignment.Center
 	toast.TextWrapped = true -- 레벨업 해금 문구처럼 긴 알림은 두 줄로
-	toast.Size = UDim2.fromOffset(520, 64)
+	toast.Size = UDim2.fromOffset(480, 60)
 	toast.TextColor3 = Widgets.GOLD
 	toast.TextTransparency = 1
 	toast.TextStrokeTransparency = 1
@@ -161,7 +175,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	buttons.AnchorPoint = Vector2.new(0.5, 1)
 	buttons.Position = UDim2.new(0.5, 0, 1, -20)
 	buttons.BackgroundTransparency = 1
-	buttons.Parent = gui
+	buttons.Parent = root
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -180,16 +194,17 @@ function IslandHUD.Mount(playerGui: Instance)
 	end)
 
 	-- 날 때 격납고 안에 있으면: 허브로 버튼 (원정 섬에서는 내리기가 없어서 여기서만 돌아감)
-	hangarHome = button(gui, "허브로 귀환", Color3.fromRGB(60, 150, 220), 0)
+	-- 아래 가운데 (안내 상자보다 위)
+	hangarHome = button(root, "허브로 귀환", Color3.fromRGB(60, 150, 220), 0)
 	hangarHome.AnchorPoint = Vector2.new(0.5, 1)
-	hangarHome.Position = UDim2.new(0.5, 0, 1, -128)
+	hangarHome.Position = UDim2.new(0.5, 0, 1, -156)
 	hangarHome.Size = UDim2.fromOffset(170, 50)
 	hangarHome.Visible = false
 	-- 격납고에 멈췄을 때 출발 방법 안내
 	hangarHint = Instance.new("TextLabel")
 	hangarHint.Name = "HangarHint"
 	hangarHint.AnchorPoint = Vector2.new(0.5, 1)
-	hangarHint.Position = UDim2.new(0.5, 0, 1, -184)
+	hangarHint.Position = UDim2.new(0.5, 0, 1, -212)
 	hangarHint.Size = UDim2.fromOffset(360, 26)
 	hangarHint.BackgroundTransparency = 1
 	hangarHint.Font = Enum.Font.GothamBold
@@ -198,7 +213,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	hangarHint.TextStrokeTransparency = 0.4
 	hangarHint.Text = "격납고에 정지! 속도를 올리거나 앞으로 가면 출발"
 	hangarHint.Visible = false
-	hangarHint.Parent = gui
+	hangarHint.Parent = root
 	hangarHome.Activated:Connect(function()
 		if homeCallback then
 			homeCallback()
@@ -210,7 +225,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	bombButton.Name = "Bomb"
 	bombButton.Size = UDim2.fromOffset(84, 84)
 	bombButton.AnchorPoint = Vector2.new(1, 1)
-	bombButton.Position = UDim2.new(1, -124, 1, -30)
+	bombButton.Position = UDim2.new(1, -106, 1, -20) -- 속도 슬라이더(오른쪽 26+64) 왼쪽
 	bombButton.BackgroundColor3 = Color3.fromRGB(230, 120, 50)
 	bombButton.Font = Widgets.FONT
 	bombButton.TextSize = 20
@@ -218,7 +233,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	bombButton.Text = "폭탄"
 	bombButton.Visible = false
 	bombButton.ClipsDescendants = true
-	bombButton.Parent = gui
+	bombButton.Parent = thumbRoot
 	Widgets.corner(bombButton, 42)
 	bombShade = Instance.new("Frame")
 	bombShade.AnchorPoint = Vector2.new(0, 1)
@@ -239,7 +254,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	fireButton.Name = "Fire"
 	fireButton.Size = UDim2.fromOffset(96, 96)
 	fireButton.AnchorPoint = Vector2.new(1, 1)
-	fireButton.Position = UDim2.new(1, -220, 1, -24)
+	fireButton.Position = UDim2.new(1, -200, 1, -16)
 	fireButton.BackgroundColor3 = Color3.fromRGB(220, 60, 70)
 	fireButton.Font = Widgets.FONT
 	fireButton.TextSize = 22
@@ -248,7 +263,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	fireButton.Visible = false
 	fireButton.AutoButtonColor = true
 	fireButton:SetAttribute("AimDrag", true) -- 모바일: 공격 버튼을 누른 채 밀면 조준도 된다 (TouchFlightControls)
-	fireButton.Parent = gui
+	fireButton.Parent = thumbRoot
 	Widgets.corner(fireButton, 48)
 	fireButton.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -267,31 +282,32 @@ function IslandHUD.Mount(playerGui: Instance)
 
 	-- 공격·폭탄 버튼 위: 무기 이름과 과열·탄창 막대
 	weaponPanel = Instance.new("Frame")
+	weaponPanel.Name = "WeaponPanel"
 	weaponPanel.Size = UDim2.fromOffset(200, 44)
 	weaponPanel.AnchorPoint = Vector2.new(1, 1)
-	weaponPanel.Position = UDim2.new(1, -124, 1, -128)
+	weaponPanel.Position = UDim2.new(1, -106, 1, -116)
 	weaponPanel.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(weaponPanel)
 	weaponPanel.BackgroundTransparency = 0.2
 	weaponPanel.Visible = false
-	weaponPanel.Parent = gui
+	weaponPanel.Parent = thumbRoot
 	Widgets.corner(weaponPanel, 10)
 	weaponLabel = Widgets.label(weaponPanel, "", UDim2.fromOffset(184, 20), UDim2.fromOffset(8, 3), 14)
 	weaponBar = Widgets.bar(weaponPanel, UDim2.fromOffset(184, 10), UDim2.fromOffset(8, 27), Color3.fromRGB(255, 200, 80))
 
-	-- 맨 위 가운데 아래쪽: 보스 HP (보스가 있을 때만)
+	-- 위 가운데 둘째 줄: 보스 HP (보스가 있을 때만). 예전엔 화면 가운데 가까이(310)라 시야를 가렸음
 	bossPanel = Instance.new("Frame")
-	bossPanel.Size = UDim2.fromOffset(360, 44)
+	bossPanel.Size = UDim2.fromOffset(340, 42)
 	bossPanel.AnchorPoint = Vector2.new(0.5, 0)
-	bossPanel.Position = UDim2.new(0.5, 0, 0, 310)
+	bossPanel.Position = UDim2.new(0.5, 0, 0, 60)
 	bossPanel.BackgroundColor3 = Color3.fromRGB(60, 20, 20)
 	bossPanel.BackgroundTransparency = 0.15
 	bossPanel.Visible = false
-	bossPanel.Parent = gui
+	bossPanel.Parent = root
 	Widgets.corner(bossPanel, 10)
-	bossLabel = Widgets.label(bossPanel, "", UDim2.fromOffset(340, 20), UDim2.fromOffset(10, 2), 15)
+	bossLabel = Widgets.label(bossPanel, "", UDim2.fromOffset(320, 20), UDim2.fromOffset(10, 2), 15)
 	bossLabel.TextXAlignment = Enum.TextXAlignment.Center
-	bossBar = Widgets.bar(bossPanel, UDim2.fromOffset(340, 12), UDim2.fromOffset(10, 26), Color3.fromRGB(230, 70, 60))
+	bossBar = Widgets.bar(bossPanel, UDim2.fromOffset(320, 12), UDim2.fromOffset(10, 25), Color3.fromRGB(230, 70, 60))
 
 	-- 자동 입고 때 화면을 어둡게
 	fade = Instance.new("Frame")
@@ -302,6 +318,27 @@ function IslandHUD.Mount(playerGui: Instance)
 	fade.ZIndex = 50
 	fade.Parent = gui
 
+	-- 메뉴 줄 위치에 맞춰 상태 줄을 넣고, 위쪽 표시들은 메뉴 줄 바로 아래로
+	Widgets.onLayout(function()
+		local s = Widgets.uiScale()
+		local x0, y0, x1, y1 = Widgets.topbar()
+		local side = Widgets.sideSafe() -- 바탕 틀은 좌우 기기 안전 여백만큼 안쪽에서 시작
+		x1 = math.min(x1, workspace.CurrentCamera.ViewportSize.X - side)
+		local barH = y1 - y0
+		local extra = math.min(1, (barH - 8) / (CELL_H * s), (x1 - x0 - 12) / (STRIP_W * s))
+		extra = math.max(extra, 0.5)
+		stripScale.Scale = extra
+		strip.Position = UDim2.fromOffset((x1 - side - 8) / s, (y0 + (barH - CELL_H * s * extra) / 2) / s)
+		local below = (y1 + 8) / s -- 메뉴 줄 바로 아래 (바탕 틀 단위)
+		repairPanel.Position = UDim2.new(0.5, 0, 0, below)
+		bossPanel.Position = UDim2.new(0.5, 0, 0, below)
+		toast.Position = UDim2.new(0.5, -240, 0, below + 54)
+		IslandHUD.TopBelow = below
+		if IslandHUD.LayoutChanged then
+			IslandHUD.LayoutChanged(below)
+		end
+	end)
+
 	gui.Parent = playerGui
 end
 
@@ -311,6 +348,16 @@ function IslandHUD.Fade(seconds: number)
 	task.delay(seconds + 1, function()
 		TweenService:Create(fade, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
 	end)
+end
+
+-- 작은 화면에서 함께 작아지는 바탕 틀 (격납고 블록 판·깊이 막대가 여기 붙음)
+function IslandHUD.GetRoot(): Frame
+	return root
+end
+
+-- 왼쪽 위 상태 줄 (맨 끝에 「?」 조작법 버튼을 붙임)
+function IslandHUD.GetStrip(): Frame
+	return strip
 end
 
 function IslandHUD.OnFly(fn: () -> ())
@@ -390,7 +437,7 @@ end
 -- 연료: tank 0~1, gliding 활공 중 (reserve 는 7단계부터 안 씀, 늘 0)
 function IslandHUD.SetFuel(tank: number, _reserve: number, gliding: boolean, towIn: number?)
 	local pct = math.floor(tank * 100 + 0.5)
-	local text = if gliding then `연료 0%  자동 입고 {towIn or 0}초` else `연료 {pct}%`
+	local text = if gliding then `자동 입고 {towIn or 0}초` else `연료 {pct}%`
 	fuelLabel.Text = text
 	fuelBar.set(tank)
 	local low = tank < Config.Fuel.LOW_WARN
@@ -431,7 +478,7 @@ function IslandHUD.SetCargo(count: number, cap: number)
 	cargoLabel.TextColor3 = if full then Widgets.GOLD else Color3.new(1, 1, 1)
 	cargoBar.fill.BackgroundColor3 = if full then Widgets.GOLD else Color3.fromRGB(190, 140, 80)
 	if full then
-		cargoLabel.Text ..= "  가득!"
+		cargoLabel.Text ..= " 가득!"
 	end
 end
 
