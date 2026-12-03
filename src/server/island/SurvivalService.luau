@@ -31,6 +31,7 @@ local MobService: any
 local ExpeditionService: any
 local ProgressService: any
 local DataService: any
+local BeginnerService: any
 
 type Score = {
 	score: number,
@@ -640,6 +641,9 @@ end
 
 -- 서바이벌 경기 시작 (텔레포트 데이터, 또는 Studio /survival). 이미 하는 중이면 처음부터 다시
 function SurvivalService:StartMatch()
+	if BeginnerService then
+		BeginnerService:Stop() -- Studio: 첫 섬에서 /survival
+	end
 	active = true
 	ended = false
 	decided = true
@@ -840,10 +844,20 @@ local function decideMode(player: Player)
 			return player:GetJoinData()
 		end)
 		local data = ok and join and join.TeleportData
-		mode = if type(data) == "table" and data.mode == "survival" then "survival" else "coop"
+		local m = type(data) == "table" and data.mode
+		mode = if m == "survival" or m == "beginner" then m else "coop"
+	elseif mode == "coop" and Config.Beginner.STUDIO_AUTO then
+		-- Studio: 레벨이 낮으면 허브처럼 첫 섬으로 (fix10)
+		DataService:Wait(player)
+		local d = DataService:Get(player)
+		if d and d.level <= Config.Beginner.MAX_LEVEL then
+			mode = "beginner"
+		end
 	end
 	if mode == "survival" then
 		SurvivalService:StartMatch()
+	elseif mode == "beginner" and BeginnerService then
+		BeginnerService:Begin()
 	end
 	print(`[Survival] 이 섬의 모드: {mode}`)
 end
@@ -857,6 +871,7 @@ function SurvivalService:Init(services)
 	ExpeditionService = services.ExpeditionService
 	ProgressService = services.ProgressService
 	DataService = services.DataService
+	BeginnerService = services.BeginnerService
 	ReplicatedStorage:SetAttribute("Mode", "coop")
 	ReplicatedStorage:SetAttribute("PvP", false)
 

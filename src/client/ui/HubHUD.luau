@@ -3,6 +3,7 @@
 local TweenService = game:GetService("TweenService")
 
 local Widgets = require(script.Parent.components.Widgets)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local HubHUD = {}
 
@@ -24,6 +25,7 @@ local sideButtons: Frame
 local editorCallback: (() -> ())? = nil
 local flying = false
 local editing = false
+local modeLabels: { [string]: { TextLabel } } = {} -- 모드 버튼 [제목, 설명] (첫 섬이면 협동 버튼 글을 바꿈, fix10)
 
 local function button(parent: Instance, text: string, color: Color3, order: number): TextButton
 	local b = Instance.new("TextButton")
@@ -166,6 +168,7 @@ function HubHUD.Mount(playerGui: Instance)
 		st.TextXAlignment = Enum.TextXAlignment.Center
 		st.TextWrapped = true
 		st.TextColor3 = Color3.fromRGB(235, 240, 250)
+		modeLabels[mode] = { t, st }
 		b.Activated:Connect(function()
 			modePanel.Visible = false
 			if sortieCallback then
@@ -266,8 +269,18 @@ local function comma(n: number): string
 	return (out:gsub("^,", ""))
 end
 
+local COOP_TEXT = { "협동", "몹을 함께 물리치고 블록 캐기\n격추돼도 화물 그대로" }
+local FIRST_TEXT = { "첫 섬", "혼자 연습하는 섬 · 친구는 같이 가요\n레벨 3부터 협동 섬이 열려요" }
+
 function HubHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number })
 	levelLabel.Text = `Lv {stats.level}`
+	-- 첫 섬 (fix10): 레벨이 낮으면 협동 버튼이 「첫 섬」
+	local coop = modeLabels.coop
+	if coop then
+		local text = if stats.level <= Config.Beginner.MAX_LEVEL then FIRST_TEXT else COOP_TEXT
+		coop[1].Text = text[1]
+		coop[2].Text = text[2]
+	end
 	coinLabel.Text = comma(stats.coins) .. " 코인"
 	if stats.xpToNext <= 0 then
 		xpLabel.Text = "최고 레벨"

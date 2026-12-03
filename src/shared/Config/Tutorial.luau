@@ -7,7 +7,7 @@ return {
 	STEPS = {
 		[1] = { place = "hub", text = "아래 「비행기 타기」를 눌러 보세요", pc = "(PC는 F 키)", highlight = "fly" },
 		[2] = { place = "hub", text = "하늘을 날아 보세요!", pc = "마우스나 W·A·S·D로 방향, Shift 빠르게", touch = "왼쪽 스틱으로 방향, 오른쪽 막대로 속도" },
-		[3] = { place = "hub", text = "이제 첫 원정! 「출격」 → 「협동」을 누르세요", pc = "날고 있으면 F 키로 먼저 내려요", touch = "날고 있으면 「내리기」를 먼저 눌러요", highlight = "sortie" },
+		[3] = { place = "hub", text = "이제 첫 원정! 「출격」 → 「첫 섬」을 누르세요", pc = "날고 있으면 F 키로 먼저 내려요", touch = "날고 있으면 「내리기」를 먼저 눌러요", highlight = "sortie" },
 		[4] = { place = "island", text = "섬 위에서 속도를 줄이고 폭탄으로 블록을 캐요", pc = "Ctrl로 느리게, Space 폭탄", touch = "속도 막대를 내리고 「폭탄」 버튼" },
 		[5] = { place = "island", text = "캔 블록은 격납고에 맡겨야 내 것이 돼요", pc = "화면의 격납고 표시를 따라가요", touch = "화면의 격납고 표시를 따라가요" },
 	},

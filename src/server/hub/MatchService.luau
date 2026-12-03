@@ -273,6 +273,107 @@ local function leaveQueue(player: Player): boolean
 	return true
 end
 
+-- ── 첫 섬 (fix10): 레벨 2 이하의 협동 출격. 같은 서버의 친구에게 같이 가기를 묻는다 ──
+local Bg = Config.Beginner
+type Invite = { friends: { Player }, answered: { [Player]: boolean }, accepted: { Player } }
+local invites: { [Player]: Invite } = {} -- 초대한 사람 → 초대
+
+local function isFriend(a: Player, b: Player): boolean
+	if RunService:IsStudio() and Bg.STUDIO_ALL_FRIENDS then
+		return true
+	end
+	local ok, yes = pcall(function()
+		return a:IsFriendsWith(b.UserId)
+	end)
+	return ok and yes == true
+end
+
+local function invitedBy(friend: Player): Player?
+	for host, inv in invites do
+		if table.find(inv.friends, friend) then
+			return host
+		end
+	end
+	return nil
+end
+
+local function sendBeginner(player: Player)
+	local friends = {}
+	for _, p in Players:GetPlayers() do
+		if p ~= player and not invites[p] and not invitedBy(p) and isFriend(player, p) then
+			table.insert(friends, p)
+		end
+	end
+	if #friends == 0 then
+		TravelService:Send(player, "island", { mode = "beginner" })
+		return
+	end
+	local inv: Invite = { friends = friends, answered = {}, accepted = {} }
+	invites[player] = inv
+	for _, f in friends do
+		Net.event("BeginnerInvite"):FireClient(f, player.DisplayName, player.UserId, Bg.INVITE_TIME)
+	end
+	notify(player, `친구에게 같이 갈지 물어보는 중... (최대 {Bg.INVITE_TIME}초)`)
+	task.spawn(function()
+		local untilT = os.clock() + Bg.INVITE_TIME
+		while os.clock() < untilT and player.Parent do
+			local all = true
+			for _, f in friends do
+				if f.Parent and not inv.answered[f] then
+					all = false
+				end
+			end
+			if all then
+				break
+			end
+			task.wait(0.25)
+		end
+		invites[player] = nil
+		for _, f in friends do
+			if f.Parent then
+				Net.event("BeginnerInvite"):FireClient(f, "close", player.UserId) -- 대답한 친구 창도 닫음
+			end
+		end
+		if not player.Parent then
+			return
+		end
+		local group = { player }
+		for _, f in inv.accepted do
+			if f.Parent then
+				leaveQueue(f)
+				table.insert(group, f)
+			end
+		end
+		if #group > 1 then
+			for _, p in group do
+				notify(p, `첫 섬으로 {#group}명이 함께 출발!`)
+			end
+		end
+		if RunService:IsStudio() and #group > 1 then
+			-- Studio 는 이동이 안 돼서 그대로 남는다. 게시한 게임에서는 여기서 모두 같은 첫 섬으로 간다
+			task.delay(2.5, function()
+				for _, p in group do
+					notify(p, `(Studio) 실제 게임이면 지금 {#group}명이 같은 첫 섬으로 이동해요`)
+				end
+			end)
+		end
+		TravelService:SendGroup(group, "island", { mode = "beginner" })
+	end)
+end
+
+local function onBeginnerReply(friend: Player, hostId: any, yes: any)
+	local host = typeof(hostId) == "number" and Players:GetPlayerByUserId(hostId)
+	local inv = host and invites[host]
+	if not inv or not table.find(inv.friends, friend) or inv.answered[friend] then
+		return
+	end
+	inv.answered[friend] = true
+	if yes == true then
+		table.insert(inv.accepted, friend)
+		notify(host :: Player, `{friend.DisplayName}님도 같이 가요!`)
+	end
+end
+
 local function onSortie(player: Player, mode: any)
 	local now = os.clock()
 	if now - (last[player] or 0) < COOLDOWN then
@@ -297,7 +398,22 @@ local function onSortie(player: Player, mode: any)
 		refresh()
 	else
 		leaveQueue(player)
-		TravelService:Send(player, "island", { mode = "coop" })
+		if invites[player] then
+			return -- 친구 대답을 기다리는 중
+		end
+		-- 친구가 먼저 나를 초대했으면, 내가 「첫 섬」을 눌러도 새로 초대하지 않고 그 친구와 같이 간다
+		local host = invitedBy(player)
+		if host then
+			onBeginnerReply(player, host.UserId, true)
+			Net.event("BeginnerInvite"):FireClient(player, "accepted", host.UserId)
+			return
+		end
+		local data = DataService:Get(player)
+		if data and data.level <= Bg.MAX_LEVEL then
+			sendBeginner(player)
+		else
+			TravelService:Send(player, "island", { mode = "coop" })
+		end
 	end
 end
 
@@ -322,9 +438,11 @@ end
 
 function MatchService:Start()
 	Net.event("Sortie").OnServerEvent:Connect(onSortie)
+	Net.event("BeginnerReply").OnServerEvent:Connect(onBeginnerReply)
 	Players.PlayerRemoving:Connect(function(player)
 		last[player] = nil
 		leaveQueue(player)
+		invites[player] = nil
 	end)
 	if not global then
 		return

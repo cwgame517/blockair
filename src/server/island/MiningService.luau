@@ -51,10 +51,10 @@ function MiningService:PushStats(player: Player)
 	Net.event("MiningStats"):FireClient(player, { radius = radius, reload = reload, power = power })
 end
 
-local function explode(player: Player, pos: Vector3, radius: number, power: number)
+-- uid: 폭탄 주인 UserId (첫 섬 AI 비행기는 0 → 부서진 블록은 아무도 안 가져감)
+local function explode(uid: number, pos: Vector3, radius: number, power: number)
 	local grid = IslandService:GetGrid()
 	local c = (pos - grid.corner) / grid.BS
-	local uid = player.UserId
 	local removedNow, dIdx, dStage = {}, {}, {}
 	local loot: { [number]: { { number } } } = {} -- [UserId] = { {idx, id} }
 
@@ -132,7 +132,17 @@ local function onDrop(player: Player)
 		end, if hit then t else 3)
 	end
 	if hit then
-		task.delay(t, explode, player, hit, radius, power)
+		task.delay(t, explode, player.UserId, hit, radius, power)
+	end
+end
+
+-- 첫 섬 AI 비행기의 폭탄 (fix10): 보이는 것은 사람 폭탄과 같고, 블록은 진짜로 캐지지만 아무도 줍지 않는다
+function MiningService:AiDrop(from: Vector3, radius: number, power: number)
+	local start, vel = Trajectory.launch(from, Vector3.zero)
+	Net.event("BombDropped"):FireAllClients(0, start, vel)
+	local hit, t = Trajectory.impact(IslandService:GetGrid(), start, vel)
+	if hit then
+		task.delay(t, explode, 0, hit, radius, power)
 	end
 end
 
