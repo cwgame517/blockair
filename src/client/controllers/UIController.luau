@@ -108,6 +108,10 @@ function UIController:Start()
 		blocks.Mount(islandRoot)
 		local gauge = require(ui:WaitForChild("DepthGauge") :: ModuleScript) :: any
 		gauge.Mount(islandRoot)
+		if hud.TopBelow then
+			gauge.SetTop(hud.TopBelow)
+		end
+		hud.LayoutChanged = gauge.SetTop
 		-- 「? 조작법」 버튼은 섬에선 왼쪽 위 상태 줄 맨 끝의 작은 「?」 (화면 왼쪽 가운데를 비우려고)
 		task.spawn(function()
 			local FlightHUD = require(ui:WaitForChild("FlightHUD") :: ModuleScript) :: any

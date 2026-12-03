@@ -10,12 +10,12 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Widgets = require(script.Parent.components.Widgets)
 
 local IslandHUD = {}
+IslandHUD.TopBelow = nil :: number? -- 메뉴 줄 바로 아래 y (바탕 틀 단위)
+IslandHUD.LayoutChanged = nil :: ((number) -> ())? -- 그 값이 바뀌면 부름 (깊이 막대)
 
 local RED = Color3.fromRGB(255, 110, 110)
 local CELL_H = 46 -- 왼쪽 위 상태 칸 높이
-local TOP_ROW2 = 6 + CELL_H + 8 -- 위쪽 둘째 줄 (보스 HP·수리 막대·서바이벌 시간)
-
-IslandHUD.TOP_ROW2 = TOP_ROW2
+local STRIP_W = 150 + 124 * 3 + 42 + 6 * 4 -- 상태 줄 전체 폭 (날 때)
 
 local gui: ScreenGui
 local root: Frame
@@ -77,15 +77,15 @@ function IslandHUD.Mount(playerGui: Instance)
 	gui = Instance.new("ScreenGui")
 	gui.Name = "IslandHUD"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
 	gui.Enabled = false
+	Widgets.fullScreen(gui) -- 화면 끝 기준 (휴대폰에서 좌우 여백 없이 테두리에 붙임)
 
 	-- 작은 화면에서 함께 작아지는 바탕 틀. 엄지 버튼은 덜 줄어드는 틀에 따로
 	root = Widgets.scaleRoot(gui)
 	thumbRoot = Widgets.scaleRoot(gui, true)
 
-	-- 왼쪽 위 한 줄: [Lv·코인] [화물] [HP] [연료] [?]. 화면 가운데를 비워 휴대폰에서도 앞이 잘 보이게
-	-- (예전엔 가운데 위에 4칸을 세로로 쌓아서 시야를 가렸음)
+	-- 맨 위 로블록스 메뉴 줄 안, 메뉴 버튼 오른쪽에 한 줄: [Lv·코인] [화물] [HP] [연료] [?] (fix8-3)
+	-- 화면 가운데를 비워 휴대폰에서도 앞이 잘 보이게 (예전엔 가운데 위에 4칸을 세로로 쌓아서 시야를 가렸음)
 	strip = Instance.new("Frame")
 	strip.Name = "StatusStrip"
 	strip.Position = UDim2.fromOffset(8, 6)
@@ -93,6 +93,8 @@ function IslandHUD.Mount(playerGui: Instance)
 	strip.AutomaticSize = Enum.AutomaticSize.X
 	strip.BackgroundTransparency = 1
 	strip.Parent = root
+	local stripScale = Instance.new("UIScale") -- 메뉴 줄 높이·폭에 맞추는 추가 비율
+	stripScale.Parent = strip
 	local stripLayout = Instance.new("UIListLayout")
 	stripLayout.FillDirection = Enum.FillDirection.Horizontal
 	stripLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -146,7 +148,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	repairPanel = Instance.new("Frame")
 	repairPanel.Size = UDim2.fromOffset(220, 46)
 	repairPanel.AnchorPoint = Vector2.new(0.5, 0)
-	repairPanel.Position = UDim2.new(0.5, 0, 0, TOP_ROW2)
+	repairPanel.Position = UDim2.new(0.5, 0, 0, 60)
 	repairPanel.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(repairPanel)
 	repairPanel.BackgroundTransparency = 0.15
@@ -158,7 +160,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	repairBar = Widgets.bar(repairPanel, UDim2.fromOffset(196, 10), UDim2.fromOffset(12, 28), Color3.fromRGB(90, 220, 255))
 
 	-- 알림: 위 가운데 셋째 줄 (잠깐 떴다 사라짐)
-	toast = Widgets.label(root, "", UDim2.fromOffset(480, 48), UDim2.new(0.5, -240, 0, TOP_ROW2 + 54), 24)
+	toast = Widgets.label(root, "", UDim2.fromOffset(480, 48), UDim2.new(0.5, -240, 0, 114), 24)
 	toast.TextXAlignment = Enum.TextXAlignment.Center
 	toast.TextWrapped = true -- 레벨업 해금 문구처럼 긴 알림은 두 줄로
 	toast.Size = UDim2.fromOffset(480, 60)
@@ -222,7 +224,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	bombButton.Name = "Bomb"
 	bombButton.Size = UDim2.fromOffset(84, 84)
 	bombButton.AnchorPoint = Vector2.new(1, 1)
-	bombButton.Position = UDim2.new(1, -124, 1, -30)
+	bombButton.Position = UDim2.new(1, -106, 1, -20) -- 속도 슬라이더(오른쪽 26+64) 왼쪽
 	bombButton.BackgroundColor3 = Color3.fromRGB(230, 120, 50)
 	bombButton.Font = Widgets.FONT
 	bombButton.TextSize = 20
@@ -251,7 +253,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	fireButton.Name = "Fire"
 	fireButton.Size = UDim2.fromOffset(96, 96)
 	fireButton.AnchorPoint = Vector2.new(1, 1)
-	fireButton.Position = UDim2.new(1, -220, 1, -24)
+	fireButton.Position = UDim2.new(1, -200, 1, -16)
 	fireButton.BackgroundColor3 = Color3.fromRGB(220, 60, 70)
 	fireButton.Font = Widgets.FONT
 	fireButton.TextSize = 22
@@ -281,7 +283,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	weaponPanel = Instance.new("Frame")
 	weaponPanel.Size = UDim2.fromOffset(200, 44)
 	weaponPanel.AnchorPoint = Vector2.new(1, 1)
-	weaponPanel.Position = UDim2.new(1, -124, 1, -128)
+	weaponPanel.Position = UDim2.new(1, -106, 1, -116)
 	weaponPanel.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(weaponPanel)
 	weaponPanel.BackgroundTransparency = 0.2
@@ -295,7 +297,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	bossPanel = Instance.new("Frame")
 	bossPanel.Size = UDim2.fromOffset(340, 42)
 	bossPanel.AnchorPoint = Vector2.new(0.5, 0)
-	bossPanel.Position = UDim2.new(0.5, 0, 0, TOP_ROW2)
+	bossPanel.Position = UDim2.new(0.5, 0, 0, 60)
 	bossPanel.BackgroundColor3 = Color3.fromRGB(60, 20, 20)
 	bossPanel.BackgroundTransparency = 0.15
 	bossPanel.Visible = false
@@ -313,6 +315,25 @@ function IslandHUD.Mount(playerGui: Instance)
 	fade.BorderSizePixel = 0
 	fade.ZIndex = 50
 	fade.Parent = gui
+
+	-- 메뉴 줄 위치에 맞춰 상태 줄을 넣고, 위쪽 표시들은 메뉴 줄 바로 아래로
+	Widgets.onLayout(function()
+		local s = Widgets.uiScale()
+		local x0, y0, x1, y1 = Widgets.topbar()
+		local barH = y1 - y0
+		local extra = math.min(1, (barH - 8) / (CELL_H * s), (x1 - x0 - 12) / (STRIP_W * s))
+		extra = math.max(extra, 0.5)
+		stripScale.Scale = extra
+		strip.Position = UDim2.fromOffset((x0 + 6) / s, (y0 + (barH - CELL_H * s * extra) / 2) / s)
+		local below = (y1 + 8) / s -- 메뉴 줄 바로 아래 (바탕 틀 단위)
+		repairPanel.Position = UDim2.new(0.5, 0, 0, below)
+		bossPanel.Position = UDim2.new(0.5, 0, 0, below)
+		toast.Position = UDim2.new(0.5, -240, 0, below + 54)
+		IslandHUD.TopBelow = below
+		if IslandHUD.LayoutChanged then
+			IslandHUD.LayoutChanged(below)
+		end
+	end)
 
 	gui.Parent = playerGui
 end

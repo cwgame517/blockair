@@ -157,7 +157,7 @@ local function update()
 	if attackB.frame.Visible then
 		if touch then
 			attackB.label.Text = "빨강 = 적 공격   주황 = 폭탄으로 블록 캐기"
-			place(attackB, findButton("Fire"), UDim2.new(1, -220, 1, -190), Vector2.new(1, 1), 56) -- 무기 막대 위
+			place(attackB, findButton("Fire"), UDim2.new(1, -200, 1, -180), Vector2.new(1, 1), 56) -- 무기 막대 위
 		else
 			attackB.label.Text = "클릭·E = 적 공격   Space = 폭탄으로 블록 캐기"
 			place(attackB, nil, UDim2.new(1, -24, 1, -190), Vector2.new(1, 1))

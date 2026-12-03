@@ -55,8 +55,8 @@ end
 function DepthGauge.Mount(gui: Instance)
 	root = Instance.new("Frame")
 	root.Name = "DepthGauge"
-	-- 왼쪽 위 상태 줄 바로 아래 (fix8). 휴대폰에서도 모바일 스틱보다 위에서 끝난다
-	root.Position = UDim2.fromOffset(14, 84)
+	-- 왼쪽, 메뉴 줄 바로 아래 (fix8, SetTop 으로 맞춤). 휴대폰에서도 모바일 스틱보다 위에서 끝난다
+	root.Position = UDim2.fromOffset(12, 84)
 	root.Size = UDim2.fromOffset(220, SEG_H * #Strata.zones)
 	root.BackgroundTransparency = 1
 	root.Visible = false
@@ -99,6 +99,11 @@ function DepthGauge.Mount(gui: Instance)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Padding = UDim.new(0, 0)
 	list.Parent = iconBox
+end
+
+-- top = 메뉴 줄 바로 아래 y (바탕 틀 단위). 제목 글자 자리만큼 띄운다
+function DepthGauge.SetTop(top: number)
+	root.Position = UDim2.fromOffset(12, top + 24)
 end
 
 function DepthGauge.SetLevel(lv: number)

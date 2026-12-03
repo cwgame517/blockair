@@ -53,6 +53,7 @@ function FlightHUD.Mount(playerGui: Instance)
 	panelGui.Name = "FlightHUDPanels"
 	panelGui.ResetOnSpawn = false
 	panelGui.Enabled = false
+	Widgets.fullScreen(panelGui)
 	local root = Widgets.scaleRoot(panelGui)
 
 	local panel = Instance.new("Frame")

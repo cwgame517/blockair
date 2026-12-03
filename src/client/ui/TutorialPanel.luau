@@ -55,6 +55,7 @@ end
 -- 휴대폰에서도 왼쪽 스틱과 오른쪽 공격 버튼 사이에 들어가는 폭.
 function TutorialPanel.SetPlace(kind: string)
 	if kind == "island" then
+		Widgets.fullScreen(gui) -- 아래 테두리 기준 (스틱·버튼과 같은 기준)
 		box.AnchorPoint = Vector2.new(0.5, 1)
 		basePos = UDim2.new(0.5, 0, 1, -86)
 		box.Size = UDim2.new(1, -32, 0, 70)

@@ -258,4 +258,53 @@ function Widgets.scaleRoot(gui: Instance, thumb: boolean?): Frame
 	return root
 end
 
+-- 화면 테두리까지 쓰기 (fix8-3): 로블록스 기본 안전 여백(휴대폰에서 좌우로 크게 들어감)을 끄고 화면 끝을 기준으로 둔다.
+-- 위쪽 로블록스 메뉴 줄은 Widgets.topbar() 로 피한다.
+function Widgets.fullScreen(gui: ScreenGui)
+	gui.IgnoreGuiInset = true
+	pcall(function()
+		(gui :: any).ScreenInsets = Enum.ScreenInsets.None
+	end)
+end
+
+-- 로블록스 메뉴 줄에서 개발자가 써도 되는 칸 (화면 픽셀): 왼쪽 x, 위 y, 오른쪽 x, 아래 y(=메뉴 줄 높이)
+function Widgets.topbar(): (number, number, number, number)
+	local GuiService = game:GetService("GuiService")
+	local ok, r = pcall(function()
+		return (GuiService :: any).TopbarInset :: Rect
+	end)
+	if ok and r and r.Height > 0 then
+		return r.Min.X, r.Min.Y, r.Max.X, r.Max.Y
+	end
+	local inset = GuiService:GetGuiInset()
+	local cam = workspace.CurrentCamera
+	local w = if cam then cam.ViewportSize.X else 1280
+	return 140, 0, w - 60, math.max(inset.Y, 36)
+end
+
+-- 메뉴 줄·화면 크기·/ui 테스트 값이 바뀔 때마다 fn 을 부른다 (처음에도 한 번)
+function Widgets.onLayout(fn: () -> ())
+	local GuiService = game:GetService("GuiService")
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fn)
+	end)
+	local camConn: RBXScriptConnection? = nil
+	local function hook()
+		if camConn then
+			camConn:Disconnect()
+		end
+		local cam = workspace.CurrentCamera
+		if cam then
+			camConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(fn)
+		end
+	end
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		hook()
+		fn()
+	end)
+	game:GetService("ReplicatedStorage"):GetAttributeChangedSignal("UIScaleTest"):Connect(fn)
+	hook()
+	fn()
+end
+
 return Widgets
