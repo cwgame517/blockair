@@ -28,5 +28,6 @@ return {
 	Showcase = require(script.Showcase),
 	Catalog = require(script.Catalog),
 	Community = require(script.Community),
+	AutoBot = require(script.AutoBot),
 	Build = require(script.Build),
 }

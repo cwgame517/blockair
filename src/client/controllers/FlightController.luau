@@ -22,6 +22,7 @@ FlightController.WallHit = Signal.new() -- (닿은 곳 Vector3, 바깥쪽 방향
 
 local InputController: any
 local CameraController: any
+local AutoBotController: any
 
 type Session = {
 	plane: Model,
@@ -32,6 +33,10 @@ type Session = {
 	state: FlightModel.State,
 	params: RaycastParams,
 	conn: RBXScriptConnection,
+	nose: number, -- 비행기 가운데에서 기수 끝까지 (스터드). 앞 검사를 이만큼 더 길게
+	stuckFor: number, -- 가려고 하는데 거의 못 움직인 시간 (초)
+	lastPos: Vector3,
+	lastVel: Vector3,
 }
 
 local session: Session? = nil
@@ -80,17 +85,36 @@ end
 -- 벽·땅·하늘 경계에 닿을 속도 성분을 지워서 미끄러지게 한다
 local function avoid(s: Session, velocity: Vector3, dt: number): Vector3
 	local pos = s.root.Position
-	local speed = velocity.Magnitude
-	if speed > 0.1 then
-		local dist = speed * dt + Flight.PROBE_MARGIN
-		local hit = workspace:Spherecast(pos, Flight.PROBE_RADIUS, velocity.Unit * dist, s.params)
-		if hit then
-			local n = hit.Normal
-			local into = velocity:Dot(n)
-			if into < 0 then
-				velocity -= n * into
-			end
+	-- 앞을 미리 살펴서 벽에 닿을 속도 성분을 지운다 (fix7-2: 끼임 근본 수정)
+	--   - 정면으로 벽에 박으면 지울 성분이 전부라 멈춰 버렸다 → 가파른 벽이면 그만큼 "위로" 바꿔
+	--     벽을 타고 올라가 넘어가게 한다 (절벽에 박혀 멈추는 일이 없음)
+	--   - 모서리(벽 두 개)는 한 번 미끄러진 방향을 다시 검사한다 (최대 3번)
+	--   - 기수 길이만큼 더 앞을 봐서 기수가 벽 속에 파묻히지 않게
+	for _ = 1, 3 do
+		local speed = velocity.Magnitude
+		if speed < 0.1 then
+			break
 		end
+		local dist = speed * dt + Flight.PROBE_MARGIN + s.nose
+		local hit = workspace:Spherecast(pos, Flight.PROBE_RADIUS, velocity.Unit * dist, s.params)
+		if not hit then
+			break
+		end
+		local n = hit.Normal
+		local into = velocity:Dot(n)
+		if into >= 0 then
+			break
+		end
+		velocity -= n * into
+		if math.abs(n.Y) < Flight.CLIMB_WALL_NY then
+			-- 가파른 벽: 막힌 만큼 위로 (천장 쪽으로 기울어진 벽이면 아래로)
+			local climb = -into * Flight.CLIMB_FACTOR
+			velocity += Vector3.new(0, if n.Y < -0.2 then -climb else climb, 0)
+		end
+	end
+	-- 안전장치: 그래도 끼어서 거의 못 움직이면 위로 빼낸다
+	if s.stuckFor > Flight.STUCK_TIME then
+		velocity = Vector3.new(velocity.X * 0.3, Flight.UNSTICK_SPEED, velocity.Z * 0.3) - s.root.CFrame.LookVector * Flight.UNSTICK_SPEED * 0.5
 	end
 	-- 하늘 경계 (섬 서버는 자기 경계를 ReplicatedStorage 속성으로 알려 줌)
 	local radius = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or Flight.WORLD_RADIUS
@@ -212,7 +236,8 @@ local function start(plane: Model)
 		-- 테스트 명령(/speed)으로 속도가 바뀔 수 있어 매번 읽는다
 		stats.maxSpeed = plane:GetAttribute("MaxSpeed") :: number? or stats.maxSpeed
 		stats.minSpeed = plane:GetAttribute("MinSpeed") :: number? or stats.minSpeed
-		local cmd = InputController:GetCommand(dt)
+		-- 오토 봇이 켜져 있으면 사람 입력 대신 봇의 명령 (테스트용)
+		local cmd = (AutoBotController and AutoBotController:GetCommand(dt, state, root)) or InputController:GetCommand(dt)
 		local orientation, velocity
 		if inHangarZone(root.Position) then
 			if dockArmed and not docked then
@@ -292,7 +317,18 @@ local function start(plane: Model)
 		else
 			orientation, velocity = FlightModel.step(state, cmd, stats, dt)
 		end
+		-- 끼임 감시: 지난 프레임에 빠르게 가라고 했는데 실제로는 거의 안 움직였으면 시간을 센다
+		-- (경계 벽·천장에 막혀 멈춘 것은 지난 속도가 이미 0 이라 세지 않음)
+		local moved = (root.Position - s.lastPos).Magnitude
+		s.lastPos = root.Position
+		local wanted = s.lastVel.Magnitude
+		if wanted > 15 and moved < wanted * dt * 0.15 then
+			s.stuckFor += dt
+		else
+			s.stuckFor = math.max(0, s.stuckFor - dt * 2)
+		end
 		velocity = avoid(s, velocity, dt)
+		s.lastVel = velocity
 		move.VectorVelocity = velocity
 		steer.CFrame = orientation
 	end)
@@ -305,6 +341,10 @@ local function start(plane: Model)
 		state = state,
 		params = params,
 		conn = conn,
+		nose = math.clamp(math.max(plane:GetExtentsSize().X, plane:GetExtentsSize().Z) / 2 - Flight.PROBE_RADIUS, 0, 12),
+		stuckFor = 0,
+		lastPos = root.Position,
+		lastVel = Vector3.zero,
 	}
 	session = s
 
@@ -407,6 +447,7 @@ end
 function FlightController:Init(controllers)
 	InputController = controllers.InputController
 	CameraController = controllers.CameraController
+	AutoBotController = controllers.AutoBotController
 end
 
 function FlightController:Start()

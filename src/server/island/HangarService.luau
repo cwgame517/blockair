@@ -145,6 +145,7 @@ function HangarService:SetClosed(index: number, on: boolean)
 	if not model then
 		return
 	end
+	model:SetAttribute("Closed", on) -- 오토 봇이 열린 격납고만 찾아가게
 	local color = if on then Color3.fromRGB(255, 80, 70) else Hangars.ZONE_COLOR
 	for _, name in { "Zone", "Ring" } do
 		local p = model:FindFirstChild(name) :: BasePart?
