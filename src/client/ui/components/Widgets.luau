@@ -258,17 +258,28 @@ function Widgets.scaleRoot(gui: Instance, thumb: boolean?): Frame
 	return root
 end
 
--- 화면 테두리까지 쓰기 (fix8-3): 로블록스 기본 안전 여백(휴대폰에서 좌우로 크게 들어감)을 끄고 화면 끝을 기준으로 둔다.
--- 위쪽 로블록스 메뉴 줄은 Widgets.topbar() 로 피한다.
+-- 화면 테두리까지 쓰기 (fix8-3, fix8-4): 로블록스 메뉴 줄 여백(휴대폰에서 좌우로 크게 들어감)은 끄고,
+-- 기기 안전 영역(아이폰 카메라 섬·둥근 모서리)만 피한다. 위쪽 메뉴 줄은 Widgets.topbar() 로 피한다.
+-- 섬 화면은 모두 이 기준을 써야 말풍선 위치 계산(AbsolutePosition)이 서로 맞는다.
 function Widgets.fullScreen(gui: ScreenGui)
 	gui.IgnoreGuiInset = true
 	pcall(function()
-		(gui :: any).ScreenInsets = Enum.ScreenInsets.None
+		(gui :: any).ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	end)
 end
 
--- 로블록스 메뉴 줄에서 개발자가 써도 되는 칸 (화면 픽셀): 왼쪽 x, 위 y, 오른쪽 x, 아래 y(=메뉴 줄 높이)
-function Widgets.topbar(): (number, number, number, number)
+-- 로블록스 메뉴 줄에서 개발자가 써도 되는 칸: 왼쪽 x, 위 y, 오른쪽 x, 아래 y(=메뉴 줄 아래 끝).
+-- gui 를 주면 그 화면의 (0,0) 기준 픽셀로 바꿔 준다 (기기 안전 영역만큼 원점이 옮겨져 있어서)
+function Widgets.topbar(gui: GuiBase2d?): (number, number, number, number)
+	local x0, y0, x1, y1 = Widgets.screenTopbar()
+	if gui then
+		local o = gui.AbsolutePosition
+		return x0 - o.X, y0 - o.Y, x1 - o.X, y1 - o.Y
+	end
+	return x0, y0, x1, y1
+end
+
+function Widgets.screenTopbar(): (number, number, number, number)
 	local GuiService = game:GetService("GuiService")
 	local ok, r = pcall(function()
 		return (GuiService :: any).TopbarInset :: Rect
@@ -282,8 +293,8 @@ function Widgets.topbar(): (number, number, number, number)
 	return 140, 0, w - 60, math.max(inset.Y, 36)
 end
 
--- 메뉴 줄·화면 크기·/ui 테스트 값이 바뀔 때마다 fn 을 부른다 (처음에도 한 번)
-function Widgets.onLayout(fn: () -> ())
+-- 메뉴 줄·화면 크기·/ui 테스트 값이 바뀔 때마다 fn 을 부른다 (처음에도 한 번). gui 를 주면 그 원점이 옮겨질 때도
+function Widgets.onLayout(fn: () -> (), gui: GuiBase2d?)
 	local GuiService = game:GetService("GuiService")
 	pcall(function()
 		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fn)
@@ -303,6 +314,9 @@ function Widgets.onLayout(fn: () -> ())
 		fn()
 	end)
 	game:GetService("ReplicatedStorage"):GetAttributeChangedSignal("UIScaleTest"):Connect(fn)
+	if gui then
+		gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fn)
+	end
 	hook()
 	fn()
 end

@@ -281,6 +281,7 @@ function IslandHUD.Mount(playerGui: Instance)
 
 	-- 공격·폭탄 버튼 위: 무기 이름과 과열·탄창 막대
 	weaponPanel = Instance.new("Frame")
+	weaponPanel.Name = "WeaponPanel"
 	weaponPanel.Size = UDim2.fromOffset(200, 44)
 	weaponPanel.AnchorPoint = Vector2.new(1, 1)
 	weaponPanel.Position = UDim2.new(1, -106, 1, -116)
@@ -319,7 +320,7 @@ function IslandHUD.Mount(playerGui: Instance)
 	-- 메뉴 줄 위치에 맞춰 상태 줄을 넣고, 위쪽 표시들은 메뉴 줄 바로 아래로
 	Widgets.onLayout(function()
 		local s = Widgets.uiScale()
-		local x0, y0, x1, y1 = Widgets.topbar()
+		local x0, y0, x1, y1 = Widgets.topbar(gui)
 		local barH = y1 - y0
 		local extra = math.min(1, (barH - 8) / (CELL_H * s), (x1 - x0 - 12) / (STRIP_W * s))
 		extra = math.max(extra, 0.5)
@@ -333,7 +334,7 @@ function IslandHUD.Mount(playerGui: Instance)
 		if IslandHUD.LayoutChanged then
 			IslandHUD.LayoutChanged(below)
 		end
-	end)
+	end, gui)
 
 	gui.Parent = playerGui
 end
