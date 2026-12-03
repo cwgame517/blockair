@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local IslandGenerator = require(ReplicatedStorage.Shared.Island.IslandGenerator)
+local Landmark = require(ReplicatedStorage.Shared.Island.Landmark)
 local IslandGrid = require(ReplicatedStorage.Shared.Island.IslandGrid)
 
 local Islands = Config.Islands
@@ -125,7 +126,7 @@ function IslandService:Init(_services)
 		end
 	end
 	solidStart = math.max(solid, 1)
-	print(`[Island] 섬 만들기 {ms}ms (지름 {diameter}, 씨앗 {seed})`)
+	print(`[Island] 섬 만들기 {ms}ms (지름 {diameter}, 씨앗 {seed}, 랜드마크 {Landmark.pick(seed) or "없음"})`)
 
 	-- 비행 경계 (클라이언트 비행 코드가 읽음)
 	ReplicatedStorage:SetAttribute("WorldRadius", boundaryRadius())

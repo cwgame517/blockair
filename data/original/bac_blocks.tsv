@@ -1,0 +1,252 @@
+key	num	Name	sizex	sizey	Shape	gameitem	Side	타입	분류	HP
+1	1	grass	8	8	NORMAL	grass	grass	grass	잔디	
+2	2	dirt	8	8	NORMAL	dirt	dirt	dirt	잔디	
+3	3	sand	8	8	NORMAL	sand	sand	sand	잔디	
+4	4	stone	8	8	NORMAL	stone	stone	stone	잔디	
+5	5	red_grass	8	8	NORMAL	grass	red_grass	grass	화산	
+6	6	red_dirt	8	8	NORMAL	dirt	red_dirt	dirt	화산	
+7	7	red_sand	8	8	NORMAL	sand	red_sand	sand	화산	
+8	8	red_stone	8	8	NORMAL	stone	red_stone	stone	화산	
+9	9	yellow_grass	8	8	NORMAL	grass	yellow_grass	grass	사막	
+10	10	yellow_dirt	8	8	NORMAL	dirt	yellow_dirt	dirt	사막	
+11	11	yellow_sand	8	8	NORMAL	sand	yellow_sand	sand	사막	
+12	12	yellow_stone	8	8	NORMAL	stone	yellow_stone	stone	사막	
+13	13	blue_grass	8	8	NORMAL	grass	blue_grass	grass	푸른잔디	
+14	14	blue_dirt	8	8	NORMAL	dirt	blue_dirt	dirt	푸른잔디	
+15	15	blue_sand	8	8	NORMAL	sand	blue_sand	sand	푸른잔디	
+16	16	blue_stone	8	8	NORMAL	stone	blue_stone	stone	푸른잔디	
+17	17	ice_grass	8	8	NORMAL	grass	ice_grass	grass	얼음	
+18	18	ice_dirt	8	8	NORMAL	dirt	ice_dirt	dirt	얼음	
+19	19	ice_sand	8	8	NORMAL	sand	ice_sand	sand	얼음	
+20	20	ice_stone	8	8	NORMAL	stone	ice_stone	stone	얼음	
+21	21	gray_grass	8	8	NORMAL	grass	gray_grass	grass	바위	
+22	22	gray_dirt	8	8	NORMAL	dirt	gray_dirt	dirt	바위	
+23	23	gray_sand	8	8	NORMAL	sand	gray_sand	sand	바위	
+24	24	gray_stone	8	8	NORMAL	stone	gray_stone	stone	바위	
+25	25	ltgreen_grass	8	8	NORMAL	grass	ltgreen_grass	grass	연두잔디	
+26	26	ltgreen_dirt	8	8	NORMAL	dirt	ltgreen_dirt	dirt	연두잔디	
+27	27	ltgreen_sand	8	8	NORMAL	sand	ltgreen_sand	sand	연두잔디	
+28	28	ltgreen_stone	8	8	NORMAL	stone	ltgreen_stone	stone	연두잔디	
+29	29	snow_grass	8	8	NORMAL	grass	snow_grass	grass	눈	
+30	30	snow_dirt	8	8	NORMAL	dirt	snow_dirt	dirt	눈	
+31	31	snow_sand	8	8	NORMAL	sand	snow_sand	sand	눈	
+32	32	snow_stone	8	8	NORMAL	stone	snow_stone	stone	눈	
+33	33	mk_grass	8	8	NORMAL	grass	mk_grass	grass	메카닉	
+34	34	mk_dirt	8	8	NORMAL	dirt	mk_dirt	dirt	메카닉	
+35	35	mk_sand	8	8	NORMAL	sand	mk_sand	sand	메카닉	
+36	36	mk_stone	8	8	NORMAL	stone	mk_stone	stone	메카닉	
+37	37	dkgreen_grass	8	8	NORMAL	grass	dkgreen_grass	grass	고등잔디	
+38	38	dkgreen_dirt	8	8	NORMAL	dirt	dkgreen_dirt	dirt	고등잔디	
+39	39	dkgreen_sand	8	8	NORMAL	sand	dkgreen_sand	sand	고등잔디	
+40	40	dkgreen_stone	8	8	NORMAL	stone	dkgreen_stone	stone	고등잔디	
+41	236	concrete	4	4	NORMAL	concrete	concrete			
+42	212	Red	4	4	NORMAL	stone	Red			
+43	213	LightGray	4	4	NORMAL	stone	LightGray			
+44	214	Purple	4	4	NORMAL	stone	Purple			
+45	215	DarkBlue	4	4	NORMAL	stone	DarkBlue			
+46	216	Blue	4	4	NORMAL	stone	Blue			
+47	217	Yellow	4	4	NORMAL	stone	Yellow			
+48	218	WHITE	4	4	NORMAL	stone	WHITE			
+49	219	Black	4	4	NORMAL	stone	Black			
+50	220	Green	4	4	NORMAL	stone	Green			
+51	221	Orange	4	4	NORMAL	stone	Orange			
+52	222	SkyBlue	4	4	NORMAL	stone	SkyBlue			
+53	223	LightGreen	4	4	NORMAL	stone	LightGreen			
+54	224	Gray	4	4	NORMAL	stone	Gray			
+55	225	DarkGray	4	4	NORMAL	stone	DarkGray			
+56	55	gold	4	4	NORMAL	gold	gold			
+57	56	asphalt	4	4	NORMAL	asphalt	asphalt			
+58	41	1_gray,leaves	2	2	NORMAL		1_gray,leaves	나뭇잎	바위	
+59	42	2_gray,leaves	2	2	NORMAL		2_gray,leaves	나뭇잎	바위	
+60	43	3_gray,leaves	2	2	NORMAL		3_gray,leaves	나뭇잎	바위	
+61	44	4_gray,leaves	2	2	NORMAL		4_gray,leaves	나뭇잎	바위	
+62	45	1_ice_leaves	2	2	NORMAL		1_ice_leaves	나뭇잎	얼음	
+63	46	2_ice_leaves	2	2	NORMAL		2_ice_leaves	나뭇잎	얼음	
+64	47	3_ice_leaves	2	2	NORMAL		3_ice_leaves	나뭇잎	얼음	
+65	48	4_ice_leaves	2	2	NORMAL		4_ice_leaves	나뭇잎	얼음	
+66	49	1_red_leaves	2	2	NORMAL		1_red_leaves	나뭇잎	화산	
+67	50	2_red_leaves	2	2	NORMAL		2_red_leaves	나뭇잎	화산	
+68	51	3_red_leaves	2	2	NORMAL		3_red_leaves	나뭇잎	화산	
+69	86	4_red_leaves	2	2	NORMAL		4_red_leaves	나뭇잎	화산	
+70	87	1_yellow_leaves	2	2	NORMAL		1_yellow_leaves	나뭇잎	사막	
+71	97	2_yellow_leaves	2	2	NORMAL		2_yellow_leaves	나뭇잎	사막	
+72	128	3_yellow_leaves	2	2	NORMAL		3_yellow_leaves	나뭇잎	사막	
+73	129	4_yellow_leaves	2	2	NORMAL		4_yellow_leaves	나뭇잎	사막	
+74	131	doorWood_lower	2	2	NORMAL		doorWood_lower			
+75	132	doorWood_upper	2	2	NORMAL		doorWood_upper			
+76	133	tree1_side	2	2	NORMAL		tree1_side			
+77	134	tree2_side	2	2	NORMAL		tree2_side			
+78	135	tree3_side	2	2	NORMAL		tree3_side			
+79	136	tree4_side	2	2	NORMAL		tree4_side			
+80	139	tree5_side	2	2	NORMAL		tree5_side			
+81	140	tree6_side	2	2	NORMAL		tree6_side			
+82	202	tree3	2	2	NORMAL		tree3_side			
+83	203	tree6	2	2	NORMAL		tree6_side			
+84	204	wood1	2	2	NORMAL		wood1			
+85	205	wood2	2	2	NORMAL		wood2			
+86	206	wood3	2	2	NORMAL		wood3			
+87	207	wood4	2	2	NORMAL		wood4			
+88	208	stone3	2	2	NORMAL	stone2	stone3			
+89	209	stone4	2	2	NORMAL	stone2	stone4			
+90	210	stone5	2	2	NORMAL	stone2	stone5			
+91	211	stone6	2	2	NORMAL	stone1	stone6			
+92	52	tree	2	2	NORMAL	tree	tree1_side			
+93	53	tree1	2	2	NORMAL	tree	tree1_side			
+94	54	tree2	2	2	NORMAL	tree	tree2_side			
+95	57	Copper_1	2	2	NORMAL	Copper_1	Copper_1			
+96	58	limestone	2	2	NORMAL	limestone	limestone			
+97	59	aluminum	2	2	NORMAL	aluminum	aluminum			
+98	60	Copper_2	2	2	NORMAL	Copper_2	Copper_2			
+99	61	Copper_3	2	2	NORMAL	Copper_3	Copper_3			
+100	62	Copper_4	2	2	NORMAL	Copper_4	Copper_4			
+101	63	Iron_1	2	2	NORMAL	Iron_1	Iron_1			
+102	64	crystal	2	2	NORMAL	crystal	crystal			
+103	65	Diamond	2	2	NORMAL	Diamond	Diamond			
+104	66	valyrian	2	2	NORMAL	valyrian	valyrian			
+105	67	Vibranium	2	2	NORMAL	Vibranium	Vibranium			
+106	68	tree_top	2	2	NORMAL		tree_top			
+107	69	granite	2	2	NORMAL	granite	granite			
+108	70	marble	2	2	NORMAL	marble	marble			
+109	71	tempglass	2	2	NORMAL	tempglass	tempglass			
+110	72	Iron_2	2	2	NORMAL	Iron_2	Iron_2			
+111	73	Iron_3	2	2	NORMAL	Iron_3	Iron_3			
+112	74	Iron_4	2	2	NORMAL	Iron_4	Iron_4			
+113	75	brick	2	2	NORMAL		brick			
+114	76	stone1	2	2	NORMAL	stone1	stone1			
+115	77	stone2	2	2	NORMAL	stone2	stone2			
+116	78	Emerald	2	2	NORMAL	Emerald	Emerald			
+117	79	Ruby	2	2	NORMAL	Ruby	Ruby			
+118	81	door_1	2	2	NORMAL		door_1			
+119	82	door_2	2	2	NORMAL		door_2			
+120	83	doorw_1	2	2	NORMAL		doorw_1			
+121	84	doorw_2	2	2	NORMAL		doorw_2			
+122	85	wood_7	2	2	NORMAL		wood_7			
+123	88	tree7	2	2	NORMAL	tree	tree2_side			
+124	89	1_leaves	2	2	NORMAL		1_leaves	나뭇잎	잔디	
+125	90	2_leaves	2	2	NORMAL		2_leaves	나뭇잎	잔디	
+126	91	3_leaves	2	2	NORMAL		3_leaves	나뭇잎	잔디	
+127	92	4_leaves	2	2	NORMAL		4_leaves	나뭇잎	잔디	
+128	93	1_blue_leaves	2	2	NORMAL		1_blue_leaves	나뭇잎	푸른잔디	
+129	94	2_blue_leaves	2	2	NORMAL		2_blue_leaves	나뭇잎	푸른잔디	
+130	95	3_blue_leaves	2	2	NORMAL		3_blue_leaves	나뭇잎	푸른잔디	
+131	96	4_blue_leaves	2	2	NORMAL		4_blue_leaves	나뭇잎	푸른잔디	
+132	98	tree5	2	2	NORMAL	tree	tree5_side			
+133	99	wood5	2	2	NORMAL		wood5			
+134	100	glass	2	2	NORMAL	glass	glass			
+135	101	tree8	2	2	NORMAL	tree	tree2_side			
+136	102	tree9	2	2	NORMAL	tree	tree3_side			
+137	112	wood	2	2	HALF	wood	wood			
+138	113	wood	2	2	STAIRS_1	wood	wood			
+139	114	wood	2	2	STAIRS_2	wood	wood			
+140	115	wood	2	2	STAIRS_3	wood	wood			
+141	116	wood	2	2	STAIRS_4	wood	wood			
+142	117	wood	2	2	SLANT_1	wood	wood			
+143	118	wood	2	2	SLANT_2	wood	wood			
+144	119	wood	2	2	SLANT_3	wood	wood			
+145	120	wood	2	2	SLANT_4	wood	wood			
+146	126	wood6	2	2	NORMAL	wood	wood_6			
+147	130	wood_9	2	2	NORMAL	wood	wood_9			
+148	137	wood_8	2	2	NORMAL	wood	wood_8			
+149	138	wood_5	2	2	NORMAL	wood	wood_5			
+150	141	wood	2	2	HALF	wood	wood			
+151	142	wood	2	2	STAIRS_1	wood	wood			
+152	143	wood	2	2	STAIRS_2	wood	wood			
+153	144	wood	2	2	STAIRS_3	wood	wood			
+154	145	wood	2	2	STAIRS_4	wood	wood			
+155	146	wood	2	2	SLANT_1	wood	wood			
+156	147	wood	2	2	SLANT_2	wood	wood			
+157	148	wood	2	2	SLANT_3	wood	wood			
+158	149	wood	2	2	SLANT_4	wood	wood			
+159	150	wood	2	2	HALF	wood	wood			
+160	151	wood	2	2	STAIRS_1	wood	wood			
+161	152	wood	2	2	STAIRS_2	wood	wood			
+162	153	wood	2	2	STAIRS_3	wood	wood			
+163	154	wood	2	2	STAIRS_4	wood	wood			
+164	155	wood	2	2	SLANT_1	wood	wood			
+165	156	wood	2	2	SLANT_2	wood	wood			
+166	157	wood	2	2	SLANT_3	wood	wood			
+167	158	wood	2	2	SLANT_4	wood	wood			
+168	159	wood	2	2	HALF	wood	wood			
+169	160	wood	2	2	STAIRS_1	wood	wood			
+170	161	wood	2	2	STAIRS_2	wood	wood			
+171	162	wood	2	2	STAIRS_3	wood	wood			
+172	163	wood	2	2	STAIRS_4	wood	wood			
+173	164	wood	2	2	SLANT_1	wood	wood			
+174	165	wood	2	2	SLANT_2	wood	wood			
+175	166	wood	2	2	SLANT_3	wood	wood			
+176	167	wood	2	2	SLANT_4	wood	wood			
+177	168	wood	2	2	HALF	wood	wood			
+178	169	wood	2	2	STAIRS_1	wood	wood			
+179	170	wood	2	2	STAIRS_2	wood	wood			
+180	171	wood	2	2	STAIRS_3	wood	wood			
+181	172	wood	2	2	STAIRS_4	wood	wood			
+182	173	wood	2	2	SLANT_1	wood	wood			
+183	174	wood	2	2	SLANT_2	wood	wood			
+184	175	wood	2	2	SLANT_3	wood	wood			
+185	176	wood	2	2	SLANT_4	wood	wood			
+186	177	wood	2	2	HALF	wood	wood			
+187	178	wood	2	2	STAIRS_1	wood	wood			
+188	179	wood	2	2	STAIRS_2	wood	wood			
+189	180	wood	2	2	STAIRS_3	wood	wood			
+190	181	wood	2	2	STAIRS_4	wood	wood			
+191	182	wood	2	2	SLANT_1	wood	wood			
+192	183	wood	2	2	SLANT_2	wood	wood			
+193	184	wood	2	2	SLANT_3	wood	wood			
+194	185	wood	2	2	SLANT_4	wood	wood			
+195	186	wood	2	2	HALF	wood	wood			
+196	187	wood	2	2	STAIRS_1	wood	wood			
+197	188	wood	2	2	STAIRS_2	wood	wood			
+198	189	wood	2	2	STAIRS_3	wood	wood			
+199	190	wood	2	2	STAIRS_4	wood	wood			
+200	191	wood	2	2	SLANT_1	wood	wood			
+201	192	wood	2	2	SLANT_2	wood	wood			
+202	193	wood	2	2	SLANT_3	wood	wood			
+203	194	wood	2	2	SLANT_4	wood	wood			
+204	195	wood	2	2	FANCE	wood	wood			
+205	196	wood	2	2	FANCE	wood	wood			
+206	197	wood	2	2	FANCE	wood	wood			
+207	230	stone7	2	2	NORMAL	stone6	stone7			
+208	231	stone8	2	2	NORMAL	stone7	stone8			
+209	232	Gundarium	2	2	NORMAL	Gundarium	Gundarium			
+210	234	wood	2	2	NORMAL	wood	wood			
+211	235	tree4	2	2	NORMAL	tree	tree4_side			
+212	237	indigo	2	2	NORMAL	stone	indigo			
+213	238	Pink	2	2	NORMAL	stone	Pink			
+214	239	bricks	2	2	NORMAL	bricks	bricks			
+215	226	ResBlock	2	2	NORMAL		ResBlock			
+216	227	GemBlock	2	2	NORMAL		GemBlock			
+217	241	EmptyBlock	2	2	NORMAL	EmptyBlock	Empty			
+218	242	nikel_1	2	2	NORMAL	nikel_1	nikel_1			
+219	243	nikel_2	2	2	NORMAL	nikel_2	nikel_2			
+220	244	nikel_3	2	2	NORMAL	nikel_3	nikel_3			
+221	245	nikel_4	2	2	NORMAL	nikel_4	nikel_4			
+222	246	titanium_1	2	2	NORMAL	titanium_1	titanium_1			
+223	247	titanium_2	2	2	NORMAL	titanium_2	titanium_2			
+224	248	titanium_3	2	2	NORMAL	titanium_3	titanium_3			
+225	249	titanium_4	2	2	NORMAL	titanium_4	titanium_4			
+226	250	Amethyst	2	2	NORMAL	Amethyst	Amethyst			
+227	251	Topaz	2	2	NORMAL	Topaz	Topaz			
+228	80	Darkpurple	2	2	NORMAL	stone	Darkpurple			
+229	121	Lightbluegreen	2	2	NORMAL	stone	Lightbluegreen			
+230	122	Darkyellowgreen	2	2	NORMAL	stone	Darkyellowgreen			
+231	123	Bluepurple	2	2	NORMAL	stone	Bluepurple			
+232	124	magenta	2	2	NORMAL	stone	magenta			
+233	125	Cyanblue	2	2	NORMAL	stone	Cyanblue			
+234	127	Lightgreencyan	2	2	NORMAL	stone	Lightgreencyan			
+235	198	scarlet	2	2	NORMAL	stone	scarlet			
+236	201	Blackgreen	2	2	NORMAL	stone	Blackgreen			
+237	228	DarkBrown	2	2	NORMAL	stone	DarkBrown			
+238	229	Brown	2	2	NORMAL	stone	Brown			
+239	233	amber	2	2	NORMAL	stone	amber			
+240	252	Deeppink	2	2	NORMAL	stone	Deeppink			
+241	253	Darkgreen	2	2	NORMAL	stone	Darkgreen			
+242	104	DarkRed	2	2	NORMAL	stone	DarkRed			
+243	105	LightRed	2	2	NORMAL	stone	LightRed			
+244	106	DarkYellow	2	2	NORMAL	stone	DarkYellow			
+245	107	LightSkyblue	2	2	NORMAL	stone	LightSkyblue			
+246	108	DarkSkyblue	2	2	NORMAL	stone	DarkSkyblue			
+247	109	glassGreen	2	2	NORMAL	stone	glassGreen			
+248	110	Lightblue	2	2	NORMAL	stone	Lightblue			
+249	111	LightYellowGreen	2	2	NORMAL	stone	LightYellowGreen			
+250	199	LightYellow	2	2	NORMAL	stone	LightYellow			
+251	254	sapphire	2	2	NORMAL	sapphire	sapphire			
