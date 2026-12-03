@@ -11,6 +11,8 @@ local RunService = game:GetService("RunService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
+local HexFx = require(script.Parent.Parent.util.HexFx)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Widgets = require(script.Parent.Parent.ui.components.Widgets)
 
 local SurvivalController = {}
@@ -37,46 +39,24 @@ local flashUntil = 0
 local boardUntil: number? = nil
 
 local RED = Color3.fromRGB(255, 90, 80)
-local lastWallFx = 0
 local lastWallToast = 0
 
--- 경계 벽·천장에 막혔을 때: 닿은 자리에 빨간 물결이 퍼지고, 가끔 "더 못 가요" 문구
+-- 붕괴 중 빨간 벽에 막혔을 때: 닿은 자리에 빨간 6각형 그물, 가끔 "더 못 나가요" 문구
+-- (바깥 경계·천장은 CloudController 가 하늘색 그물로 그림)
 local function wallFx(at: Vector3, out: Vector3)
-	if ReplicatedStorage:GetAttribute("Mode") ~= "survival" then
+	if ReplicatedStorage:GetAttribute("Mode") ~= "survival" or out.Y > 0.5 then
 		return
 	end
-	-- 바깥 구름 벽은 CloudController 가 하얀 물결로 그린다 (빨간 벽은 붕괴 중 안전 원만)
 	local storm = ReplicatedStorage:GetAttribute("StormRadius") :: number? or 0
 	local world = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or 0
-	if out.Y <= 0.5 and not (storm > 0 and storm < world) then
+	if not (storm > 0 and storm < world) then
 		return
 	end
+	HexFx.hit(at, out, Config.Sky.HEX_STORM_COLOR)
 	local t = os.clock()
-	if t - lastWallFx < 0.12 then
-		return
-	end
-	lastWallFx = t
-	local p = Instance.new("Part")
-	p.Shape = Enum.PartType.Cylinder
-	p.Size = Vector3.new(0.4, 6, 6)
-	p.CFrame = CFrame.lookAt(at, at + out) * CFrame.Angles(0, math.pi / 2, 0)
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Material = Enum.Material.Neon
-	p.Color = Color3.fromRGB(255, 80, 90)
-	p.Transparency = 0.2
-	p.Parent = workspace
-	local tw = game:GetService("TweenService"):Create(p, TweenInfo.new(0.5), { Size = Vector3.new(0.4, 26, 26), Transparency = 1 })
-	tw.Completed:Connect(function()
-		p:Destroy()
-	end)
-	tw:Play()
 	if t - lastWallToast > 4 then
 		lastWallToast = t
-		warnLabel.Text = if out.Y > 0.5 then "더 높이 못 올라가요" else "빨간 벽! 더 못 나가요"
+		warnLabel.Text = "빨간 벽! 더 못 나가요"
 		task.delay(1.5, function()
 			if os.clock() - lastWallToast >= 1.4 then
 				warnLabel.Text = ""
