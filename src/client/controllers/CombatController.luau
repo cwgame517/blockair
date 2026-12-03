@@ -28,6 +28,7 @@ local fx: Folder
 local trigger = false -- 공격 버튼을 누르고 있는가
 local buttonHeld = false
 local keyHeld = false
+local botHeld = false -- 오토 봇이 쏘는 중
 
 -- 내 무기 (서버와 같은 규칙으로 미리 계산: 화면 표시와 너무 빠른 요청 막기)
 local gun = {
@@ -450,7 +451,15 @@ local function step(dt: number)
 end
 
 local function refreshTrigger()
-	trigger = buttonHeld or keyHeld
+	trigger = buttonHeld or keyHeld or botHeld
+end
+
+-- 오토 봇 (테스트용)이 공격 버튼을 누르고/뗌
+function CombatController:SetBotTrigger(held: boolean)
+	if botHeld ~= held then
+		botHeld = held
+		refreshTrigger()
+	end
 end
 
 -- 화면 공격 버튼 (UIController 가 연결)

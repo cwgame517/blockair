@@ -40,6 +40,10 @@
 --   /like         (허브) 내 비행기에 좋아요 하나 (이름표 ❤·코인 시험. 10개면 ⭐)
 --   ── 에디터 새 구조 ──
 --   /pass         (허브) 자유 패스(블록 더하기·빼기) 켜기/끄기   /shapepass 모형틀 패스   /palettepass 팔레트 패스   /allpass 셋 다
+--   ── 오토 봇 (테스트용 자동 조종) ──
+--   /autobot      내 오토 봇 켜기/끄기 (화면 오른쪽 위 버튼·B 키와 같음)
+--   /autobot all  나 말고 접속한 모두의 오토 봇 켜기 (창 4개를 띄우고 한 창에서 입력)
+--   /autobot off  모두의 오토 봇 끄기
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -74,6 +78,26 @@ local function refreshEditor(player: Player)
 end
 
 local function onChat(player: Player, message: string)
+	local botArg = string.match(message, "^/autobot%s*(%a*)")
+	if botArg then
+		local ev = Net.event("AutoBot")
+		if botArg == "all" then
+			local n = 0
+			for _, p in Players:GetPlayers() do
+				if p ~= player then
+					ev:FireClient(p, true)
+					n += 1
+				end
+			end
+			print(`[Dev] 오토 봇 {n}명 켬 (나는 그대로)`)
+		elseif botArg == "off" then
+			ev:FireAllClients(false)
+			print("[Dev] 오토 봇 모두 끔")
+		else
+			ev:FireClient(player, nil)
+		end
+		return
+	end
 	local mobArg = string.match(message, "^/mob%s*(%a*)")
 	if mobArg then
 		if not MobService then

@@ -22,6 +22,7 @@ FlightController.WallHit = Signal.new() -- (닿은 곳 Vector3, 바깥쪽 방향
 
 local InputController: any
 local CameraController: any
+local AutoBotController: any
 
 type Session = {
 	plane: Model,
@@ -212,7 +213,8 @@ local function start(plane: Model)
 		-- 테스트 명령(/speed)으로 속도가 바뀔 수 있어 매번 읽는다
 		stats.maxSpeed = plane:GetAttribute("MaxSpeed") :: number? or stats.maxSpeed
 		stats.minSpeed = plane:GetAttribute("MinSpeed") :: number? or stats.minSpeed
-		local cmd = InputController:GetCommand(dt)
+		-- 오토 봇이 켜져 있으면 사람 입력 대신 봇의 명령 (테스트용)
+		local cmd = (AutoBotController and AutoBotController:GetCommand(dt, state, root)) or InputController:GetCommand(dt)
 		local orientation, velocity
 		if inHangarZone(root.Position) then
 			if dockArmed and not docked then
@@ -407,6 +409,7 @@ end
 function FlightController:Init(controllers)
 	InputController = controllers.InputController
 	CameraController = controllers.CameraController
+	AutoBotController = controllers.AutoBotController
 end
 
 function FlightController:Start()
