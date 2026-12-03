@@ -383,6 +383,7 @@ def main():
     ap.add_argument("--keep-ground", action="store_true", help="--crop 범위의 땅(잔디·흙·모래·돌)도 같이 가져옴")
     ap.add_argument("--max-treasure", type=int, default=12, help="보물 칸(금광석·보석)을 최대 몇 개 남길지 (기본 12)")
     ap.add_argument("--ground", type=int, nargs="*", default=[], help="땅으로 칠 원작 번호 더 (예: 도시 검은 바닥 219)")
+    ap.add_argument("--y0", type=int, default=0, help="이 높이(원작 칸)보다 아래는 버림 (땅속까지 이어진 산을 자를 때)")
     ap.add_argument("--info", action="store_true", help="맵 정보만 보여 주고 끝")
     ap.add_argument("--no-preview", action="store_true")
     a = ap.parse_args()
@@ -418,6 +419,9 @@ def main():
                 ground[num] = is_ground(num, key)
             part[ground[part]] = 0
         note = f"x {x0}~{x1}, z {z0}~{z1}"
+        if a.y0 > 0:
+            part[:, :, : a.y0] = 0
+            note += f", 높이 {a.y0}~"
     else:
         found = structures(blocks, keys)
         if len(found) < a.pick:
