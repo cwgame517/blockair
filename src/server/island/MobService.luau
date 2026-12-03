@@ -15,11 +15,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Combat = require(ReplicatedStorage.Shared.Combat)
 local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 
 local Mobs = Config.Mobs
 local Islands = Config.Islands
 
 local MobService = {}
+MobService.Killed = Signal.new() -- (model, kind, players) 몹이 격추되거나 떨어짐 (첫 섬 목표가 듣는다)
 
 local PlaneService: any
 local CombatService: any
@@ -66,6 +68,8 @@ local nextDroneAt = math.huge -- 다음 드론이 나올 수 있는 시각 (한 
 local bossSpawned = false
 local autoSpawn = true -- false 면 몹이 저절로 나오지 않음 (테스트 명령 /nomob)
 local survival = false -- 서바이벌 모드: 터렛만 (드론·도둑·보호막 드론·보스 없음)
+local beginner = false -- 첫 섬 (fix10): 몹이 약하게 쏘고, 보스 없음
+local calm = false -- 첫 섬 목표 중: 몹이 저절로 나오지 않음 (목표 터렛만 BeginnerService 가 놓음)
 local rng = Random.new()
 
 local function islandRadius(): number
@@ -74,10 +78,11 @@ end
 
 -- 처음 3분은 약하게
 function MobService:DamageMul(): number
+	local mul = if beginner then Config.Beginner.TURRET_DAMAGE_MUL else 1
 	if os.clock() - startTime < Mobs.EARLY_TIME then
-		return Mobs.EARLY_DAMAGE_MUL
+		return Mobs.EARLY_DAMAGE_MUL * mul
 	end
-	return 1
+	return mul
 end
 
 ------------------------------------------------------------------ 모양
@@ -457,6 +462,7 @@ local function kill(mob: Mob, nearestFallback: boolean)
 		end
 	end
 	reward(mob, list)
+	MobService.Killed:Fire(mob.model, mob.kind, list)
 	if mob.kind == "oreThief" then
 		local who = topDamager(mob) or list[1]
 		if who then
@@ -822,6 +828,21 @@ function MobService:SpawnNear(kind: string, at: Vector3): boolean
 	return true
 end
 
+-- 몹 하나 없애기 (보상 없음). 첫 섬 친구가 나가면 그 사람 목표 터렛을 치울 때
+function MobService:Remove(model: Model)
+	local m = byModel[model]
+	if not m then
+		return
+	end
+	m.dead = true
+	byModel[model] = nil
+	local idx = table.find(mobs, m)
+	if idx then
+		table.remove(mobs, idx)
+	end
+	model:Destroy()
+end
+
 -- 테스트 명령 /killall: 몹 모두 없애기 (보상 없음)
 function MobService:ClearAll()
 	for i = #mobs, 1, -1 do
@@ -855,9 +876,42 @@ function MobService:SetSurvival()
 	end
 end
 
+-- 첫 섬 (fix10): 몹을 모두 없애고 조용히 (목표 터렛은 SpawnTurretAt 으로 하나만)
+function MobService:SetBeginner()
+	beginner = true
+	calm = true
+	MobService:ClearAll()
+end
+
+-- 첫 섬 목표를 다 하면 조용함을 풀어 드론·도둑이 나온다 (약하게, 보스 없음)
+function MobService:SetCalm(on: boolean)
+	if calm == on then
+		return
+	end
+	calm = on
+	if not on and autoSpawn and not survival then
+		nextDroneAt = os.clock() + Mobs.DRONE_FIRST
+		for _ = 1, Mobs.THIEVES[1] do
+			spawnMob("oreThief", randomAir(10, 16))
+		end
+	end
+end
+
+-- 첫 섬 목표 터렛: at 아래 땅 위에 하나 놓고 모델을 돌려준다
+function MobService:SpawnTurretAt(at: Vector3): Model?
+	local y = IslandService:SurfaceY(at.X, at.Z)
+	if not y then
+		return nil
+	end
+	local grid = IslandService:GetGrid()
+	local x, cy, z = grid:toCell(Vector3.new(at.X, y - grid.BS * 0.5, at.Z))
+	local mob = spawnMob("turret", Vector3.new(at.X, y + Mobs.TYPES.turret.radius * 0.9, at.Z), { base = Vector3.new(x, cy, z) })
+	return mob.model
+end
+
 -- 1초마다: 드론 다시 내보내기, 보스 등장 조건
 local function manage(now: number)
-	if not autoSpawn or survival then
+	if not autoSpawn or survival or calm then
 		return
 	end
 	local cap = math.min(densityCount(), #Players:GetPlayers())
@@ -868,7 +922,7 @@ local function manage(now: number)
 			spawnMob("patrolDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
 		end
 	end
-	if not bossSpawned and #Players:GetPlayers() > 0 then
+	if not bossSpawned and not beginner and #Players:GetPlayers() > 0 then
 		local elapsed = now - startTime
 		if elapsed >= Mobs.BOSS_TIME or IslandService:GetRemainRatio() <= Mobs.BOSS_REMAIN then
 			MobService:SpawnBoss()
@@ -910,7 +964,7 @@ function MobService:Start()
 			end
 			task.wait(0.25)
 		end
-		if not autoSpawn or survival then
+		if not autoSpawn or survival or calm then
 			return
 		end
 		for _ = 1, n do

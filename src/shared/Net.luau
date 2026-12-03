@@ -40,6 +40,9 @@ local EVENTS = {
 	"PerfToggle", -- 서버 → 클라: 성능 표시 켜기/끄기 (Studio /perf)
 	"AutoBot", -- 서버 → 클라: 오토 봇 켜기(true)/끄기(false)/바꾸기(nil) (Studio /autobot)
 	"Survival", -- 서버 → 클라 (섬): 서바이벌 소식 ("start" | "pvp" | "kill", 격추한 이름, 격추된 이름 | "respawn", 초 | "spectate" | "respawned" | "end", 순위표, 허브까지 초)
+	"Beginner", -- 서버 → 클라 (첫 섬, fix10): 내 목표 { goal(1~), progress, need, rings = {CFrame}, ringsDone, beacon = Vector3?, turret = Model?, done, xp }
+	"BeginnerInvite", -- 서버 → 친구 (허브): 첫 섬 같이 가기 묻기 (초대한 이름, 초대한 UserId, 초) | ("close", UserId)
+	"BeginnerReply", -- 클라 → 서버 (허브): 첫 섬 초대 대답 (초대한 UserId, 같이 가기 true/false)
 }
 
 local FUNCTIONS = {

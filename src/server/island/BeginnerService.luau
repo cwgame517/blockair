@@ -1,0 +1,565 @@
+--!strict
+-- 초보 전용 첫 섬 (fix10). 수치·문구는 Config/Beginner.
+-- 허브가 레벨 2 이하의 협동 출격을 mode = "beginner" 로 보내면(친구 동행 가능) SurvivalService 가 Begin() 을 부른다.
+--   · 몹은 조용히 (목표 터렛 하나만, 피해 약하게). 목표를 다 하면 드론·도둑이 나오기 시작 (보스 없음)
+--   · 사람마다 목표 5개: 고리 3개 통과 → 멈추기 → 블록 3개 캐기 → 격납고에 맡기기 → 터렛 격추
+--     해낼 때마다 XP. 해낸 목표 수는 저장 데이터 beginner 에 남아 다음 첫 섬에서 이어서 한다
+--   · 판정은 서버가 한다 (XP 를 주니까). 고리·빛기둥 그림은 클라이언트(BeginnerController)가 자기 것만 그린다
+--   · 멀리서 AI 비행기 몇 대가 날다가 멈춰서 블록을 캔다. AI 는 쏘지도, 맞지도 않는다 (workspace.AiPlanes)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
+local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
+local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
+
+local B = Config.Beginner
+local GOALS = B.GOALS
+local Islands = Config.Islands
+local AI_TICK = 0.05
+
+local BeginnerService = {}
+
+local DataService: any
+local PlaneService: any
+local IslandService: any
+local MobService: any
+local MiningService: any
+local ProgressService: any
+local ExpeditionService: any
+local TutorialService: any
+
+type State = {
+	goal: number, -- 지금 목표 번호 (GOALS 를 넘으면 끝)
+	progress: number,
+	rings: { CFrame }?,
+	ringsDone: number,
+	prevZ: number?, -- 다음 고리 앞(+)·뒤(-) 어느 쪽이었나 (지나갔는지 판정)
+	hoverFor: number,
+	beacon: Vector3?,
+	turret: Model?,
+	retryAt: number, -- 목표 터렛을 다시 놓아 볼 수 있는 시각
+	done: boolean,
+}
+
+type Ai = {
+	model: Model,
+	pos: Vector3,
+	facing: Vector3,
+	goal: Vector3?,
+	hoverUntil: number, -- 0 이면 날고 있음
+	nextBomb: number,
+}
+
+local on = false
+local states: { [Player]: State } = {}
+local ais: { Ai } = {}
+local aiFolder: Folder? = nil
+local rng = Random.new()
+
+local function islandRadius(): number
+	return IslandService:GetDiameter() / 2 * Islands.BLOCK_SIZE
+end
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+------------------------------------------------------------------ 목표
+
+local function push(player: Player, gained: number?)
+	local s = states[player]
+	if not s then
+		Net.event("Beginner"):FireClient(player, nil)
+		return
+	end
+	local g = GOALS[s.goal]
+	Net.event("Beginner"):FireClient(player, {
+		goal = s.goal,
+		total = #GOALS,
+		progress = s.progress,
+		need = if g then g.need else 0,
+		rings = s.rings,
+		ringsDone = s.ringsDone,
+		beacon = s.beacon,
+		turret = s.turret,
+		done = s.done,
+		xp = gained,
+	})
+end
+
+-- 고리: 비행기가 나온 곳에서 섬 가운데 쪽으로, 고리마다 조금씩 꺾이며 올라간다
+local function buildRings(from: Vector3): { CFrame }
+	local dir = flat(-from)
+	dir = if dir.Magnitude > 1 then dir.Unit else Vector3.new(0, 0, -1)
+	local list = {}
+	local p = from
+	local turn = math.rad(B.RING_TURN) * (if rng:NextNumber() < 0.5 then 1 else -1)
+	for i = 1, GOALS[1].need do
+		if i > 1 then
+			dir = CFrame.Angles(0, turn, 0) * dir
+		end
+		local gap = if i == 1 then B.RING_GAP * 0.85 else B.RING_GAP
+		local nextP = p + dir * gap
+		local ground = IslandService:SurfaceY(nextP.X, nextP.Z)
+		local y = from.Y + (i - 1) * 8
+		if ground then
+			y = math.max(y, ground + B.RING_MIN_HEIGHT)
+		end
+		nextP = Vector3.new(nextP.X, y, nextP.Z)
+		table.insert(list, CFrame.lookAt(nextP, nextP + (nextP - p).Unit))
+		p = nextP
+	end
+	return list
+end
+
+-- 섬 위 땅 한 곳 (가운데에서 ratio 만큼, angle 방향). 땅이 없으면 가운데 쪽으로 당긴다
+local function groundSpot(angle: number, ratio: number): Vector3?
+	local R = islandRadius()
+	for k = 0, 6 do
+		local d = R * ratio * (1 - k / 7)
+		local x, z = math.cos(angle) * d, math.sin(angle) * d
+		local y = IslandService:SurfaceY(x, z)
+		if y then
+			return Vector3.new(x, y, z)
+		end
+	end
+	return nil
+end
+
+local function planeRoot(player: Player): BasePart?
+	local model = PlaneService:Get(player)
+	return model and model.PrimaryPart
+end
+
+local function angleOf(player: Player): number
+	local root = planeRoot(player)
+	local p = if root then root.Position else Vector3.new(1, 0, 0)
+	return math.atan2(p.Z, p.X)
+end
+
+-- 목표를 시작할 때 필요한 것을 놓는다 (빛기둥·터렛)
+local function setupGoal(player: Player, s: State)
+	s.progress = 0
+	s.hoverFor = 0
+	s.prevZ = nil
+	local g = GOALS[s.goal]
+	if not g then
+		return
+	end
+	if (g.kind == "hover" or g.kind == "mine") and not s.beacon then
+		s.beacon = groundSpot(angleOf(player), 0.35)
+	end
+	if g.kind == "turret" and not (s.turret and s.turret.Parent) then
+		local spot = groundSpot(angleOf(player) + math.rad(50), 0.3) or Vector3.zero
+		s.turret = MobService:SpawnTurretAt(spot)
+	end
+end
+
+local function allDone(): boolean
+	for _, s in states do
+		if not s.done then
+			return false
+		end
+	end
+	return true
+end
+
+local function finish(player: Player, s: State)
+	s.done = true
+	s.beacon = nil
+	local data = DataService:Get(player)
+	if data then
+		data.beginner = #GOALS
+		if (data.tutorial or 0) < Config.Tutorial.DONE then
+			TutorialService:Set(player, Config.Tutorial.DONE) -- 예전 섬 안내(캐기·맡기기)도 끝난 것으로
+		end
+	end
+	if allDone() then
+		MobService:SetCalm(false) -- 이제 드론·도둑이 나온다 (약하게, 보스 없음)
+	end
+end
+
+local function advance(player: Player, s: State)
+	local g = GOALS[s.goal]
+	if not g or s.done then
+		return
+	end
+	local xp = g.xp or 0
+	if xp > 0 then
+		ProgressService:AddXp(player, xp)
+		ExpeditionService:AddStat(player, "xp", xp)
+	end
+	local data = DataService:Get(player)
+	if data then
+		data.beginner = math.max(data.beginner or 0, s.goal)
+	end
+	if g.kind == "mine" then
+		s.beacon = nil
+	end
+	s.goal += 1
+	if s.goal > #GOALS then
+		finish(player, s)
+	else
+		setupGoal(player, s)
+	end
+	push(player, xp)
+end
+
+local function addProgress(player: Player, kind: string, n: number)
+	local s = states[player]
+	local g = s and GOALS[s.goal]
+	if not s or not g or s.done or g.kind ~= kind then
+		return
+	end
+	s.progress += n
+	if s.progress >= g.need then
+		advance(player, s)
+	else
+		push(player)
+	end
+end
+
+-- 사람 하나 시작 (startGoal: Studio /beginner N)
+local function startFor(player: Player, startGoal: number?)
+	local data = DataService:Wait(player)
+	if not on or not player.Parent or not data then
+		return
+	end
+	local first = startGoal or ((data.beginner or 0) + 1)
+	if not startGoal and data.level > B.MAX_LEVEL then
+		first = #GOALS + 1 -- 따라온 친구(레벨 3 이상)는 목표 없이 함께 놀기
+	end
+	first = math.clamp(first, 1, #GOALS + 1)
+	local s: State = {
+		goal = first, progress = 0, rings = nil, ringsDone = 0, prevZ = nil,
+		hoverFor = 0, beacon = nil, turret = nil, retryAt = 0, done = false,
+	}
+	states[player] = s
+	if first > #GOALS then
+		finish(player, s) -- 예전에 다 했으면 목표 없이 연습
+		push(player)
+		return
+	end
+	local root = planeRoot(player)
+	if root then
+		s.rings = buildRings(root.Position)
+	end
+	setupGoal(player, s)
+	push(player)
+end
+
+-- 매 프레임: 고리 통과·멈추기 판정
+local function checkPlayers(dt: number)
+	for player, s in states do
+		local g = GOALS[s.goal]
+		if s.done or not g then
+			continue
+		end
+		local model = PlaneService:Get(player)
+		local root = model and model.PrimaryPart
+		if not root then
+			continue
+		end
+		if g.kind == "rings" and s.rings then
+			local cf = (s.rings :: { CFrame })[s.ringsDone + 1]
+			if cf then
+				local rel = cf:PointToObjectSpace(root.Position)
+				local side = Vector2.new(rel.X, rel.Y).Magnitude
+				local crossed = s.prevZ ~= nil and ((s.prevZ :: number) > 0) ~= (rel.Z > 0) and math.abs(rel.Z) < 40
+				if (crossed and side <= B.RING_RADIUS) or rel.Magnitude <= B.RING_RADIUS * 0.7 then
+					s.ringsDone += 1
+					s.prevZ = nil
+					addProgress(player, "rings", 1)
+				else
+					s.prevZ = rel.Z
+				end
+			end
+		elseif g.kind == "hover" then
+			if root.AssemblyLinearVelocity.Magnitude < B.HOVER_SPEED and model:GetAttribute("Safe") ~= true then
+				s.hoverFor += dt
+				if s.hoverFor >= B.HOVER_TIME then
+					addProgress(player, "hover", 1)
+				end
+			else
+				s.hoverFor = 0
+			end
+		elseif g.kind == "turret" and not (s.turret and s.turret.Parent) and os.clock() >= s.retryAt then
+			s.retryAt = os.clock() + 2
+			setupGoal(player, s) -- 터렛이 없어졌으면(/killall 등) 다시 놓는다
+			push(player)
+		end
+	end
+end
+
+------------------------------------------------------------------ 멀리 나는 AI 비행기
+
+local function aiTag(model: Model, text: string)
+	local root = model.PrimaryPart :: BasePart
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "NameTag"
+	tag.Size = UDim2.fromOffset(120, 22)
+	tag.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
+	tag.AlwaysOnTop = true
+	tag.MaxDistance = 500
+	tag.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(150, 220, 255)
+	label.TextStrokeTransparency = 0.3
+	label.Text = text
+	label.Parent = tag
+	tag.Parent = root
+end
+
+local function nearestPlayerDist(pos: Vector3): number
+	local best = math.huge
+	for _, model in PlaneService:GetAll() do
+		local root = model.PrimaryPart
+		if root then
+			best = math.min(best, (root.Position - pos).Magnitude)
+		end
+	end
+	return best
+end
+
+-- 캘 곳: 섬 위, 사람 비행기에서 멀리
+local function aiGoal(): Vector3
+	local R = islandRadius() * 0.85
+	local best, bestD = Vector3.new(0, 40, 0), -1
+	for _ = 1, 8 do
+		local a = rng:NextNumber() * math.pi * 2
+		local d = math.sqrt(rng:NextNumber()) * R
+		local x, z = math.cos(a) * d, math.sin(a) * d
+		local ground = IslandService:SurfaceY(x, z)
+		if ground then
+			local p = Vector3.new(x, ground + rng:NextNumber(22, 34), z)
+			local far = nearestPlayerDist(p)
+			-- 빛기둥·목표 터렛 근처는 캐지 않는다 (목표 자리가 패지 않게)
+			for _, st in states do
+				for _, spot in { st.beacon, st.turret and st.turret:GetPivot().Position } do
+					if spot and (flat(spot) - flat(p)).Magnitude < 60 then
+						far = math.min(far, 0)
+					end
+				end
+			end
+			if far >= B.AI_MIN_DIST then
+				return p
+			end
+			if far > bestD then
+				best, bestD = p, far
+			end
+		end
+	end
+	return best
+end
+
+local function spawnAi(i: number)
+	local list = Config.Catalog.LIST
+	local entry = list[((i - 1) % math.min(#list, 3)) + 1]
+	local design = PlaneEdit.catalogDesign(entry)
+	local model = PlaneBuilder.build(design)
+	for _, d in model:GetDescendants() do
+		if d:IsA("Constraint") or d:IsA("Seat") or (d:IsA("Attachment") and d.Name == "Drive") then
+			d:Destroy()
+		end
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		end
+	end
+	local name = B.AI_NAMES[((i - 1) % #B.AI_NAMES) + 1]
+	model.Name = "AI_" .. name
+	aiTag(model, `{name} (AI)`)
+	local a = (i / B.AI_PLANES) * math.pi * 2
+	local R = islandRadius()
+	local pos = Vector3.new(math.cos(a) * R, 60, math.sin(a) * R)
+	model:PivotTo(CFrame.new(pos))
+	model.Parent = aiFolder
+	table.insert(ais, { model = model, pos = pos, facing = Vector3.new(0, 0, -1), goal = nil, hoverUntil = 0, nextBomb = 0 })
+end
+
+local function clearAi()
+	for _, ai in ais do
+		ai.model:Destroy()
+	end
+	table.clear(ais)
+end
+
+local function updateAi(ai: Ai, now: number, dt: number)
+	if ai.hoverUntil > 0 then
+		-- 멈춰서 캐기: 사람이 가까이 오면 그만두고 다른 곳으로
+		if now >= ai.hoverUntil or nearestPlayerDist(ai.pos) < B.AI_MIN_DIST * 0.6 then
+			ai.hoverUntil = 0
+			ai.goal = aiGoal()
+		elseif now >= ai.nextBomb then
+			ai.nextBomb = now + B.AI_BOMB_EVERY
+			MiningService:AiDrop(ai.pos - Vector3.new(0, 3, 0), Config.Upgrades.ITEMS.bombRadius.values[1], 2)
+		end
+		return
+	end
+	local goal = ai.goal
+	if not goal then
+		goal = aiGoal()
+		ai.goal = goal
+	end
+	local to = (goal :: Vector3) - ai.pos
+	if to.Magnitude < 4 then
+		ai.hoverUntil = now + rng:NextNumber(B.AI_HOVER_TIME[1], B.AI_HOVER_TIME[2])
+		ai.nextBomb = now + 0.4
+		return
+	end
+	local nextPos = ai.pos + to.Unit * math.min(to.Magnitude, B.AI_SPEED * dt)
+	local ground = IslandService:SurfaceY(nextPos.X, nextPos.Z)
+	if ground and nextPos.Y < ground + 12 then
+		nextPos = Vector3.new(nextPos.X, ground + 12, nextPos.Z)
+	end
+	ai.pos = nextPos
+	local look = flat(to)
+	if look.Magnitude > 0.1 then
+		ai.facing = ai.facing:Lerp(look.Unit, math.min(1, dt * 3))
+	end
+end
+
+------------------------------------------------------------------ 바깥에서 부르는 것
+
+function BeginnerService:IsOn(): boolean
+	return on
+end
+
+-- 첫 섬 시작 (SurvivalService 가 모드를 정할 때, Studio /beginner N)
+function BeginnerService:Begin(startGoal: number?)
+	on = true
+	ReplicatedStorage:SetAttribute("Mode", "beginner")
+	MobService:SetBeginner()
+	clearAi()
+	for i = 1, B.AI_PLANES do
+		spawnAi(i)
+	end
+	table.clear(states)
+	for _, p in Players:GetPlayers() do
+		task.spawn(startFor, p, startGoal)
+	end
+	print(`[Beginner] 첫 섬 시작 (AI 비행기 {B.AI_PLANES}대)`)
+end
+
+-- 첫 섬 끄기 (Studio /beginner 0, 서바이벌 시작)
+function BeginnerService:Stop()
+	if not on then
+		return
+	end
+	on = false
+	clearAi()
+	local list = {}
+	for p in states do
+		table.insert(list, p)
+	end
+	table.clear(states)
+	for _, p in list do
+		push(p)
+	end
+	MobService:SetCalm(false)
+	if ReplicatedStorage:GetAttribute("Mode") == "beginner" then
+		ReplicatedStorage:SetAttribute("Mode", "coop")
+	end
+end
+
+function BeginnerService:Init(services)
+	DataService = services.DataService
+	PlaneService = services.PlaneService
+	IslandService = services.IslandService
+	MobService = services.MobService
+	MiningService = services.MiningService
+	ProgressService = services.ProgressService
+	ExpeditionService = services.ExpeditionService
+	TutorialService = services.TutorialService
+end
+
+function BeginnerService:Start()
+	local folder = Instance.new("Folder")
+	folder.Name = "AiPlanes"
+	folder.Parent = workspace
+	aiFolder = folder
+
+	Players.PlayerAdded:Connect(function(player)
+		if on then
+			startFor(player, nil) -- 늦게 온 친구
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		local s = states[player]
+		states[player] = nil
+		if s and s.turret then
+			MobService:Remove(s.turret)
+		end
+	end)
+	-- 비행기가 처음 나오면 그 앞에 고리를 놓는다
+	PlaneService.Spawned:Connect(function(player: Player, model: Model)
+		local s = states[player]
+		if s and not s.rings and not s.done then
+			local root = model.PrimaryPart
+			if root then
+				s.rings = buildRings(root.Position)
+				push(player)
+			end
+		end
+	end)
+	ExpeditionService.StatAdded:Connect(function(player: Player, key: string, n: number)
+		if not on or n <= 0 then
+			return
+		end
+		if key == "mined" then
+			addProgress(player, "mine", n)
+		elseif key == "deposited" then
+			addProgress(player, "deposit", 1)
+		end
+	end)
+	MobService.Killed:Connect(function(model: Model, kind: string, list: { Player })
+		if not on or kind ~= "turret" then
+			return
+		end
+		for player, s in states do
+			local g = GOALS[s.goal]
+			if g and g.kind == "turret" and (s.turret == model or table.find(list, player)) then
+				s.turret = nil
+				addProgress(player, "turret", 1)
+			end
+		end
+	end)
+
+	local aiAcc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		if not on then
+			return
+		end
+		local ok, err = pcall(checkPlayers, dt)
+		if not ok then
+			warn(`[Beginner] 오류: {err}`)
+		end
+		aiAcc += dt
+		if aiAcc < AI_TICK then
+			return
+		end
+		local step = aiAcc
+		aiAcc = 0
+		local now = os.clock()
+		for _, ai in ais do
+			local okAi, errAi = pcall(updateAi, ai, now, step)
+			if not okAi then
+				warn(`[Beginner] AI 오류: {errAi}`)
+			end
+			ai.model:PivotTo(CFrame.lookAt(ai.pos, ai.pos + ai.facing))
+		end
+	end)
+end
+
+return BeginnerService

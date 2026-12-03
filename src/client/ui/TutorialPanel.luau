@@ -85,4 +85,9 @@ function TutorialPanel.Hide()
 	gui.Enabled = false
 end
 
+-- 첫 섬(fix10)도 같은 상자를 쓴다. 안내 컨트롤러가 붙이기 전엔 false
+function TutorialPanel.IsMounted(): boolean
+	return gui ~= nil
+end
+
 return TutorialPanel

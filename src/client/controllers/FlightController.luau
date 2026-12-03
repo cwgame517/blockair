@@ -237,7 +237,7 @@ local function start(plane: Model)
 		stats.maxSpeed = plane:GetAttribute("MaxSpeed") :: number? or stats.maxSpeed
 		stats.minSpeed = plane:GetAttribute("MinSpeed") :: number? or stats.minSpeed
 		-- 오토 봇이 켜져 있으면 사람 입력 대신 봇의 명령 (테스트용)
-		local cmd = (AutoBotController and AutoBotController:GetCommand(dt, state, root)) or InputController:GetCommand(dt)
+		local cmd = (AutoBotController and AutoBotController:GetCommand(dt, state, root)) or InputController:GetCommand(dt, state.hover)
 		local orientation, velocity
 		if inHangarZone(root.Position) then
 			if dockArmed and not docked then

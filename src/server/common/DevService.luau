@@ -46,6 +46,9 @@
 --   /autobot off  모두의 오토 봇 끄기
 --   ── 전투 UI (휴대폰 시야) ──
 --   /ui 0.7       화면 표시 크기를 휴대폰처럼 0.7배로 (PC 에서 휴대폰 배치 미리 보기). /ui 0 이면 자동
+--   ── 초보 전용 첫 섬 ──
+--   /beginner     (섬) 첫 섬을 목표 1(고리)부터 다시. /beginner 4 = 4번째 목표부터, /beginner 0 = 끄고 일반 협동 섬
+--                 (Studio 섬은 내 레벨이 2 이하면 저절로 첫 섬. 높으면 /level 1 뒤 /beginner)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -69,6 +72,7 @@ local TutorialService
 local LeaderboardService
 local PerfService
 local ExpeditionService
+local BeginnerService
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -230,6 +234,19 @@ local function onChat(player: Player, message: string)
 			SurvivalService:EndNow()
 			print("[Dev] 경기 끝")
 		end
+	elseif cmd == "beginner" then
+		if not BeginnerService then
+			print("[Dev] /beginner 는 원정 섬에서만 됩니다")
+			return
+		end
+		if arg ~= "" and n <= 0 then
+			BeginnerService:Stop()
+			print("[Dev] 첫 섬 끔 (일반 협동 섬)")
+		else
+			local goal = if arg ~= "" then n else 1
+			BeginnerService:Begin(goal)
+			print(`[Dev] 첫 섬 시작 (목표 {goal}부터)`)
+		end
 	elseif cmd == "bot" then
 		if not BotService then
 			print("[Dev] /bot 은 원정 섬에서만 됩니다")
@@ -359,6 +376,7 @@ function DevService:Init(services)
 	LeaderboardService = services.LeaderboardService
 	PerfService = services.PerfService
 	ExpeditionService = services.ExpeditionService -- 섬에만 있음
+	BeginnerService = services.BeginnerService -- 섬에만 있음
 end
 
 function DevService:Start()

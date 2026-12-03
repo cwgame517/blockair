@@ -29,5 +29,6 @@ return {
 	Catalog = require(script.Catalog),
 	Community = require(script.Community),
 	AutoBot = require(script.AutoBot),
+	Beginner = require(script.Beginner),
 	Build = require(script.Build),
 }

@@ -37,6 +37,10 @@ local function render()
 	if not panel then
 		return
 	end
+	-- 첫 섬(fix10)에서는 섬 안내 대신 첫 섬 목표가 이 상자를 쓴다 (BeginnerController)
+	if kind == "island" and ReplicatedStorage:GetAttribute("Mode") == "beginner" then
+		return
+	end
 	local blocked = startScreen ~= nil and startScreen.IsShown()
 	if finishedAt and os.clock() - finishedAt < DONE_SHOW and not blocked then
 		panel.Show(TOTAL, TOTAL, T.DONE_TEXT, nil)
@@ -120,6 +124,7 @@ function TutorialController:Start()
 			render()
 		end
 	end
+	ReplicatedStorage:GetAttributeChangedSignal("Mode"):Connect(render)
 	Net.event("ProfileLoaded").OnClientEvent:Connect(setFrom)
 	Net.event("StatsChanged").OnClientEvent:Connect(setFrom)
 	Net.event("Tutorial").OnClientEvent:Connect(function(n: number) -- Studio /tutorial N
