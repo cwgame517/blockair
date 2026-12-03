@@ -40,6 +40,18 @@ for _, b in Config.MapBlocks.treasure do
 	add({ id = b.id, key = b.key, name = b.name, kind = "treasure", minePower = b.minePower, color = look.color, material = look.material, coins = b.coins })
 end
 
+-- 원작 색 블록 (Config.PaintBlocks, 섬 칸 100~199): 겉모습만 원작 색, 캐면 drop 블록
+local dropOf: { [number]: number } = {}
+for _, p in Config.PaintBlocks do
+	local drop = byKey[p.drop]
+	if drop then
+		add({ id = p.id, key = p.key, name = p.name, kind = "body", minePower = drop.minePower, color = p.color, material = Enum.Material.SmoothPlastic })
+		dropOf[p.id] = drop.id
+	else
+		warn(`[BlockInfo] 색 블록 {p.key} 의 drop '{p.drop}' 를 찾을 수 없음`)
+	end
+end
+
 -- 개인 블록 등급: 섬 칸 블록 id → 이 레벨의 사람이 받는 블록 id (Islands.GRADE_LADDERS)
 local ladders: { [number]: { { id: number, level: number } } } = {}
 for baseKey, keys in Config.Islands.GRADE_LADDERS do
@@ -57,6 +69,7 @@ for baseKey, keys in Config.Islands.GRADE_LADDERS do
 end
 
 local function personal(id: number, level: number): number
+	id = dropOf[id] or id -- 색 블록은 캐면 drop 블록
 	local steps = ladders[id]
 	if not steps or #steps == 0 then
 		return id

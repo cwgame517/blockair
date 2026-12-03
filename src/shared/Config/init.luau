@@ -10,6 +10,7 @@ return {
 	Weapons = require(script.Weapons),
 	Mobs = require(script.Mobs),
 	MapBlocks = require(script.MapBlocks),
+	PaintBlocks = require(script.PaintBlocks),
 	Modes = require(script.Modes),
 	Islands = require(script.Islands),
 	BlockLooks = require(script.BlockLooks),

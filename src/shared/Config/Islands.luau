@@ -32,6 +32,9 @@ return {
 	CLIFF_DEPTH = 20,
 	CLIFF_WOBBLE = 0.25, -- 절벽 아랫선이 울퉁불퉁한 정도 (0~0.5)
 	TREES_PER_96 = 9, -- 지름 96 섬 기준 나무 수
+	-- 원작 건축물(랜드마크): 섬 가운데에 올린다. Config/Landmarks/<이름> (tools/original_map/convert.py 로 만듦).
+	-- "BigTree" = 큰나무 초원맵의 큰나무 절반 크기, "BigTreeFull" = 원래 크기, "" = 없음
+	LANDMARK = "BigTree",
 
 	-- 깊이(표면에서 몇 칸 아래)별 바탕 블록. 위에서부터 차례로 맞는 첫 줄을 쓴다.
 	LAYERS = {

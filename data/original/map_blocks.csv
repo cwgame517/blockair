@@ -1,0 +1,252 @@
+﻿원작번호,원작이름,모양,분류,새블록,색,캐면,메모
+1,grass,NORMAL,잔디,grass,,,
+2,dirt,NORMAL,잔디,dirt,,,
+3,sand,NORMAL,잔디,sand,,,
+4,stone,NORMAL,잔디,stone,,,
+5,red_grass,NORMAL,화산,grass,,,테마 화산
+6,red_dirt,NORMAL,화산,dirt,,,테마 화산
+7,red_sand,NORMAL,화산,sand,,,테마 화산
+8,red_stone,NORMAL,화산,stone,,,테마 화산
+9,yellow_grass,NORMAL,사막,grass,,,테마 사막
+10,yellow_dirt,NORMAL,사막,dirt,,,테마 사막
+11,yellow_sand,NORMAL,사막,sand,,,테마 사막
+12,yellow_stone,NORMAL,사막,stone,,,테마 사막
+13,blue_grass,NORMAL,푸른잔디,grass,,,테마 푸른잔디
+14,blue_dirt,NORMAL,푸른잔디,dirt,,,테마 푸른잔디
+15,blue_sand,NORMAL,푸른잔디,sand,,,테마 푸른잔디
+16,blue_stone,NORMAL,푸른잔디,stone,,,테마 푸른잔디
+17,ice_grass,NORMAL,얼음,grass,,,테마 얼음
+18,ice_dirt,NORMAL,얼음,dirt,,,테마 얼음
+19,ice_sand,NORMAL,얼음,sand,,,테마 얼음
+20,ice_stone,NORMAL,얼음,stone,,,테마 얼음
+21,gray_grass,NORMAL,바위,grass,,,테마 바위
+22,gray_dirt,NORMAL,바위,dirt,,,테마 바위
+23,gray_sand,NORMAL,바위,sand,,,테마 바위
+24,gray_stone,NORMAL,바위,stone,,,테마 바위
+25,ltgreen_grass,NORMAL,연두잔디,grass,,,테마 연두잔디
+26,ltgreen_dirt,NORMAL,연두잔디,dirt,,,테마 연두잔디
+27,ltgreen_sand,NORMAL,연두잔디,sand,,,테마 연두잔디
+28,ltgreen_stone,NORMAL,연두잔디,stone,,,테마 연두잔디
+29,snow_grass,NORMAL,눈,grass,,,테마 눈
+30,snow_dirt,NORMAL,눈,dirt,,,테마 눈
+31,snow_sand,NORMAL,눈,sand,,,테마 눈
+32,snow_stone,NORMAL,눈,stone,,,테마 눈
+33,mk_grass,NORMAL,메카닉,grass,,,테마 메카닉
+34,mk_dirt,NORMAL,메카닉,dirt,,,테마 메카닉
+35,mk_sand,NORMAL,메카닉,sand,,,테마 메카닉
+36,mk_stone,NORMAL,메카닉,stone,,,테마 메카닉
+37,dkgreen_grass,NORMAL,고등잔디,grass,,,테마 고등잔디
+38,dkgreen_dirt,NORMAL,고등잔디,dirt,,,테마 고등잔디
+39,dkgreen_sand,NORMAL,고등잔디,sand,,,테마 고등잔디
+40,dkgreen_stone,NORMAL,고등잔디,stone,,,테마 고등잔디
+41,"1_gray,leaves",NORMAL,바위,tree,,,
+42,"2_gray,leaves",NORMAL,바위,tree,,,
+43,"3_gray,leaves",NORMAL,바위,tree,,,
+44,"4_gray,leaves",NORMAL,바위,tree,,,
+45,1_ice_leaves,NORMAL,얼음,tree,,,
+46,2_ice_leaves,NORMAL,얼음,tree,,,
+47,3_ice_leaves,NORMAL,얼음,tree,,,
+48,4_ice_leaves,NORMAL,얼음,tree,,,
+49,1_red_leaves,NORMAL,화산,tree,,,
+50,2_red_leaves,NORMAL,화산,tree,,,
+51,3_red_leaves,NORMAL,화산,tree,,,
+52,tree,NORMAL,,wood,,,
+53,tree1,NORMAL,,wood,,,
+54,tree2,NORMAL,,wood,,,
+55,gold,NORMAL,,goldOre,,,
+56,asphalt,NORMAL,,asphalt,,,
+57,Copper_1,NORMAL,,Copper_1,,,
+58,limestone,NORMAL,,limestone,,,
+59,aluminum,NORMAL,,Iron_1,,,
+60,Copper_2,NORMAL,,Copper_2,,,
+61,Copper_3,NORMAL,,Copper_3,,,
+62,Copper_4,NORMAL,,Copper_4,,,
+63,Iron_1,NORMAL,,Iron_1,,,
+64,crystal,NORMAL,,crystal,,,
+65,Diamond,NORMAL,,bigGem,,,
+66,valyrian,NORMAL,,valyrian,,,
+67,Vibranium,NORMAL,,Vibranium,,,
+68,tree_top,NORMAL,,wood,,,
+69,granite,NORMAL,,granite,,,
+70,marble,NORMAL,,marble,,,
+71,tempglass,NORMAL,,tempglass,,,
+72,Iron_2,NORMAL,,Iron_2,,,
+73,Iron_3,NORMAL,,Iron_3,,,
+74,Iron_4,NORMAL,,Iron_4,,,
+75,brick,NORMAL,,brick,,,
+76,stone1,NORMAL,,stone1,,,
+77,stone2,NORMAL,,stone2,,,
+78,Emerald,NORMAL,,gem,,,
+79,Ruby,NORMAL,,gem,,,
+80,Darkpurple,NORMAL,,paint,501e64,concrete,
+81,door_1,NORMAL,,wood,,,
+82,door_2,NORMAL,,wood,,,
+83,doorw_1,NORMAL,,wood,,,
+84,doorw_2,NORMAL,,wood,,,
+85,wood_7,NORMAL,,wood,,,
+86,4_red_leaves,NORMAL,화산,tree,,,
+87,1_yellow_leaves,NORMAL,사막,tree,,,
+88,tree7,NORMAL,,wood,,,
+89,1_leaves,NORMAL,잔디,tree,,,
+90,2_leaves,NORMAL,잔디,tree,,,
+91,3_leaves,NORMAL,잔디,tree,,,
+92,4_leaves,NORMAL,잔디,tree,,,
+93,1_blue_leaves,NORMAL,푸른잔디,tree,,,
+94,2_blue_leaves,NORMAL,푸른잔디,tree,,,
+95,3_blue_leaves,NORMAL,푸른잔디,tree,,,
+96,4_blue_leaves,NORMAL,푸른잔디,tree,,,
+97,2_yellow_leaves,NORMAL,사막,tree,,,
+98,tree5,NORMAL,,wood,,,
+99,wood5,NORMAL,,wood,,,
+100,glass,NORMAL,,glass,,,
+101,tree8,NORMAL,,wood,,,
+102,tree9,NORMAL,,wood,,,
+104,DarkRed,NORMAL,,paint,821414,concrete,
+105,LightRed,NORMAL,,paint,fa786e,concrete,
+106,DarkYellow,NORMAL,,paint,bea014,concrete,
+107,LightSkyblue,NORMAL,,paint,aadcfa,concrete,
+108,DarkSkyblue,NORMAL,,paint,3282be,concrete,
+109,glassGreen,NORMAL,,paint,78c896,concrete,
+110,Lightblue,NORMAL,,paint,96bef0,concrete,
+111,LightYellowGreen,NORMAL,,paint,c8f078,tree,
+112,wood,HALF,,wood,,,모양 HALF → 꽉 찬 칸
+113,wood,STAIRS_1,,wood,,,모양 STAIRS_1 → 꽉 찬 칸
+114,wood,STAIRS_2,,wood,,,모양 STAIRS_2 → 꽉 찬 칸
+115,wood,STAIRS_3,,wood,,,모양 STAIRS_3 → 꽉 찬 칸
+116,wood,STAIRS_4,,wood,,,모양 STAIRS_4 → 꽉 찬 칸
+117,wood,SLANT_1,,wood,,,모양 SLANT_1 → 꽉 찬 칸
+118,wood,SLANT_2,,wood,,,모양 SLANT_2 → 꽉 찬 칸
+119,wood,SLANT_3,,wood,,,모양 SLANT_3 → 꽉 찬 칸
+120,wood,SLANT_4,,wood,,,모양 SLANT_4 → 꽉 찬 칸
+121,Lightbluegreen,NORMAL,,paint,6ed2be,tree,
+122,Darkyellowgreen,NORMAL,,paint,829628,tree,
+123,Bluepurple,NORMAL,,paint,645ad2,concrete,
+124,magenta,NORMAL,,paint,dc28b4,concrete,
+125,Cyanblue,NORMAL,,paint,28aadc,concrete,
+126,wood6,NORMAL,,wood,,,
+127,Lightgreencyan,NORMAL,,paint,82f0c8,tree,
+128,3_yellow_leaves,NORMAL,사막,tree,,,
+129,4_yellow_leaves,NORMAL,사막,tree,,,
+130,wood_9,NORMAL,,wood,,,
+131,doorWood_lower,NORMAL,,wood,,,
+132,doorWood_upper,NORMAL,,wood,,,
+133,tree1_side,NORMAL,,wood,,,
+134,tree2_side,NORMAL,,wood,,,
+135,tree3_side,NORMAL,,wood,,,
+136,tree4_side,NORMAL,,wood,,,
+137,wood_8,NORMAL,,wood,,,
+138,wood_5,NORMAL,,wood,,,
+139,tree5_side,NORMAL,,wood,,,
+140,tree6_side,NORMAL,,wood,,,
+141,wood,HALF,,wood,,,모양 HALF → 꽉 찬 칸
+142,wood,STAIRS_1,,wood,,,모양 STAIRS_1 → 꽉 찬 칸
+143,wood,STAIRS_2,,wood,,,모양 STAIRS_2 → 꽉 찬 칸
+144,wood,STAIRS_3,,wood,,,모양 STAIRS_3 → 꽉 찬 칸
+145,wood,STAIRS_4,,wood,,,모양 STAIRS_4 → 꽉 찬 칸
+146,wood,SLANT_1,,wood,,,모양 SLANT_1 → 꽉 찬 칸
+147,wood,SLANT_2,,wood,,,모양 SLANT_2 → 꽉 찬 칸
+148,wood,SLANT_3,,wood,,,모양 SLANT_3 → 꽉 찬 칸
+149,wood,SLANT_4,,wood,,,모양 SLANT_4 → 꽉 찬 칸
+150,wood,HALF,,wood,,,모양 HALF → 꽉 찬 칸
+151,wood,STAIRS_1,,wood,,,모양 STAIRS_1 → 꽉 찬 칸
+152,wood,STAIRS_2,,wood,,,모양 STAIRS_2 → 꽉 찬 칸
+153,wood,STAIRS_3,,wood,,,모양 STAIRS_3 → 꽉 찬 칸
+154,wood,STAIRS_4,,wood,,,모양 STAIRS_4 → 꽉 찬 칸
+155,wood,SLANT_1,,wood,,,모양 SLANT_1 → 꽉 찬 칸
+156,wood,SLANT_2,,wood,,,모양 SLANT_2 → 꽉 찬 칸
+157,wood,SLANT_3,,wood,,,모양 SLANT_3 → 꽉 찬 칸
+158,wood,SLANT_4,,wood,,,모양 SLANT_4 → 꽉 찬 칸
+159,wood,HALF,,wood,,,모양 HALF → 꽉 찬 칸
+160,wood,STAIRS_1,,wood,,,모양 STAIRS_1 → 꽉 찬 칸
+161,wood,STAIRS_2,,wood,,,모양 STAIRS_2 → 꽉 찬 칸
+162,wood,STAIRS_3,,wood,,,모양 STAIRS_3 → 꽉 찬 칸
+163,wood,STAIRS_4,,wood,,,모양 STAIRS_4 → 꽉 찬 칸
+164,wood,SLANT_1,,wood,,,모양 SLANT_1 → 꽉 찬 칸
+165,wood,SLANT_2,,wood,,,모양 SLANT_2 → 꽉 찬 칸
+166,wood,SLANT_3,,wood,,,모양 SLANT_3 → 꽉 찬 칸
+167,wood,SLANT_4,,wood,,,모양 SLANT_4 → 꽉 찬 칸
+168,wood,HALF,,wood,,,모양 HALF → 꽉 찬 칸
+169,wood,STAIRS_1,,wood,,,모양 STAIRS_1 → 꽉 찬 칸
+170,wood,STAIRS_2,,wood,,,모양 STAIRS_2 → 꽉 찬 칸
+171,wood,STAIRS_3,,wood,,,모양 STAIRS_3 → 꽉 찬 칸
+172,wood,STAIRS_4,,wood,,,모양 STAIRS_4 → 꽉 찬 칸
+173,wood,SLANT_1,,wood,,,모양 SLANT_1 → 꽉 찬 칸
+174,wood,SLANT_2,,wood,,,모양 SLANT_2 → 꽉 찬 칸
+175,wood,SLANT_3,,wood,,,모양 SLANT_3 → 꽉 찬 칸
+176,wood,SLANT_4,,wood,,,모양 SLANT_4 → 꽉 찬 칸
+177,wood,HALF,,wood,,,모양 HALF → 꽉 찬 칸
+178,wood,STAIRS_1,,wood,,,모양 STAIRS_1 → 꽉 찬 칸
+179,wood,STAIRS_2,,wood,,,모양 STAIRS_2 → 꽉 찬 칸
+180,wood,STAIRS_3,,wood,,,모양 STAIRS_3 → 꽉 찬 칸
+181,wood,STAIRS_4,,wood,,,모양 STAIRS_4 → 꽉 찬 칸
+182,wood,SLANT_1,,wood,,,모양 SLANT_1 → 꽉 찬 칸
+183,wood,SLANT_2,,wood,,,모양 SLANT_2 → 꽉 찬 칸
+184,wood,SLANT_3,,wood,,,모양 SLANT_3 → 꽉 찬 칸
+185,wood,SLANT_4,,wood,,,모양 SLANT_4 → 꽉 찬 칸
+186,wood,HALF,,wood,,,모양 HALF → 꽉 찬 칸
+187,wood,STAIRS_1,,wood,,,모양 STAIRS_1 → 꽉 찬 칸
+188,wood,STAIRS_2,,wood,,,모양 STAIRS_2 → 꽉 찬 칸
+189,wood,STAIRS_3,,wood,,,모양 STAIRS_3 → 꽉 찬 칸
+190,wood,STAIRS_4,,wood,,,모양 STAIRS_4 → 꽉 찬 칸
+191,wood,SLANT_1,,wood,,,모양 SLANT_1 → 꽉 찬 칸
+192,wood,SLANT_2,,wood,,,모양 SLANT_2 → 꽉 찬 칸
+193,wood,SLANT_3,,wood,,,모양 SLANT_3 → 꽉 찬 칸
+194,wood,SLANT_4,,wood,,,모양 SLANT_4 → 꽉 찬 칸
+195,wood,FANCE,,wood,,,모양 FANCE → 꽉 찬 칸
+196,wood,FANCE,,wood,,,모양 FANCE → 꽉 찬 칸
+197,wood,FANCE,,wood,,,모양 FANCE → 꽉 찬 칸
+198,scarlet,NORMAL,,paint,e6321e,concrete,
+199,LightYellow,NORMAL,,paint,faf5a0,concrete,
+201,Blackgreen,NORMAL,,paint,193c23,tree,
+202,tree3,NORMAL,,wood,,,
+203,tree6,NORMAL,,wood,,,
+204,wood1,NORMAL,,wood,,,
+205,wood2,NORMAL,,wood,,,
+206,wood3,NORMAL,,wood,,,
+207,wood4,NORMAL,,wood,,,
+208,stone3,NORMAL,,stone2,,,
+209,stone4,NORMAL,,stone2,,,
+210,stone5,NORMAL,,stone2,,,
+211,stone6,NORMAL,,stone1,,,
+212,Red,NORMAL,,paint,c82828,concrete,
+213,LightGray,NORMAL,,paint,c8c8c8,stone,
+214,Purple,NORMAL,,paint,823caa,concrete,
+215,DarkBlue,NORMAL,,paint,1e2882,concrete,
+216,Blue,NORMAL,,paint,285adc,concrete,
+217,Yellow,NORMAL,,paint,f5d728,concrete,
+218,WHITE,NORMAL,,paint,f5f5f5,stone,
+219,Black,NORMAL,,paint,1e1e1e,stone,
+220,Green,NORMAL,,paint,3cc832,tree,
+221,Orange,NORMAL,,paint,f08c1e,concrete,
+222,SkyBlue,NORMAL,,paint,6ebef0,concrete,
+223,LightGreen,NORMAL,,paint,96e66e,tree,
+224,Gray,NORMAL,,paint,8c8c8c,stone,
+225,DarkGray,NORMAL,,paint,505050,stone,
+226,ResBlock,NORMAL,,goldOre,,,
+227,GemBlock,NORMAL,,gem,,,
+228,DarkBrown,NORMAL,,paint,503219,wood,
+229,Brown,NORMAL,,paint,8c5a32,wood,
+230,stone7,NORMAL,,stone2,,,
+231,stone8,NORMAL,,stone2,,,
+232,Gundarium,NORMAL,,Gundarium,,,
+233,amber,NORMAL,,paint,fab41e,concrete,
+234,wood,NORMAL,,wood,,,
+235,tree4,NORMAL,,wood,,,
+236,concrete,NORMAL,,concrete,,,
+237,indigo,NORMAL,,paint,46328c,concrete,
+238,Pink,NORMAL,,paint,f596be,concrete,
+239,bricks,NORMAL,,brick,,,
+241,EmptyBlock,NORMAL,,air,,,
+242,nikel_1,NORMAL,,nikel_1,,,
+243,nikel_2,NORMAL,,nikel_2,,,
+244,nikel_3,NORMAL,,nikel_3,,,
+245,nikel_4,NORMAL,,nikel_4,,,
+246,titanium_1,NORMAL,,titanium_1,,,
+247,titanium_2,NORMAL,,titanium_2,,,
+248,titanium_3,NORMAL,,titanium_3,,,
+249,titanium_4,NORMAL,,titanium_4,,,
+250,Amethyst,NORMAL,,gem,,,
+251,Topaz,NORMAL,,gem,,,
+252,Deeppink,NORMAL,,paint,f02882,concrete,
+253,Darkgreen,NORMAL,,paint,1e6e28,tree,
+254,sapphire,NORMAL,,gem,,,
