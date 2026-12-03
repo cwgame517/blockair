@@ -24,17 +24,16 @@ return {
 
 	-- 모양
 	EDGE_WOBBLE = 0.12, -- 섬 가장자리가 들쭉날쭉한 정도 (0~0.3)
-	HILL_HEIGHT = 4, -- 언덕 높이 (칸)
 	MIN_THICKNESS = 3, -- 가장자리 두께 (칸)
 	MAX_THICKNESS = 46, -- 가운데 뿌리 깊이 (칸)
 	-- 절벽 (fix3): 가장자리도 이만큼은 두껍게 해서 섬 옆면에 층이 줄무늬로 보이게 한다 (표면→중간층→심층).
 	-- 그 아래로는 예전처럼 뾰족한 뿌리. 0 이면 절벽 없음
 	CLIFF_DEPTH = 20,
 	CLIFF_WOBBLE = 0.25, -- 절벽 아랫선이 울퉁불퉁한 정도 (0~0.5)
-	TREES_PER_96 = 9, -- 지름 96 섬 기준 나무 수
 	-- 원작 건축물(랜드마크): 섬 가운데에 올린다. Config/Landmarks/<이름> (tools/original_map/convert.py 로 만듦).
-	-- LANDMARK 를 비워 두면 LANDMARKS 에서 섬 씨앗으로 하나 고른다 (테마가 생기면 테마별로).
-	-- 하나만 보고 싶으면 이름을 적는다 (예: "Pyramid"). "none" = 랜드마크 없음
+	-- LANDMARK 를 비워 두면 섬 테마(Config/Themes)의 랜드마크. 테마에 없으면 LANDMARKS 에서 씨앗으로 고른다.
+	-- 테마와 상관없이 하나만 보고 싶으면 이름을 적는다 (예: "Pyramid"). "none" = 랜드마크 없음
+	-- 땅 층·광맥·나무·언덕 높이는 테마마다 다르다 → Config/Themes
 	LANDMARK = "",
 	LANDMARKS = {
 		"BigTree", -- 큰나무 초원맵 큰나무 (절반 크기. 원래 크기는 "BigTreeFull")
@@ -44,26 +43,6 @@ return {
 		"CityTower", -- 도시맵 초록 유리 건물
 		"SnowMountain", -- 설산맵 눈 덮인 산
 		"Volcano", -- 화산맵(Map_97) 붉은 화산
-	},
-
-	-- 깊이(표면에서 몇 칸 아래)별 바탕 블록. 위에서부터 차례로 맞는 첫 줄을 쓴다.
-	LAYERS = {
-		{ maxDepth = 0, block = "grass", edgeBlock = "sand" }, -- 표면 (가장자리는 모래)
-		{ maxDepth = 3, block = "dirt" },
-		{ maxDepth = 9, block = "stone" },
-		{ maxDepth = 16, block = "stone1", patch = "limestone" },
-		{ maxDepth = 999, block = "granite", patch = "marble" },
-	},
-	PATCH_CHANCE = 0.18, -- 바탕 블록 대신 patch 블록이 나올 비율
-
-	-- 광맥: 지름 96 섬 기준 개수. minDepth~maxDepth 깊이에 size 칸 정도로 뭉친다.
-	-- block 은 Blocks 또는 MapBlocks 의 key
-	ORES = {
-		{ block = "Copper_1", veins = 10, minDepth = 5, maxDepth = 22, size = 6 },
-		{ block = "goldOre", veins = 7, minDepth = 6, maxDepth = 30, size = 4 },
-		{ block = "Iron_1", veins = 8, minDepth = 14, maxDepth = 99, size = 5 },
-		{ block = "gem", veins = 4, minDepth = 18, maxDepth = 99, size = 3 },
-		{ block = "bigGem", veins = 1, minDepth = 26, maxDepth = 99, size = 2 },
 	},
 
 	-- 개인 블록 등급 (성장 묶음 fix2): 같은 광맥을 캐도 캔 사람 레벨에 맞는 등급이 나온다.
@@ -77,5 +56,6 @@ return {
 			"nikel_1", "nikel_2", "nikel_3", "nikel_4",
 			"titanium_1", "titanium_2", "titanium_3", "titanium_4",
 		},
+		crystal = { "crystal", "valyrian", "Gundarium", "Vibranium" }, -- 화산 섬 희귀 금속 (Lv18~22)
 	},
 }

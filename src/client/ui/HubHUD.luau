@@ -3,6 +3,7 @@
 local TweenService = game:GetService("TweenService")
 
 local Widgets = require(script.Parent.components.Widgets)
+local IslandPicker = require(script.Parent.IslandPicker)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local HubHUD = {}
@@ -15,7 +16,8 @@ local xpBar: { set: (number) -> () }
 local toast: TextLabel
 local buttons: Frame
 local flyCallback: (() -> ())? = nil
-local sortieCallback: ((string) -> ())? = nil
+local sortieCallback: ((string, string?) -> ())? = nil
+local myLevel = 1
 local modePanel: Frame
 local hangarCallback: (() -> ())? = nil
 local rankCallback: (() -> ())? = nil
@@ -110,6 +112,10 @@ function HubHUD.Mount(playerGui: Instance)
 	end)
 	named.sortie = button(buttons, "출격", Widgets.ORANGE, 4)
 	named.sortie.Activated:Connect(function()
+		if IslandPicker.IsOpen() then
+			IslandPicker.Close()
+			return
+		end
 		modePanel.Visible = not modePanel.Visible
 	end)
 
@@ -171,6 +177,15 @@ function HubHUD.Mount(playerGui: Instance)
 		modeLabels[mode] = { t, st }
 		b.Activated:Connect(function()
 			modePanel.Visible = false
+			-- 협동 (레벨 3부터): 섬 그림 카드로 갈 섬을 고른다. 첫 섬(레벨 2 이하)은 바로 출발
+			if mode == "coop" and myLevel > Config.Beginner.MAX_LEVEL then
+				IslandPicker.Open(myLevel, function(theme: string)
+					if sortieCallback then
+						sortieCallback("coop", theme)
+					end
+				end)
+				return
+			end
 			if sortieCallback then
 				sortieCallback(mode)
 			end
@@ -180,6 +195,7 @@ function HubHUD.Mount(playerGui: Instance)
 	modeButton("서바이벌", "개인전 PvP · 레벨 5부터 · 4명\n격추되면 화물 절반이 떨어져요", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
+	IslandPicker.Mount(playerGui)
 	HubHUD.HookHighlight()
 end
 
@@ -187,7 +203,8 @@ function HubHUD.OnFly(fn: () -> ())
 	flyCallback = fn
 end
 
-function HubHUD.OnSortie(fn: (string) -> ())
+-- fn(mode, theme): theme = 고른 원정 섬 (협동만, Config.Themes key)
+function HubHUD.OnSortie(fn: (string, string?) -> ())
 	sortieCallback = fn
 end
 
@@ -242,6 +259,7 @@ local function refreshButtons()
 	sideButtons.Visible = buttons.Visible
 	if not buttons.Visible then
 		modePanel.Visible = false
+		IslandPicker.Close()
 	end
 end
 
@@ -274,6 +292,7 @@ local FIRST_TEXT = { "첫 섬", "혼자 연습하는 섬 · 친구는 같이 가
 
 function HubHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number })
 	levelLabel.Text = `Lv {stats.level}`
+	myLevel = stats.level
 	-- 첫 섬 (fix10): 레벨이 낮으면 협동 버튼이 「첫 섬」
 	local coop = modeLabels.coop
 	if coop then

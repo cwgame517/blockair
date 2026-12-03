@@ -227,11 +227,13 @@ local function islandStage(): number
 			low = if low then math.min(low, data.level) else data.level
 		end
 	end
-	local stage = Mobs.stageForLevel(low or 1)
+	-- 원정 섬 테마의 난이도 (Config/Themes stage): 쉬운 섬보다 어려운 섬이 몹 단계가 높다
+	local themeStage = Config.Themes.get(ReplicatedStorage:GetAttribute("Theme")).stage or 1
+	local stage = math.max(Mobs.stageForLevel(low or 1), themeStage)
 	if stage ~= lastStage then
 		lastStage = stage
 		ReplicatedStorage:SetAttribute("IslandStage", stage)
-		print(`[Mob] 섬 단계 {stage} (가장 낮은 레벨 Lv {low or 1} 기준, 몹 HP·보상 x{Mobs.scale(stage)})`)
+		print(`[Mob] 섬 단계 {stage} (가장 낮은 레벨 Lv {low or 1}·섬 테마 {themeStage} 기준, 몹 HP·보상 x{Mobs.scale(stage)})`)
 	end
 	return stage
 end
@@ -414,7 +416,7 @@ local function dropOres(mob: Mob, player: Player)
 	local range = mob.def.dropBlocks
 	local n = rng:NextInteger(range[1], range[2])
 	local pool = {}
-	for _, ore in Islands.ORES do
+	for _, ore in Config.Themes.get(ReplicatedStorage:GetAttribute("Theme")).ores do
 		local info = BlockInfo.byKey[ore.block]
 		if info then
 			table.insert(pool, info.id)

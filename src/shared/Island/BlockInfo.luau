@@ -52,6 +52,17 @@ for _, p in Config.PaintBlocks do
 	end
 end
 
+-- 테마 땅 블록 (Config.Themes.BLOCKS, 섬 칸 180~199): 눈·얼음·현무암… 겉모습은 테마, 캐면 drop 블록
+for _, t in Config.Themes.BLOCKS do
+	local drop = byKey[t.drop]
+	if drop then
+		add({ id = t.id, key = t.key, name = t.name, kind = "body", minePower = drop.minePower, color = t.color, material = t.material })
+		dropOf[t.id] = drop.id
+	else
+		warn(`[BlockInfo] 테마 블록 {t.key} 의 drop '{t.drop}' 를 찾을 수 없음`)
+	end
+end
+
 -- 개인 블록 등급: 섬 칸 블록 id → 이 레벨의 사람이 받는 블록 id (Islands.GRADE_LADDERS)
 local ladders: { [number]: { { id: number, level: number } } } = {}
 for baseKey, keys in Config.Islands.GRADE_LADDERS do
@@ -83,4 +94,9 @@ local function personal(id: number, level: number): number
 	return out
 end
 
-return { byId = byId, byKey = byKey, personal = personal }
+-- 색·테마 블록이면 캐면 나오는 블록 id, 아니면 그대로
+local function dropId(id: number): number
+	return dropOf[id] or id
+end
+
+return { byId = byId, byKey = byKey, personal = personal, dropId = dropId }

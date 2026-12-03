@@ -96,15 +96,19 @@ function Landmark.load(name: string): Data?
 	return data
 end
 
--- 이 섬(씨앗)의 랜드마크 이름. Config.Islands.LANDMARK 가 있으면 그것, 비었으면 LANDMARKS 목록에서 씨앗으로 고름.
--- "none" 이면 랜드마크 없음
-function Landmark.pick(seed: number): string?
+-- 이 섬의 랜드마크 이름. Config.Islands.LANDMARK 가 있으면 그것(테스트용), 비었으면 테마의 랜드마크,
+-- 테마에도 없으면 LANDMARKS 목록에서 씨앗으로 고름. "none" 이면 랜드마크 없음
+function Landmark.pick(seed: number, theme: string?): string?
 	local Islands = Config.Islands
 	local name = Islands.LANDMARK
 	if name == "none" then
 		return nil
 	end
 	if name == "" then
+		local t = Config.Themes.get(theme)
+		if t.landmark and t.landmark ~= "" then
+			return t.landmark
+		end
 		local list = Islands.LANDMARKS
 		if #list == 0 then
 			return nil
@@ -114,15 +118,15 @@ function Landmark.pick(seed: number): string?
 	return name
 end
 
-function Landmark.current(seed: number): Data?
-	local name = Landmark.pick(seed)
+function Landmark.current(seed: number, theme: string?): Data?
+	local name = Landmark.pick(seed, theme)
 	return if name then Landmark.load(name) else nil
 end
 
--- 이 랜드마크를 올리려면 섬 공간 높이가 얼마나 필요한지 (칸)
-function Landmark.neededHeight(lm: Data): number
+-- 이 랜드마크를 올리려면 섬 공간 높이가 얼마나 필요한지 (칸). hill = 테마 언덕 높이
+function Landmark.neededHeight(lm: Data, hill: number): number
 	local Islands = Config.Islands
-	local need = Islands.TOP + Islands.HILL_HEIGHT * 2 + 2 + lm.H - lm.bury
+	local need = Islands.TOP + hill * 2 + 2 + lm.H - lm.bury
 	return math.ceil(need / Islands.CHUNK) * Islands.CHUNK
 end
 
@@ -132,6 +136,9 @@ function Landmark.place(grid: any, lm: Data, tops: { [number]: number }): Placed
 	local W, D = grid.W, grid.D
 	local x0 = (W - lm.W) // 2
 	local z0 = (D - lm.D) // 2
+	local function inGrid(x: number, z: number): boolean
+		return x >= 0 and z >= 0 and x < W and z < D
+	end
 	local cells = lm.cells
 	local function at(lx: number, ly: number, lz: number): number
 		return buffer.readu8(cells, lx + lm.W * (lz + lm.D * ly))
@@ -146,7 +153,7 @@ function Landmark.place(grid: any, lm: Data, tops: { [number]: number }): Placed
 				local id = at(lx, ly, lz)
 				if id ~= 0 then
 					table.insert(roots, { lx, ly, lz, id })
-					local t = tops[(x0 + lx) + W * (z0 + lz)]
+					local t = if inGrid(x0 + lx, z0 + lz) then tops[(x0 + lx) + W * (z0 + lz)] else nil
 					if t and t > base then
 						base = t
 					end
@@ -168,7 +175,7 @@ function Landmark.place(grid: any, lm: Data, tops: { [number]: number }): Placed
 		for lz = 0, lm.D - 1 do
 			for lx = 0, lm.W - 1 do
 				local id = at(lx, ly, lz)
-				if id ~= 0 then
+				if id ~= 0 and inGrid(x0 + lx, z0 + lz) then
 					grid:set(x0 + lx, y, z0 + lz, id)
 				end
 			end
@@ -178,6 +185,9 @@ function Landmark.place(grid: any, lm: Data, tops: { [number]: number }): Placed
 	-- 뿌리 아래 빈 곳 메우기 (표면이 낮은 기둥)
 	for _, r in roots do
 		local x, z = x0 + r[1], z0 + r[3]
+		if not inGrid(x, z) then
+			continue
+		end
 		local y = y0 + r[2] - 1
 		while y >= 0 and grid:get(x, y, z) == 0 and tops[x + W * z] do
 			grid:set(x, y, z, r[4])

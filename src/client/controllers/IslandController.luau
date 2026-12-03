@@ -1,8 +1,11 @@
 --!strict
 -- (원정 섬에서만) 서버에게 씨앗을 받아 섬을 직접 만들고 화면에 그린다.
 -- 그 뒤로는 서버가 알려 주는 "사라진 칸·금 간 칸"만 반영한다.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local IslandGenerator = require(ReplicatedStorage.Shared.Island.IslandGenerator)
@@ -17,6 +20,7 @@ IslandController.Ready = Signal.new() -- (grid)
 local grid: any = nil
 local tops: { [number]: number } = {} -- 처음 섬의 기둥별 땅 표면 칸 높이 [x + W*z] (깊이 막대가 씀)
 local renderer: IslandRenderer.Renderer? = nil
+local showTitle: (string?) -> ()
 
 -- 섬 배열 (아직 준비 전이면 기다림)
 function IslandController:WaitGrid(): any
@@ -43,7 +47,7 @@ end
 -- 처음 섬에서 기둥마다 땅 표면 높이를 적어 둔다 (나무는 건너뜀)
 local function recordTops(g: any)
 	local skip = {}
-	for _, key in { "wood", "tree" } do
+	for _, key in { "wood", "tree", "snowleaf", "pinkleaf" } do
 		local info = BlockInfo.byKey[key]
 		if info then
 			skip[info.id] = true
@@ -70,6 +74,45 @@ local function applyChanges(r: IslandRenderer.Renderer, g: any, removed: { numbe
 	for i, idx in dIdx do
 		r:setCrack(idx, dStage[i])
 	end
+end
+
+-- 섬에 도착하면 섬 이름을 화면 위쪽에 잠깐 크게 (원정 섬 고르기)
+showTitle = function(themeKey: string?)
+	local T = Config.Themes.get(themeKey)
+	local player = Players.LocalPlayer
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "IslandTitle"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 5
+	local label = Instance.new("TextLabel")
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Position = UDim2.new(0.5, 0, 0.16, 0)
+	label.Size = UDim2.fromOffset(520, 60)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextSize = 44
+	label.Text = T.name
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeColor3 = T.color:Lerp(Color3.new(0, 0, 0), 0.45)
+	label.TextStrokeTransparency = 0
+	label.Parent = gui
+	local stars = label:Clone()
+	stars.Position = UDim2.new(0.5, 0, 0.16, 58)
+	stars.Size = UDim2.fromOffset(300, 30)
+	stars.TextSize = 26
+	stars.Text = string.rep("★", T.stars) .. string.rep("☆", 4 - T.stars)
+	stars.TextColor3 = Color3.fromRGB(255, 215, 80)
+	stars.Parent = gui
+	gui.Parent = player:WaitForChild("PlayerGui")
+	task.delay(3, function()
+		local info = TweenInfo.new(1)
+		for _, l in { label, stars } do
+			TweenService:Create(l, info, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		end
+		task.wait(1.1)
+		gui:Destroy()
+	end)
 end
 
 function IslandController:Init(_controllers) end
@@ -99,7 +142,7 @@ function IslandController:Start()
 	end
 
 	local t0 = os.clock()
-	local g = IslandGenerator.generate(info.diameter, info.seed)
+	local g = IslandGenerator.generate(info.diameter, info.seed, info.theme)
 	local genMs = math.floor((os.clock() - t0) * 1000 + 0.5)
 	recordTops(g)
 	local fromServer = false
@@ -133,6 +176,7 @@ function IslandController:Start()
 	end
 	pending = {}
 	IslandController.Ready:Fire(g)
+	showTitle(info.theme)
 end
 
 return IslandController

@@ -1,12 +1,14 @@
 --!strict
 -- 출격 버튼 → 원정 섬으로 보낸다. 모드는 텔레포트 데이터로 섬 서버에 넘긴다 (섬의 SurvivalService 가 읽음).
---   협동: 바로 혼자 출격 (나만의 새 섬 서버).
+--   협동: 고른 섬(테마)으로 바로 혼자 출격 (나만의 새 섬 서버). 섬마다 열리는 레벨이 있다 (Config/Themes).
+--         레벨 2 이하는 첫 섬 (테마 고르기 없음).
 --   서바이벌: 레벨 5 이상. 대기열에 들어가고, 대기 중에 다시 누르면 취소.
 --     · 게시한 게임 (8단계): 모든 허브 서버의 대기자를 MemoryStore 한 줄에 세운다.
 --       어느 서버든 minPlayers 명이 모인 것을 본 서버 하나가 섬 서버를 예약하고
 --       MessagingService 로 "이 사람들은 이 섬으로" 를 알린다 → 각 허브 서버가 자기 사람을 보낸다.
 --       MemoryStore 가 안 되면 아래 서버 안 대기열로 돌아간다.
 --     · Studio (또는 위가 안 될 때): 이 허브 서버 안의 대기열. 4명이 모이면 10초 뒤 모두 같은 섬으로.
+--     · 서바이벌 섬의 테마는 출발할 때 무작위 (모두 같은 섬).
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local MessagingService = game:GetService("MessagingService")
 local Players = game:GetService("Players")
@@ -47,6 +49,14 @@ local lastCount = -1
 
 local function notify(player: Player, text: string, warn: boolean?)
 	Net.event("Notify"):FireClient(player, text, warn == true)
+end
+
+local Themes = Config.Themes
+local themeRng = Random.new()
+
+-- 서바이벌 섬 테마 (무작위)
+local function randomTheme(): string
+	return Themes.ORDER[themeRng:NextInteger(1, #Themes.ORDER)]
 end
 
 local function tellQueue(text: string)
@@ -91,7 +101,7 @@ local function refreshLocal()
 				for _, p in group do
 					removeFromQueue(p)
 				end
-				TravelService:SendGroup(group, "island", { mode = "survival" })
+				TravelService:SendGroup(group, "island", { mode = "survival", theme = randomTheme() })
 				refreshLocal()
 			end)
 		end
@@ -144,7 +154,7 @@ local function removeEntry(userId: number)
 end
 
 -- 예약된 섬으로 내 서버의 사람들 보내기 (모든 허브 서버가 같은 소식을 받음)
-local function onMatched(code: string, users: { number })
+local function onMatched(code: string, users: { number }, theme: string?)
 	if handled[code] then
 		return
 	end
@@ -163,7 +173,8 @@ local function onMatched(code: string, users: { number })
 		notify(p, `서바이벌 {#users}명 매칭 완료! 곧 출발해요`)
 	end
 	task.delay(S.matchStartDelay, function()
-		TravelService:SendGroup(group, "island", { mode = "survival" }, code)
+		local t = if Themes.valid(theme) then theme else Themes.DEFAULT
+		TravelService:SendGroup(group, "island", { mode = "survival", theme = t }, code)
 	end)
 end
 
@@ -202,13 +213,14 @@ local function tryMatch(items: { any })
 				end)
 			end
 		end
+		local theme = randomTheme()
 		local okPub, err = pcall(function()
-			MessagingService:PublishAsync(TOPIC, { code = code, users = users })
+			MessagingService:PublishAsync(TOPIC, { code = code, users = users, theme = theme })
 		end)
 		if not okPub then
 			warn(`[Match] 매칭 알림 실패: {err}`)
 		end
-		onMatched(code :: string, users) -- 내 서버 사람은 알림을 기다리지 않고 바로
+		onMatched(code :: string, users, theme) -- 내 서버 사람은 알림을 기다리지 않고 바로
 	else
 		warn(`[Match] 섬 서버 예약 실패: {code}`)
 	end
@@ -374,7 +386,28 @@ local function onBeginnerReply(friend: Player, hostId: any, yes: any)
 	end
 end
 
-local function onSortie(player: Player, mode: any)
+-- 협동 섬 고르기: 고른 테마가 올바르고 레벨이 되면 그 테마, 아니면 nil (알림)
+local function checkTheme(player: Player, data: any, theme: any): string?
+	if not Themes.valid(theme) then
+		return Themes.DEFAULT
+	end
+	local need = Themes.list[theme].minLevel
+	if data.level < need then
+		notify(player, `{Themes.list[theme].name}은(는) 레벨 {need}부터 갈 수 있어요`, true)
+		return nil
+	end
+	if RunService:IsStudio() then
+		-- Studio 는 이동이 안 되므로 기억해 두었다가 원정 섬 플레이스를 Play 하면 이 섬으로 만든다
+		data.settings = data.settings or {}
+		data.settings.studioTheme = theme
+		task.delay(2.5, function()
+			notify(player, `(Studio) 원정 섬 플레이스를 Play 하면 「{Themes.list[theme].name}」 섬이 나와요`)
+		end)
+	end
+	return theme
+end
+
+local function onSortie(player: Player, mode: any, theme: any)
 	local now = os.clock()
 	if now - (last[player] or 0) < COOLDOWN then
 		return
@@ -409,10 +442,16 @@ local function onSortie(player: Player, mode: any)
 			return
 		end
 		local data = DataService:Get(player)
-		if data and data.level <= Bg.MAX_LEVEL then
+		if not data then
+			return
+		end
+		if data.level <= Bg.MAX_LEVEL then
 			sendBeginner(player)
 		else
-			TravelService:Send(player, "island", { mode = "coop" })
+			local t = checkTheme(player, data, theme)
+			if t then
+				TravelService:Send(player, "island", { mode = "coop", theme = t })
+			end
 		end
 	end
 end
@@ -453,7 +492,7 @@ function MatchService:Start()
 		MessagingService:SubscribeAsync(TOPIC, function(message)
 			local d = message.Data
 			if type(d) == "table" and type(d.code) == "string" and type(d.users) == "table" then
-				onMatched(d.code, d.users)
+				onMatched(d.code, d.users, d.theme)
 			end
 		end)
 	end)

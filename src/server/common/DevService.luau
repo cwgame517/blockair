@@ -49,6 +49,9 @@
 --   ── 초보 전용 첫 섬 ──
 --   /beginner     (섬) 첫 섬을 목표 1(고리)부터 다시. /beginner 4 = 4번째 목표부터, /beginner 0 = 끄고 일반 협동 섬
 --                 (Studio 섬은 내 레벨이 2 이하면 저절로 첫 섬. 높으면 /level 1 뒤 /beginner)
+--   ── 원정 섬 고르기 ──
+--   /theme volcano  다음에 Studio 원정 섬을 Play 할 때 나올 섬 (meadow 초원 · snow 설산 · palace 궁전 · volcano 화산).
+--                   허브에서 카드를 골라도 똑같이 기억된다. 섬에서 쓰면 Stop 후 다시 Play 하면 바뀜. /theme 만 쓰면 지금 값
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -101,6 +104,26 @@ local function onChat(player: Player, message: string)
 			print("[Dev] 오토 봇 모두 끔")
 		else
 			ev:FireClient(player, nil)
+		end
+		return
+	end
+	local themeArg = string.match(message, "^/theme%s*(%a*)")
+	if themeArg then
+		local d = DataService:Get(player)
+		if not d then
+			return
+		end
+		d.settings = d.settings or {}
+		local Themes = Config.Themes
+		if themeArg == "" then
+			print(`[Dev] Studio 섬 테마: {d.settings.studioTheme or Themes.DEFAULT} (고를 수 있는 것: {table.concat(Themes.ORDER, ", ")})`)
+		elseif Themes.valid(themeArg) then
+			d.settings.studioTheme = themeArg
+			local where = if ReplicatedStorage:GetAttribute("Theme") ~= nil then " (섬에서는 Stop 후 다시 Play 하면 바뀜)" else ""
+			print(`[Dev] 다음 Studio 원정 섬: {themeArg} {Themes.list[themeArg].name}{where}`)
+			Net.event("Notify"):FireClient(player, `다음 원정 섬: {Themes.list[themeArg].name}{where}`, false)
+		else
+			print(`[Dev] /theme {table.concat(Themes.ORDER, " | ")}`)
 		end
 		return
 	end

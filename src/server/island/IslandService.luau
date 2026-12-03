@@ -1,9 +1,15 @@
 --!strict
 -- 원정 섬 서버: 섬 블록 배열을 만들고 가진다 (서버는 배열만, 화면은 클라이언트가 그림).
--- 씨앗으로 섬을 만들기 때문에 클라이언트에는 씨앗과 "그동안 사라진 칸"만 보내면 된다.
+-- 씨앗으로 섬을 만들기 때문에 클라이언트에는 씨앗·테마와 "그동안 사라진 칸"만 보내면 된다.
+--
+-- 섬 테마 (원정 섬 고르기): 허브에서 고른 테마는 텔레포트 데이터로 온다. 서버는 사람이 오기 전에 시작하므로
+-- 처음엔 기본 테마로 만들어 두고, 첫 사람의 데이터를 읽어 테마가 다르면 그 테마로 다시 만든다.
+-- 클라이언트의 GetIslandInfo 는 테마가 정해질 때까지 기다린다.
+-- Studio 는 이동이 안 되므로 허브에서 마지막으로 고른 섬(settings.studioTheme, /theme 명령)으로 만든다.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -18,7 +24,10 @@ local IslandService = {}
 local grid: IslandGrid.Grid
 local diameter = Islands.MVP_DIAMETER
 local seed = 0
+local theme = Config.Themes.DEFAULT
+local themeReady = false
 local checksum = 0
+local DataService: any
 local removed: { number } = {} -- 지금까지 사라진 칸 번호 (늦게 들어온 사람에게 보냄)
 local damaged: { [number]: number } = {} -- 금 간 칸 번호 → 균열 단계
 local dataAsked: { [Player]: boolean } = {}
@@ -94,16 +103,20 @@ local function clearDefaults()
 	end
 end
 
+-- 하늘 색: 테마마다 (화산은 붉은 노을, 설산은 하얀 안개 ...)
 local function setupSky()
-	Lighting.ClockTime = 14
-	if not Lighting:FindFirstChildOfClass("Atmosphere") then
-		local atm = Instance.new("Atmosphere")
-		atm.Density = 0.3
-		atm.Haze = 1
-		atm.Color = Color3.fromRGB(200, 225, 255)
-		atm.Decay = Color3.fromRGB(110, 150, 200)
+	local sky = Config.Themes.get(theme).sky
+	Lighting.ClockTime = sky.clock
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	if not atm then
+		atm = Instance.new("Atmosphere")
 		atm.Parent = Lighting
 	end
+	local a = atm :: Atmosphere
+	a.Density = sky.density
+	a.Haze = sky.haze
+	a.Color = sky.color
+	a.Decay = sky.decay
 	local terrain = workspace:FindFirstChildOfClass("Terrain")
 	if terrain and not terrain:FindFirstChildOfClass("Clouds") then
 		local clouds = Instance.new("Clouds")
@@ -113,12 +126,14 @@ local function setupSky()
 	end
 end
 
-function IslandService:Init(_services)
-	seed = if Islands.FIXED_SEED ~= 0 then Islands.FIXED_SEED else Random.new():NextInteger(1, 2 ^ 30)
+-- 지금 테마로 섬을 (다시) 만든다
+local function build()
 	local t0 = os.clock()
-	grid = IslandGenerator.generate(diameter, seed)
+	grid = IslandGenerator.generate(diameter, seed, theme)
 	local ms = math.floor((os.clock() - t0) * 1000 + 0.5)
 	checksum = grid:checksum()
+	table.clear(removed)
+	table.clear(damaged)
 	local solid = 0
 	for i = 0, buffer.len(grid.data) - 1 do
 		if buffer.readu8(grid.data, i) ~= 0 then
@@ -126,8 +141,9 @@ function IslandService:Init(_services)
 		end
 	end
 	solidStart = math.max(solid, 1)
-	print(`[Island] 섬 만들기 {ms}ms (지름 {diameter}, 씨앗 {seed}, 랜드마크 {Landmark.pick(seed) or "없음"})`)
+	print(`[Island] 섬 만들기 {ms}ms (테마 {theme} {Config.Themes.get(theme).name}, 지름 {diameter}, 씨앗 {seed}, 랜드마크 {Landmark.pick(seed, theme) or "없음"})`)
 
+	ReplicatedStorage:SetAttribute("Theme", theme)
 	-- 비행 경계 (클라이언트 비행 코드가 읽음)
 	ReplicatedStorage:SetAttribute("WorldRadius", boundaryRadius())
 	ReplicatedStorage:SetAttribute("Ceiling", Islands.CEILING)
@@ -137,13 +153,75 @@ function IslandService:Init(_services)
 	ReplicatedStorage:SetAttribute("IslandBottom", grid.corner.Y)
 	ReplicatedStorage:SetAttribute("CloudSeaY", seaY)
 	ReplicatedStorage:SetAttribute("Floor", math.max(Islands.FLOOR, seaY - Config.Sky.SEA_FLOOR_DEPTH))
-
-	clearDefaults()
 	setupSky()
 end
 
+-- 첫 사람이 가져온 테마 (텔레포트 데이터 theme). 첫 섬(초보)은 늘 기본 테마
+local function themeFor(player: Player): string
+	local want: any = nil
+	local beginner = false
+	if RunService:IsStudio() then
+		DataService:Wait(player)
+		local d = DataService:Get(player)
+		want = d and d.settings and d.settings.studioTheme
+		beginner = d ~= nil and Config.Beginner.STUDIO_AUTO and d.level <= Config.Beginner.MAX_LEVEL
+	else
+		local ok, join = pcall(function()
+			return player:GetJoinData()
+		end)
+		local data = ok and join and join.TeleportData
+		if type(data) == "table" then
+			want = data.theme
+			beginner = data.mode == "beginner"
+		end
+	end
+	if beginner or not Config.Themes.valid(want) then
+		return Config.Themes.DEFAULT
+	end
+	return want :: string
+end
+
+local deciding = false
+local function decideTheme(player: Player)
+	if deciding or themeReady then
+		return
+	end
+	deciding = true
+	local ok, t = pcall(themeFor, player)
+	if ok and t ~= theme then
+		theme = t
+		build()
+	elseif not ok then
+		warn(`[Island] 섬 테마를 못 읽어서 기본 테마로: {t}`)
+	end
+	themeReady = true
+end
+
+-- 이 섬의 테마 key (Config.Themes)
+function IslandService:GetTheme(): string
+	return theme
+end
+
+-- 테마가 정해지고 섬이 다 만들어질 때까지 기다린다 (첫 사람이 오기 전에는 기다림, 최대 30초)
+function IslandService:WaitReady()
+	local t0 = os.clock()
+	while not themeReady and os.clock() - t0 < 30 do
+		task.wait(0.1)
+	end
+	themeReady = true
+end
+
+function IslandService:Init(services)
+	DataService = services.DataService
+	seed = if Islands.FIXED_SEED ~= 0 then Islands.FIXED_SEED else Random.new():NextInteger(1, 2 ^ 30)
+	clearDefaults()
+	build() -- 기본 테마로 먼저 (첫 사람이 오면 테마에 맞게 다시)
+end
+
 function IslandService:Start()
-	Net.func("GetIslandInfo").OnServerInvoke = function(_player: Player)
+	Net.func("GetIslandInfo").OnServerInvoke = function(player: Player)
+		task.spawn(decideTheme, player)
+		IslandService:WaitReady()
 		local dIdx, dStage = {}, {}
 		for idx, stage in damaged do
 			table.insert(dIdx, idx)
@@ -152,6 +230,7 @@ function IslandService:Start()
 		return {
 			diameter = diameter,
 			seed = seed,
+			theme = theme,
 			checksum = checksum,
 			removed = removed,
 			damagedIdx = dIdx,
@@ -170,6 +249,10 @@ function IslandService:Start()
 	Players.PlayerRemoving:Connect(function(player)
 		dataAsked[player] = nil
 	end)
+	Players.PlayerAdded:Connect(decideTheme)
+	for _, p in Players:GetPlayers() do
+		task.spawn(decideTheme, p)
+	end
 end
 
 return IslandService
