@@ -225,61 +225,89 @@ function Widgets.thumbScale(): number
 	return 1 - (1 - Widgets.uiScale()) * 0.5
 end
 
+-- 기기 안전 영역의 좌우 여백 (화면 픽셀, 한쪽). 아이폰 가로의 카메라 섬·둥근 모서리 자리.
+-- 기기 안전 영역만 쓰는 빈 ScreenGui 하나의 크기로 잰다 (iOS 가로는 좌우 여백이 같음)
+local probe: ScreenGui? = nil
+local function getProbe(): ScreenGui?
+	if probe then
+		return probe
+	end
+	local player = game:GetService("Players").LocalPlayer
+	local pg = player and player:FindFirstChildOfClass("PlayerGui")
+	if not pg then
+		return nil
+	end
+	local g = Instance.new("ScreenGui")
+	g.Name = "SafeAreaProbe"
+	g.ResetOnSpawn = false
+	pcall(function()
+		(g :: any).ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	end)
+	g.Parent = pg
+	probe = g
+	return g
+end
+
+function Widgets.sideSafe(): number
+	local g = getProbe()
+	local cam = workspace.CurrentCamera
+	if not g or not cam or g.AbsoluteSize.X <= 0 then
+		return 0
+	end
+	return math.max(0, (cam.ViewportSize.X - g.AbsoluteSize.X) / 2)
+end
+
+local function isFullScreen(gui: Instance): boolean
+	local ok, v = pcall(function()
+		return (gui :: any).ScreenInsets
+	end)
+	return ok and v == Enum.ScreenInsets.None
+end
+
 -- 화면 전체를 덮는 바탕 틀. 이 안에 넣은 표시들은 작은 화면에서 같은 비율로 함께 작아진다
 -- (위치 간격까지 같이 줄어서 휴대폰에서도 배치가 그대로 유지됨).
 -- thumb = true 면 엄지 버튼용 비율(thumbScale)을 쓴다. 엄지 버튼은 모두 화면 모서리에 붙여 두어야 서로 안 겹친다.
+-- gui 가 fullScreen 이면 좌우 기기 안전 여백만큼 안쪽에 놓인다 (위·아래는 화면 끝 그대로, 위 좌표 = 화면 좌표).
 function Widgets.scaleRoot(gui: Instance, thumb: boolean?): Frame
+	local safe = Instance.new("Frame")
+	safe.Name = "SafeSides"
+	safe.BackgroundTransparency = 1
+	safe.Size = UDim2.fromScale(1, 1)
+	safe.Parent = gui
 	local root = Instance.new("Frame")
 	root.Name = "ScaleRoot"
 	root.BackgroundTransparency = 1
 	root.Size = UDim2.fromScale(1, 1)
-	root.Parent = gui
+	root.Parent = safe
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
 	local function update()
 		local s = if thumb then Widgets.thumbScale() else Widgets.uiScale()
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		local side = if isFullScreen(gui) then Widgets.sideSafe() else 0
+		safe.Position = UDim2.fromOffset(side, 0)
+		safe.Size = UDim2.new(1, -2 * side, 1, 0)
 	end
-	local camConn: RBXScriptConnection? = nil
-	local function hookCamera()
-		if camConn then
-			camConn:Disconnect()
-		end
-		local cam = workspace.CurrentCamera
-		if cam then
-			camConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(update)
-		end
-		update()
-	end
-	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hookCamera)
-	game:GetService("ReplicatedStorage"):GetAttributeChangedSignal("UIScaleTest"):Connect(update)
-	hookCamera()
+	Widgets.onLayout(update)
+	pcall(function()
+		gui:GetPropertyChangedSignal("ScreenInsets"):Connect(update)
+	end)
 	return root
 end
 
--- 화면 테두리까지 쓰기 (fix8-3, fix8-4): 로블록스 메뉴 줄 여백(휴대폰에서 좌우로 크게 들어감)은 끄고,
--- 기기 안전 영역(아이폰 카메라 섬·둥근 모서리)만 피한다. 위쪽 메뉴 줄은 Widgets.topbar() 로 피한다.
--- 섬 화면은 모두 이 기준을 써야 말풍선 위치 계산(AbsolutePosition)이 서로 맞는다.
+-- 화면 끝까지 쓰기 (fix8-5): 로블록스 안전 여백을 끄고 화면 끝 기준으로 둔다.
+-- 좌우 기기 안전 영역(아이폰 카메라 섬)은 scaleRoot 가 알아서 피한다. 위쪽 메뉴 줄은 Widgets.topbar() 로 피한다.
+-- 섬 화면은 모두 이 기준을 써야 위치 계산이 서로 맞는다.
 function Widgets.fullScreen(gui: ScreenGui)
 	gui.IgnoreGuiInset = true
 	pcall(function()
-		(gui :: any).ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+		(gui :: any).ScreenInsets = Enum.ScreenInsets.None
 	end)
 end
 
--- 로블록스 메뉴 줄에서 개발자가 써도 되는 칸: 왼쪽 x, 위 y, 오른쪽 x, 아래 y(=메뉴 줄 아래 끝).
--- gui 를 주면 그 화면의 (0,0) 기준 픽셀로 바꿔 준다 (기기 안전 영역만큼 원점이 옮겨져 있어서)
-function Widgets.topbar(gui: GuiBase2d?): (number, number, number, number)
-	local x0, y0, x1, y1 = Widgets.screenTopbar()
-	if gui then
-		local o = gui.AbsolutePosition
-		return x0 - o.X, y0 - o.Y, x1 - o.X, y1 - o.Y
-	end
-	return x0, y0, x1, y1
-end
-
-function Widgets.screenTopbar(): (number, number, number, number)
+-- 로블록스 메뉴 줄에서 개발자가 써도 되는 칸 (화면 픽셀): 왼쪽 x, 위 y, 오른쪽 x, 아래 y(=메뉴 줄 아래 끝)
+function Widgets.topbar(): (number, number, number, number)
 	local GuiService = game:GetService("GuiService")
 	local ok, r = pcall(function()
 		return (GuiService :: any).TopbarInset :: Rect
@@ -290,11 +318,11 @@ function Widgets.screenTopbar(): (number, number, number, number)
 	local inset = GuiService:GetGuiInset()
 	local cam = workspace.CurrentCamera
 	local w = if cam then cam.ViewportSize.X else 1280
-	return 140, 0, w - 60, math.max(inset.Y, 36)
+	return 140, 0, w - 12, math.max(inset.Y, 36)
 end
 
--- 메뉴 줄·화면 크기·/ui 테스트 값이 바뀔 때마다 fn 을 부른다 (처음에도 한 번). gui 를 주면 그 원점이 옮겨질 때도
-function Widgets.onLayout(fn: () -> (), gui: GuiBase2d?)
+-- 메뉴 줄·화면 크기·기기 안전 영역·/ui 테스트 값이 바뀔 때마다 fn 을 부른다 (처음에도 한 번)
+function Widgets.onLayout(fn: () -> ())
 	local GuiService = game:GetService("GuiService")
 	pcall(function()
 		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fn)
@@ -314,8 +342,9 @@ function Widgets.onLayout(fn: () -> (), gui: GuiBase2d?)
 		fn()
 	end)
 	game:GetService("ReplicatedStorage"):GetAttributeChangedSignal("UIScaleTest"):Connect(fn)
-	if gui then
-		gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fn)
+	local g = getProbe()
+	if g then
+		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(fn)
 	end
 	hook()
 	fn()

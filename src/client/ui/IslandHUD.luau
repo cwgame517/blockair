@@ -84,10 +84,11 @@ function IslandHUD.Mount(playerGui: Instance)
 	root = Widgets.scaleRoot(gui)
 	thumbRoot = Widgets.scaleRoot(gui, true)
 
-	-- 맨 위 로블록스 메뉴 줄 안, 메뉴 버튼 오른쪽에 한 줄: [Lv·코인] [화물] [HP] [연료] [?] (fix8-3)
+	-- 맨 위 로블록스 메뉴 줄 안, 오른쪽 끝에 붙인 한 줄: [Lv·코인] [화물] [HP] [연료] [?] (fix8-5, 오른쪽·위 정렬)
 	-- 화면 가운데를 비워 휴대폰에서도 앞이 잘 보이게 (예전엔 가운데 위에 4칸을 세로로 쌓아서 시야를 가렸음)
 	strip = Instance.new("Frame")
 	strip.Name = "StatusStrip"
+	strip.AnchorPoint = Vector2.new(1, 0) -- 오른쪽 끝 기준 (HP·연료가 숨으면 왼쪽이 줄어듦)
 	strip.Position = UDim2.fromOffset(8, 6)
 	strip.Size = UDim2.fromOffset(0, CELL_H)
 	strip.AutomaticSize = Enum.AutomaticSize.X
@@ -320,12 +321,14 @@ function IslandHUD.Mount(playerGui: Instance)
 	-- 메뉴 줄 위치에 맞춰 상태 줄을 넣고, 위쪽 표시들은 메뉴 줄 바로 아래로
 	Widgets.onLayout(function()
 		local s = Widgets.uiScale()
-		local x0, y0, x1, y1 = Widgets.topbar(gui)
+		local x0, y0, x1, y1 = Widgets.topbar()
+		local side = Widgets.sideSafe() -- 바탕 틀은 좌우 기기 안전 여백만큼 안쪽에서 시작
+		x1 = math.min(x1, workspace.CurrentCamera.ViewportSize.X - side)
 		local barH = y1 - y0
 		local extra = math.min(1, (barH - 8) / (CELL_H * s), (x1 - x0 - 12) / (STRIP_W * s))
 		extra = math.max(extra, 0.5)
 		stripScale.Scale = extra
-		strip.Position = UDim2.fromOffset((x0 + 6) / s, (y0 + (barH - CELL_H * s * extra) / 2) / s)
+		strip.Position = UDim2.fromOffset((x1 - side - 8) / s, (y0 + (barH - CELL_H * s * extra) / 2) / s)
 		local below = (y1 + 8) / s -- 메뉴 줄 바로 아래 (바탕 틀 단위)
 		repairPanel.Position = UDim2.new(0.5, 0, 0, below)
 		bossPanel.Position = UDim2.new(0.5, 0, 0, below)
@@ -334,7 +337,7 @@ function IslandHUD.Mount(playerGui: Instance)
 		if IslandHUD.LayoutChanged then
 			IslandHUD.LayoutChanged(below)
 		end
-	end, gui)
+	end)
 
 	gui.Parent = playerGui
 end

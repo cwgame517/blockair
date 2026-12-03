@@ -76,8 +76,9 @@ local function place(b: Bubble, obj: GuiObject?, fallback: UDim2, anchor: Vector
 		local p = obj.AbsolutePosition
 		local s = obj.AbsoluteSize
 		local k = Widgets.uiScale() -- 말풍선은 작아지는 바탕 틀 안이라 픽셀을 그 단위로 바꾼다
+		local o = root.AbsolutePosition
 		b.frame.AnchorPoint = Vector2.new(anchor.X, 1)
-		b.frame.Position = UDim2.fromOffset((p.X + s.X * anchor.X) / k, (p.Y - 8 - (lift or 0)) / k)
+		b.frame.Position = UDim2.fromOffset((p.X - o.X + s.X * anchor.X) / k, (p.Y - o.Y - 8 - (lift or 0)) / k)
 	else
 		b.frame.AnchorPoint = anchor
 		b.frame.Position = fallback
