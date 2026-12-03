@@ -208,4 +208,48 @@ function Widgets.window(gui: ScreenGui, title: string, w: number, h: number, onC
 	return win, body
 end
 
+-- 작은 화면(휴대폰) 비율. 화면 높이 560 이상이면 1, 그보다 작으면 줄이되 0.7 아래로는 안 줄인다.
+-- 테스트: ReplicatedStorage 의 UIScaleTest 속성(/ui 명령)이 있으면 그 값을 쓴다.
+function Widgets.uiScale(): number
+	local test = game:GetService("ReplicatedStorage"):GetAttribute("UIScaleTest")
+	if type(test) == "number" and test > 0 then
+		return test
+	end
+	local cam = workspace.CurrentCamera
+	local h = if cam then cam.ViewportSize.Y else 720
+	return math.clamp(h / 560, 0.7, 1)
+end
+
+-- 화면 전체를 덮는 바탕 틀. 이 안에 넣은 표시들은 작은 화면에서 같은 비율로 함께 작아진다
+-- (위치 간격까지 같이 줄어서 휴대폰에서도 배치가 그대로 유지됨). 엄지로 누르는 큰 버튼은 넣지 않는다.
+function Widgets.scaleRoot(gui: Instance): Frame
+	local root = Instance.new("Frame")
+	root.Name = "ScaleRoot"
+	root.BackgroundTransparency = 1
+	root.Size = UDim2.fromScale(1, 1)
+	root.Parent = gui
+	local scale = Instance.new("UIScale")
+	scale.Parent = root
+	local function update()
+		local s = Widgets.uiScale()
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+	end
+	local camConn: RBXScriptConnection? = nil
+	local function hookCamera()
+		if camConn then
+			camConn:Disconnect()
+		end
+		local cam = workspace.CurrentCamera
+		if cam then
+			camConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(update)
+		end
+		update()
+	end
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hookCamera)
+	game:GetService("ReplicatedStorage"):GetAttributeChangedSignal("UIScaleTest"):Connect(update)
+	hookCamera()
+	return root
+end
+
 return Widgets

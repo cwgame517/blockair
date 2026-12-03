@@ -633,6 +633,14 @@ local function mountButton()
 	button.Activated:Connect(function()
 		AutoBotController:SetOn(not on)
 	end)
+	-- 섬에선 왼쪽 위가 상태 줄 자리라 오른쪽 가운데 위로 (fix8). 허브는 왼쪽 위 그대로
+	if onIsland then
+		button.AnchorPoint = Vector2.new(1, 0.5)
+		button.Position = UDim2.new(1, -12, 0.36, 0)
+		status.AnchorPoint = Vector2.new(1, 0)
+		status.Position = UDim2.new(1, -14, 0.36, 22)
+		status.TextXAlignment = Enum.TextXAlignment.Right
+	end
 	refreshButton()
 	gui.Parent = player:WaitForChild("PlayerGui")
 end
