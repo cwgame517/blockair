@@ -286,6 +286,7 @@ end
 
 local invite: Frame? = nil
 local inviteFrom = 0
+local markAccepted: (() -> ())? = nil
 
 local function closeInvite()
 	if invite then
@@ -311,7 +312,7 @@ local function showInvite(name: string, userId: number, seconds: number)
 	root.Name = "Root"
 	local box = Instance.new("Frame")
 	box.AnchorPoint = Vector2.new(0.5, 0)
-	box.Position = UDim2.new(0.5, 0, 0, 100)
+	box.Position = UDim2.new(0.5, 0, 0, 185) -- 레벨 상자·안내 상자(위 가운데) 아래
 	box.Size = UDim2.fromOffset(340, 118)
 	box.BackgroundColor3 = Widgets.PANEL
 	box.Parent = root
@@ -326,11 +327,19 @@ local function showInvite(name: string, userId: number, seconds: number)
 	timer.TextColor3 = Widgets.TEXT_DIM
 	local yes = Widgets.button(box, "같이 가기", Widgets.GREEN, UDim2.fromOffset(150, 44), UDim2.fromOffset(14, 64), 18)
 	local no = Widgets.button(box, "괜찮아요", Widgets.GRAY, UDim2.fromOffset(150, 44), UDim2.fromOffset(176, 64), 18)
-	yes.Activated:Connect(function()
-		Net.event("BeginnerReply"):FireServer(userId, true)
+	local function accepted()
 		timer.Text = "곧 함께 출발해요!"
 		yes.Active = false
+		yes.AutoButtonColor = false
 		no.Visible = false
+	end
+	markAccepted = accepted
+	yes.Activated:Connect(function()
+		if not no.Visible then
+			return -- 이미 같이 가기로 함 (두 번 눌러도 다시 보내지 않음)
+		end
+		Net.event("BeginnerReply"):FireServer(userId, true)
+		accepted()
 	end)
 	no.Activated:Connect(function()
 		Net.event("BeginnerReply"):FireServer(userId, false)
@@ -365,6 +374,11 @@ function BeginnerController:Start()
 			if a == "close" then
 				if b == inviteFrom then
 					closeInvite()
+				end
+				return
+			elseif a == "accepted" then -- 초대받은 채 「첫 섬」을 눌러 같이 가기로 됨
+				if b == inviteFrom and invite and markAccepted then
+					markAccepted()
 				end
 				return
 			end

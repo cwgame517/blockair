@@ -330,8 +330,8 @@ local function sendBeginner(player: Player)
 		end
 		invites[player] = nil
 		for _, f in friends do
-			if f.Parent and not inv.answered[f] then
-				Net.event("BeginnerInvite"):FireClient(f, "close", player.UserId)
+			if f.Parent then
+				Net.event("BeginnerInvite"):FireClient(f, "close", player.UserId) -- 대답한 친구 창도 닫음
 			end
 		end
 		if not player.Parent then
@@ -348,6 +348,14 @@ local function sendBeginner(player: Player)
 			for _, p in group do
 				notify(p, `첫 섬으로 {#group}명이 함께 출발!`)
 			end
+		end
+		if RunService:IsStudio() and #group > 1 then
+			-- Studio 는 이동이 안 돼서 그대로 남는다. 게시한 게임에서는 여기서 모두 같은 첫 섬으로 간다
+			task.delay(2.5, function()
+				for _, p in group do
+					notify(p, `(Studio) 실제 게임이면 지금 {#group}명이 같은 첫 섬으로 이동해요`)
+				end
+			end)
 		end
 		TravelService:SendGroup(group, "island", { mode = "beginner" })
 	end)
@@ -392,6 +400,13 @@ local function onSortie(player: Player, mode: any)
 		leaveQueue(player)
 		if invites[player] then
 			return -- 친구 대답을 기다리는 중
+		end
+		-- 친구가 먼저 나를 초대했으면, 내가 「첫 섬」을 눌러도 새로 초대하지 않고 그 친구와 같이 간다
+		local host = invitedBy(player)
+		if host then
+			onBeginnerReply(player, host.UserId, true)
+			Net.event("BeginnerInvite"):FireClient(player, "accepted", host.UserId)
+			return
 		end
 		local data = DataService:Get(player)
 		if data and data.level <= Bg.MAX_LEVEL then
