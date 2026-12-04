@@ -40,7 +40,11 @@ local function statsOf(p: Player): { { name: string, value: number } }
 	local out = {}
 	local ls = p:FindFirstChild("leaderstats")
 	if ls then
+		local survival = ls:FindFirstChild("점수") ~= nil -- 서바이벌: 코인 대신 점수·격추
 		for _, v in ls:GetChildren() do
+			if survival and v.Name == "코인" then
+				continue
+			end
 			if (v:IsA("IntValue") or v:IsA("NumberValue")) and #out < MAX_STATS then
 				table.insert(out, { name = v.Name, value = (v :: any).Value })
 			end
