@@ -29,6 +29,7 @@ return {
 	Strata = require(script.Strata),
 	Showcase = require(script.Showcase),
 	Catalog = require(script.Catalog),
+	CatalogShapes = require(script.CatalogShapes),
 	Community = require(script.Community),
 	AutoBot = require(script.AutoBot),
 	Beginner = require(script.Beginner),

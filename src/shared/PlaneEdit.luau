@@ -356,6 +356,26 @@ end
 
 -- 제작사 비행기 견본 (Config/Catalog 한 줄 → 블록 없는 설계). smooth 면 기수·날개 앞 끝 칸을 비탈로 깎는다
 function PlaneEdit.catalogDesign(entry: any): any
+	-- 특별 모양 (동물·탈것): Config/CatalogShapes 의 블록 모형을 그대로 칸·색으로 (hub1)
+	if entry.shape then
+		local def = (Config.CatalogShapes :: any)[entry.shape]
+		if def then
+			local free, cellColors = {}, {}
+			for _, c in def.cells do
+				local key = PlaneBuilder.freeKey(Vector3.new(c[1], c[2], c[3]))
+				free[key] = true
+				cellColors[key] = def.palette[c[4]]
+			end
+			return PlaneBuilder.sanitize({
+				frameId = Shapes.CATALOG_PREFIX .. entry.shape,
+				parts = { body = "A" },
+				free = free,
+				cellColors = cellColors,
+				colors = { body = def.palette[1] },
+				weapon = "missile",
+			})
+		end
+	end
 	local d = PlaneBuilder.sanitize({ frameId = entry.frameId, parts = entry.parts, colors = entry.colors, weapon = "missile" })
 	if entry.smooth then
 		local occupied: { [string]: boolean } = {}

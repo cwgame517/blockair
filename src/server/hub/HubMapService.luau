@@ -24,6 +24,7 @@ local function block(name: string, size: Vector3, pos: Vector3, color: Color3, m
 	return p
 end
 
+local SPAWN_POS = Vector3.new(Config.Showcase.HERO.center.X, 0.5, Config.Showcase.CENTER.Z - Config.Showcase.SIZE.Z / 2 - 18)
 local GRASS = Color3.fromRGB(106, 176, 76)
 local DIRT = Color3.fromRGB(122, 88, 60)
 local STONE = Color3.fromRGB(120, 120, 128)
@@ -107,7 +108,8 @@ local function build()
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "HubSpawn"
 	spawn.Size = Vector3.new(14, 1, 14)
-	spawn.Position = Vector3.new(60, 0.5, 40)
+	-- 전시장 입구 앞, 입구를 보고 선다 (hub1: 들어오자마자 모터쇼 간판이 보이게)
+	spawn.CFrame = CFrame.new(SPAWN_POS) * CFrame.Angles(0, math.rad(180), 0)
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Duration = 0
@@ -121,7 +123,7 @@ local function build()
 	for _ = 1, 26 do
 		local x = rng:NextNumber(20, 165)
 		local z = rng:NextNumber(-165, 165)
-		if math.abs(x - 60) < 20 and math.abs(z - 40) < 20 then
+		if math.abs(x - SPAWN_POS.X) < 20 and math.abs(z - SPAWN_POS.Z) < 20 then
 			continue
 		end
 		-- 에디터 조립 자리(EditorService)에는 나무를 심지 않는다

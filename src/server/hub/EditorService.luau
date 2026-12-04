@@ -342,6 +342,12 @@ local function promptRobux(player: Player, entry: any): boolean
 	return true
 end
 
+-- 제작사 비행기 칸 수 (견본은 바뀌지 않으니 한 번만 센다)
+local catalogCells: { [string]: number } = {}
+for _, e in Config.Catalog.LIST do
+	catalogCells[e.id] = #PlaneBuilder.layout(PlaneEdit.catalogDesign(e))
+end
+
 -- 제작사 비행기 목록 (산 것 표시)
 local function catalogList(data: any)
 	local out = {}
@@ -356,7 +362,8 @@ local function catalogList(data: any)
 			robux = e.robux,
 			forSale = e.robux == nil or robuxReady(e), -- 로벅스 비행기는 게임패스·상품 번호가 있어야 판다
 			owned = owned[e.id] == true or ((e.coins or 0) == 0 and e.robux == nil),
-			cells = #PlaneBuilder.layout({ frameId = e.frameId, parts = e.parts or {} }),
+			group = e.group or "classic",
+			cells = catalogCells[e.id] or 0,
 			className = if shape then Config.Frames.byId[shape.class].name else "",
 		})
 	end

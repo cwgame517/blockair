@@ -681,7 +681,7 @@ function EditorPanel.SetState(state: any)
 		b.BackgroundColor3 = if state.slot == i then Widgets.ACCENT else GRAY
 	end
 	-- 지금 틀 이름
-	local name = if freeMode then "자유틀" else nil
+	local name = if freeMode and state.kind ~= "catalog" then "자유틀" else nil
 	for _, f in state.frames or {} do
 		if f.id == state.design.frameId then
 			name = f.name

@@ -1,26 +1,33 @@
 --!strict
--- 허브 비행기 전시관 (에디터·허브 묶음 fix4).
--- 공항 섬 남서쪽에 지붕 없는 전시장을 만들고, Config/Showcase 표대로 틀마다 예시 비행기를 받침대에 세운다.
--- 오른쪽 줄은 소형(기본틀·부위 교체·확장틀), 왼쪽 줄은 중형·대형·초대형. 가운데 통로 쪽으로 기수가 향한다.
--- 팻말: 틀 이름, 열리는 레벨·칸 수·무기 칸. 팻말에서 [색 따라 하기]를 꾹 누르면 내 비행기에 같은 색 (EditorService).
--- 제작사 비행기 진열(catalogId)은 팻말에 값을 적고 [사기](E)를 붙인다 → EditorService:BuyCatalog (fix6).
--- 저장·서버 일은 없다. 시작할 때 한 번 만들고 끝.
+-- 허브 비행기 전시장 (허브 꾸미기 hub1: 모터쇼처럼). 예전 fix4 전시관을 바꿨다.
+-- Config/Showcase 표대로 시작할 때 한 번 만든다. 저장·서버 일은 없다.
+--   반짝이는 검은 바닥, 흰 벽과 하늘색 띠, 머리 위 조명 틀(비행기마다 스포트라이트), 뒤 벽의 큰 화면 간판
+--   가운데 큰 회전 무대: 가장 큰 제작사 비행기 (HERO)
+--   구역: 클래식 · 동물 · 탈것 (Config/Catalog group). 비행기마다 작은 회전 무대 + 팻말
+--   입구 옆 선반: 기본틀 5종
+-- 회전은 클라이언트가 한다 (ShowroomController): 회전 무대 모델에 Spin(도/초)·Pivot 속성을 붙여 둔다.
+-- 팻말: 제작사 비행기는 값 · 등급 · 칸 수 + [사기](E) → EditorService:BuyCatalog, [색 따라 하기](F)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 
-local Showcase = Config.Showcase
+local Showcase = Config.Showcase :: any
 local Shapes = Config.FrameShapes
 
 local ShowcaseService = {}
 
 local EditorService: any
 
-local FLOOR = Color3.fromRGB(214, 218, 226)
+local FLOOR = Color3.fromRGB(26, 29, 38)
+local WALL = Color3.fromRGB(240, 242, 247)
 local TRIM = Color3.fromRGB(255, 205, 70)
+local NEON = Color3.fromRGB(90, 200, 255)
 local DARK = Color3.fromRGB(40, 46, 60)
+local METAL = Color3.fromRGB(70, 76, 90)
+local CARPET = Color3.fromRGB(190, 36, 48)
+local FLOOR_TOP = 0.3
 
 local function part(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, parent: Instance): Part
 	local p = Instance.new("Part")
@@ -33,6 +40,13 @@ local function part(name: string, size: Vector3, cf: CFrame, color: Color3, mate
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = parent
+	return p
+end
+
+-- 세운 원기둥 (회전 무대). 로블록스 원기둥은 x 축이 길이라 z 축으로 90도 돌린다
+local function disc(name: string, radius: number, height: number, center: Vector3, color: Color3, material: Enum.Material, parent: Instance): Part
+	local p = part(name, Vector3.new(height, radius * 2, radius * 2), CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90)), color, material, parent)
+	p.Shape = Enum.PartType.Cylinder
 	return p
 end
 
@@ -68,50 +82,65 @@ local function billboard(adornee: BasePart, offset: Vector3, w: number, h: numbe
 	end
 end
 
--- 표 한 줄 → 설계 데이터 (모든 칸을 블록으로 채움. 빈 칸 없이 반짝이게)
+-- 큰 벽 화면 글씨 (SurfaceGui)
+local function screenText(p: BasePart, face: Enum.NormalId, title: string, sub: string)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = face
+	sg.LightInfluence = 0
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 20
+	sg.Parent = p
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BorderSizePixel = 0
+	bg.BackgroundColor3 = Color3.fromRGB(16, 24, 48)
+	bg.Parent = sg
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new(Color3.fromRGB(40, 90, 200), Color3.fromRGB(10, 14, 36))
+	grad.Parent = bg
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(0.9, 0.5)
+	t.Position = UDim2.fromScale(0.05, 0.12)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBlack
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.Text = title
+	t.Parent = bg
+	local s = Instance.new("TextLabel")
+	s.Size = UDim2.fromScale(0.9, 0.2)
+	s.Position = UDim2.fromScale(0.05, 0.66)
+	s.BackgroundTransparency = 1
+	s.Font = Enum.Font.GothamBold
+	s.TextScaled = true
+	s.TextColor3 = TRIM
+	s.Text = sub
+	s.Parent = bg
+end
+
 local catalogById: { [string]: any } = {}
 for _, e in Config.Catalog.LIST do
 	catalogById[e.id] = e
 end
 
-local function makeDesign(ex: any): any
-	local entry = ex.catalogId and catalogById[ex.catalogId]
-	local design: any
-	if entry then
-		-- 제작사 비행기: 틀 고르기 창과 같은 모양 (부위·색·비탈 칸)
-		design = PlaneEdit.catalogDesign({
-			frameId = entry.frameId,
-			parts = entry.parts or ex.parts,
-			colors = entry.colors or ex.colors,
-			smooth = entry.smooth,
-		})
-	else
-		design = PlaneBuilder.sanitize({
-			frameId = ex.frameId,
-			parts = ex.parts or {},
-			colors = ex.colors or {},
-			cells = {},
-			cellColors = {},
-			weapon = ex.weapon or "missile",
-		})
-	end
-	local blocks = ex.blocks or {}
-	for _, slot in PlaneBuilder.slots(design) do
-		local key = blocks[slot.part] or blocks.all
-		local b = key and Config.Blocks.byKey[key]
-		if b then
+-- 모든 칸을 블록으로 채운 전시용 설계 (빈 칸 없이 반짝이게)
+local function fillBlocks(design: any, key: string?): any
+	local b = key and Config.Blocks.byKey[key]
+	if b then
+		for _, slot in PlaneBuilder.slots(design) do
 			design.cells[slot.key] = b.id
-		end
-		-- 줄무늬: 앞뒤로 한 칸씩 번갈아 두 번째 색
-		if ex.stripe and slot.part ~= "nose" and slot.pos.Z % 2 == 0 then
-			design.cellColors[slot.key] = ex.stripe
 		end
 	end
 	return PlaneBuilder.sanitize(design)
 end
 
--- 모델 부품들이 차지하는 x·z 범위 (받침대 크기용). 돌아간 부품도 정확히 감싸는 상자
-local function footprint(model: Model): (Vector3, Vector3)
+local function catalogDesign(entry: any, blocks: string?): any
+	return fillBlocks(PlaneEdit.catalogDesign(entry), blocks or Showcase.EXHIBIT_BLOCKS[entry.id] or Showcase.DEFAULT_BLOCKS)
+end
+
+-- 모델 부품들이 차지하는 범위. 돌아간 부품도 정확히 감싸는 상자
+local function bounds(model: Model): (Vector3, Vector3)
 	local lo = Vector3.new(math.huge, math.huge, math.huge)
 	local hi = -lo
 	for _, p in model:GetDescendants() do
@@ -130,75 +159,89 @@ local function footprint(model: Model): (Vector3, Vector3)
 	return lo, hi
 end
 
-local function buildExhibit(ex: any, index: number, folder: Instance)
-	local entry = ex.catalogId and catalogById[ex.catalogId]
-	if ex.catalogId and not entry then
-		warn(`[ShowcaseService] 없는 제작사 비행기: {ex.catalogId}`)
-	end
-	local frameId = if entry then entry.frameId else ex.frameId
-	local shape = Shapes.byId[frameId] :: any
-	if not shape then
-		warn(`[ShowcaseService] 없는 틀: {frameId}`)
-		return
-	end
-	local frame = Config.Frames.byId[shape.class]
-	local design = makeDesign(ex)
-	local cell = ex.fit / (shape.extent or 12)
-	local model = PlaneBuilder.build(design, { cellSize = cell, display = true })
-	model.Name = "Exhibit_" .. index
-	model:SetAttribute("Showcase", true)
-
-	local east = ex.side == "east"
-	local x = if east then Showcase.EAST_X else Showcase.WEST_X
-	local yaw = if east then math.rad(90) else math.rad(-90) -- 기수(-z)가 통로 쪽을 보게
-	local top = Showcase.PEDESTAL_TOP
-	local lift = -(PlaneBuilder.bottomY(design) - 0.5) * cell + top
-	model:PivotTo(CFrame.new(x, lift, ex.z) * CFrame.Angles(0, yaw, 0))
-	-- 전시 비행기는 밟고 올라가도 되지만, 에디터 칸으로는 안 잡히게 Cell 표시를 지운다
+-- 설계를 fit 길이에 맞춰 만들고, 가운데를 center 에 맞춘다. 돌려줌: 모델, 회전 반지름(가로 방향)
+local function placePlane(design: any, fit: number, center: Vector3, topY: number, yaw: number): (Model, number)
+	local probe = PlaneBuilder.build(design, { cellSize = 1, display = true, solid = true })
+	local lo, hi = bounds(probe)
+	probe:Destroy()
+	local longest = math.max(hi.X - lo.X, hi.Z - lo.Z, 1)
+	local cell = fit / longest
+	local model = PlaneBuilder.build(design, { cellSize = cell, display = true, solid = true })
+	-- 모형 가운데(가로)가 회전 중심에 오도록 옮기고, 바닥을 무대 위에 붙인다
+	local mid = Vector3.new((lo.X + hi.X) / 2, 0, (lo.Z + hi.Z) / 2) * cell
+	local lift = -lo.Y * cell + topY
+	model:PivotTo(CFrame.new(center.X, lift, center.Z) * CFrame.Angles(0, yaw, 0) * CFrame.new(-mid))
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") then
-			p:SetAttribute("Cell", nil)
+			p:SetAttribute("Cell", nil) -- 에디터 칸으로 잡히지 않게
 		end
 	end
+	local hx, hz = (hi.X - lo.X) * cell / 2, (hi.Z - lo.Z) * cell / 2
+	return model, math.sqrt(hx * hx + hz * hz)
+end
 
-	-- 받침대: 비행기 아래 넓은 판 + 금색 띠
-	local lo, hi = footprint(model)
-	local w, d = hi.X - lo.X + 2, hi.Z - lo.Z + 2
-	local mid = Vector3.new((lo.X + hi.X) / 2, 0, (lo.Z + hi.Z) / 2)
-	part("Pedestal", Vector3.new(w, top, d), CFrame.new(mid.X, top / 2, mid.Z), DARK, Enum.Material.SmoothPlastic, model)
-	local trim = part("Trim", Vector3.new(w + 0.4, 0.3, d + 0.4), CFrame.new(mid.X, top - 0.1, mid.Z), TRIM, Enum.Material.Neon, model)
-	trim.CanCollide = false
+-- 천장 조명 하나: 조명 틀에 매단 등 + 아래로 비추는 스포트라이트
+local function spotlight(pos: Vector3, parent: Instance, color: Color3?, brightness: number?)
+	local lamp = part("Lamp", Vector3.new(2.4, 1.6, 2.4), CFrame.new(pos), DARK, Enum.Material.Metal, parent)
+	lamp.CanCollide = false
+	local lens = part("Lens", Vector3.new(1.8, 0.2, 1.8), CFrame.new(pos - Vector3.new(0, 0.85, 0)), Color3.fromRGB(255, 244, 214), Enum.Material.Neon, parent)
+	lens.CanCollide = false
+	local s = Instance.new("SpotLight")
+	s.Face = Enum.NormalId.Bottom
+	s.Angle = 50
+	s.Range = 60
+	s.Brightness = brightness or 4
+	s.Color = color or Color3.fromRGB(255, 240, 220)
+	s.Shadows = false
+	s.Parent = lens
+end
 
-	-- 팻말: 통로 쪽 받침대 앞
-	local signX = if east then lo.X - 2.5 else hi.X + 2.5
-	local stand = part("SignStand", Vector3.new(1.2, 3.4, 1.2), CFrame.new(signX, 1.7, ex.z), DARK, Enum.Material.Metal, model)
-	local board = part("Board", Vector3.new(0.3, 1.6, 3), CFrame.new(signX, 3.6, ex.z), Color3.fromRGB(80, 170, 255), Enum.Material.Neon, model)
-	board.CanCollide = false
-	local title, sub
-	if entry then
-		-- 제작사 비행기: 값 · 크기 · 칸 수
-		local cells = #PlaneBuilder.layout(design)
-		local price
-		if entry.robux ~= nil then
-			price = if (entry.passId or 0) > 0 or (entry.productId or 0) > 0 then `💎 R$ {entry.robux}` else "준비 중"
-		elseif (entry.coins or 0) > 0 then
-			price = `🪙 {entry.coins} 코인`
-		else
-			price = "무료"
+-- 회전 무대 + 비행기 + 팻말 하나. spin 이 0 보다 크면 클라이언트가 돌린다
+type Stage = { design: any, fit: number, center: Vector3, spin: number, yaw: number, title: string, sub: string, entry: any?, big: boolean? }
+local function buildStage(st: Stage, index: number, folder: Instance)
+	local holder = Instance.new("Model")
+	holder.Name = "Stage_" .. index
+	holder.Parent = folder
+	local base = if st.big then 2.2 else 1.4
+	local plane, radius = placePlane(st.design, st.fit, st.center, FLOOR_TOP + base, st.yaw)
+	local r = radius + (if st.big then 4 else 2)
+	-- 받침(멈춤) + 도는 판 + 빛나는 테
+	disc("StageBase", r + 0.8, base - 0.4, Vector3.new(st.center.X, FLOOR_TOP + (base - 0.4) / 2, st.center.Z), DARK, Enum.Material.SmoothPlastic, holder)
+	local rim = disc("StageRim", r + 1, 0.3, Vector3.new(st.center.X, FLOOR_TOP + base - 0.5, st.center.Z), if st.big then TRIM else NEON, Enum.Material.Neon, holder)
+	rim.CanCollide = false
+
+	local spinModel = Instance.new("Model")
+	spinModel.Name = "Spin"
+	spinModel.Parent = holder
+	local top = disc("Turntable", r, 0.4, Vector3.new(st.center.X, FLOOR_TOP + base - 0.2, st.center.Z), Color3.fromRGB(232, 235, 242), Enum.Material.SmoothPlastic, spinModel)
+	top.Reflectance = 0.15
+	plane.Name = "Plane"
+	plane.Parent = spinModel
+	if st.spin > 0 then
+		spinModel:SetAttribute("Spin", st.spin)
+		spinModel:SetAttribute("Pivot", Vector3.new(st.center.X, FLOOR_TOP, st.center.Z))
+	end
+	holder:SetAttribute("Center", st.center)
+	holder:SetAttribute("Radius", r)
+
+	-- 머리 위 스포트라이트 (큰 무대는 셋)
+	if st.big then
+		for i = 0, 2 do
+			local a = math.rad(90 + i * 120)
+			spotlight(Vector3.new(st.center.X + math.cos(a) * r * 0.5, Showcase.ROOF_Y - 1, st.center.Z + math.sin(a) * r * 0.5), holder, nil, 5)
 		end
-		title = entry.name
-		sub = `{price} · {Config.Frames.classForCount(cells).name}급 · {cells}칸`
 	else
-		local levelText = if frame.unlockLevel <= 1 then "처음부터" else `Lv {frame.unlockLevel}`
-		title = shape.name
-		sub = `{levelText} · {frame.cells}칸 · 무기 {frame.weaponSlots}`
+		spotlight(Vector3.new(st.center.X, Showcase.ROOF_Y - 1, st.center.Z), holder)
 	end
-	if ex.note then
-		sub = `{ex.note}  ·  {sub}`
-	end
-	billboard(board, Vector3.new(0, 3.2, 0), 280, 62, title, sub, 60)
 
-	-- 제작사 비행기 [사기] (무료는 에디터에서 바로 고르니 없음)
+	-- 팻말: 무대 앞(입구 쪽 -z)
+	local signPos = Vector3.new(st.center.X, 0, st.center.Z - r - 2.5)
+	local stand = part("SignStand", Vector3.new(1.2, 3.4, 1.2), CFrame.new(signPos + Vector3.new(0, 1.7, 0)), DARK, Enum.Material.Metal, holder)
+	local board = part("Board", Vector3.new(3, 1.6, 0.3), CFrame.new(signPos + Vector3.new(0, 3.6, 0)), if st.big then TRIM else NEON, Enum.Material.Neon, holder)
+	board.CanCollide = false
+	billboard(board, Vector3.new(0, if st.big then 4.5 else 3.2, 0), if st.big then 360 else 280, if st.big then 80 else 62, st.title, st.sub, if st.big then 140 else 60)
+
+	local entry = st.entry
 	if entry and ((entry.coins or 0) > 0 or entry.robux ~= nil) then
 		local buy = Instance.new("ProximityPrompt")
 		buy.Name = "BuyPrompt"
@@ -216,64 +259,224 @@ local function buildExhibit(ex: any, index: number, folder: Instance)
 			end
 		end)
 	end
+	-- 색 따라 하기: 부위 색이 있는 비행기만 (동물·탈것 특별 모양은 칸마다 색이라 뺌)
+	if not (entry and entry.shape) then
+		local copy = Instance.new("ProximityPrompt")
+		copy.Name = "CopyPrompt"
+		copy.ActionText = "색 따라 하기"
+		copy.ObjectText = st.title
+		copy.KeyboardKeyCode = Enum.KeyCode.F
+		copy.HoldDuration = 0.8
+		copy.MaxActivationDistance = 9
+		copy.RequiresLineOfSight = false
+		copy.Parent = stand
+		local design = st.design
+		copy.Triggered:Connect(function(player: Player)
+			if EditorService then
+				EditorService:CopyColors(player, design)
+			end
+		end)
+	end
+end
 
-	local copy = Instance.new("ProximityPrompt")
-	copy.Name = "CopyPrompt"
-	copy.ActionText = "색 따라 하기"
-	copy.ObjectText = if entry then entry.name else shape.name
-	copy.KeyboardKeyCode = Enum.KeyCode.F
-	copy.HoldDuration = 0.8
-	copy.MaxActivationDistance = 9
-	copy.RequiresLineOfSight = false
-	copy.Parent = stand
-	copy.Triggered:Connect(function(player: Player)
-		if EditorService then
-			EditorService:CopyColors(player, design)
+local function priceText(entry: any): string
+	if entry.robux ~= nil then
+		return if (entry.passId or 0) > 0 or (entry.productId or 0) > 0 then `💎 R$ {entry.robux}` else "준비 중"
+	elseif (entry.coins or 0) > 0 then
+		return `🪙 {entry.coins} 코인`
+	end
+	return "무료"
+end
+
+local function catalogStage(entry: any, fit: number, center: Vector3, spin: number, yaw: number, blocks: string?, big: boolean?): Stage
+	local design = catalogDesign(entry, blocks)
+	local cells = #PlaneBuilder.layout(design)
+	return {
+		design = design,
+		fit = fit,
+		center = center,
+		spin = spin,
+		yaw = yaw,
+		title = entry.name,
+		sub = `{priceText(entry)} · {Config.Frames.classForCount(cells).name}급 · {cells}칸`,
+		entry = entry,
+		big = big,
+	}
+end
+
+-- 건물: 바닥 · 레드카펫 · 벽 · 입구 · 조명 틀 · 뒤 벽 화면
+local function buildHall(folder: Instance)
+	local c, size = Showcase.CENTER, Showcase.SIZE
+	local x0, x1 = c.X - size.X / 2, c.X + size.X / 2
+	local z0, z1 = c.Z - size.Z / 2, c.Z + size.Z / 2
+	local h = Showcase.WALL_HEIGHT
+	local gateX = Showcase.HERO.center.X
+	local gw = Showcase.GATE_WIDTH
+
+	local floor = part("Floor", Vector3.new(size.X, FLOOR_TOP + 0.4, size.Z), CFrame.new(c.X, (FLOOR_TOP - 0.4) / 2, c.Z), FLOOR, Enum.Material.SmoothPlastic, folder)
+	floor.Reflectance = 0.18
+	-- 바닥 금색 테두리
+	for _, e in {
+		{ Vector3.new(size.X, 0.1, 0.8), Vector3.new(c.X, FLOOR_TOP + 0.05, z0 + 1.2) },
+		{ Vector3.new(size.X, 0.1, 0.8), Vector3.new(c.X, FLOOR_TOP + 0.05, z1 - 1.2) },
+		{ Vector3.new(0.8, 0.1, size.Z), Vector3.new(x0 + 1.2, FLOOR_TOP + 0.05, c.Z) },
+		{ Vector3.new(0.8, 0.1, size.Z), Vector3.new(x1 - 1.2, FLOOR_TOP + 0.05, c.Z) },
+	} do
+		part("FloorTrim", e[1], CFrame.new(e[2]), TRIM, Enum.Material.Neon, folder).CanCollide = false
+	end
+	-- 레드카펫: 입구 → 가운데 무대
+	local heroFront = Showcase.HERO.center.Z - Showcase.HERO.fit * 0.7
+	local carpetLen = heroFront - z0
+	local carpet = part("Carpet", Vector3.new(12, 0.1, carpetLen), CFrame.new(gateX, FLOOR_TOP + 0.05, z0 + carpetLen / 2), CARPET, Enum.Material.Fabric, folder)
+	carpet.CanCollide = false
+	for _, sx in { -1, 1 } do
+		part("CarpetEdge", Vector3.new(0.5, 0.12, carpetLen), CFrame.new(gateX + sx * 6.2, FLOOR_TOP + 0.06, z0 + carpetLen / 2), TRIM, Enum.Material.Neon, folder).CanCollide = false
+	end
+
+	-- 벽: 뒤·양옆은 높게, 앞은 낮은 유리 (밖에서도 안이 보이게) + 가운데 입구
+	local function wall(name: string, sz: Vector3, pos: Vector3, glass: boolean?)
+		local w = part(name, sz, CFrame.new(pos), if glass then Color3.fromRGB(180, 220, 255) else WALL, if glass then Enum.Material.Glass else Enum.Material.SmoothPlastic, folder)
+		if glass then
+			w.Transparency = 0.55
 		end
-	end)
+		-- 위 하늘색 띠
+		local stripH = if glass then 0.4 else 0.8
+		part(name .. "Strip", Vector3.new(sz.X + 0.1, stripH, sz.Z + 0.1), CFrame.new(pos + Vector3.new(0, sz.Y / 2 - stripH / 2 - (if glass then 0 else 1.2), 0)), NEON, Enum.Material.Neon, folder).CanCollide = false
+	end
+	wall("BackWall", Vector3.new(size.X, h, 1.6), Vector3.new(c.X, h / 2, z1 + 0.8))
+	wall("LeftWall", Vector3.new(1.6, h, size.Z), Vector3.new(x0 - 0.8, h / 2, c.Z))
+	wall("RightWall", Vector3.new(1.6, h, size.Z), Vector3.new(x1 + 0.8, h / 2, c.Z))
+	local frontH = 6
+	local leftLen = (gateX - gw / 2) - x0
+	local rightLen = x1 - (gateX + gw / 2)
+	wall("FrontGlassL", Vector3.new(leftLen, frontH, 0.8), Vector3.new(x0 + leftLen / 2, frontH / 2, z0 - 0.4), true)
+	wall("FrontGlassR", Vector3.new(rightLen, frontH, 0.8), Vector3.new(x1 - rightLen / 2, frontH / 2, z0 - 0.4), true)
 
-	model.Parent = folder
+	-- 기둥 + 머리 위 조명 틀 (지붕은 없어서 하늘이 보이고 날아서 드나들 수 있다)
+	local roofY = Showcase.ROOF_Y
+	local pillarsX = { x0, x0 + size.X / 4, c.X, x0 + size.X * 3 / 4, x1 }
+	for _, px in pillarsX do
+		for _, pz in { z0, z1 } do
+			if math.abs(px - gateX) < gw / 2 + 2 and pz == z0 then
+				continue -- 입구 자리는 비움 (입구 문이 따로 있음)
+			end
+			part("Pillar", Vector3.new(2.4, roofY + 1, 2.4), CFrame.new(px, (roofY + 1) / 2, pz), WALL, Enum.Material.SmoothPlastic, folder)
+		end
+	end
+	local beam = 1.4
+	part("TrussFront", Vector3.new(size.X, beam, beam), CFrame.new(c.X, roofY, z0), METAL, Enum.Material.Metal, folder)
+	part("TrussBack", Vector3.new(size.X, beam, beam), CFrame.new(c.X, roofY, z1), METAL, Enum.Material.Metal, folder)
+	for _, px in pillarsX do
+		part("TrussCross", Vector3.new(beam, beam, size.Z), CFrame.new(px, roofY, c.Z), METAL, Enum.Material.Metal, folder)
+	end
+	part("TrussMid", Vector3.new(size.X, beam, beam), CFrame.new(c.X, roofY, c.Z), METAL, Enum.Material.Metal, folder)
+
+	-- 입구 문: 높은 기둥 둘 + 간판
+	for _, sx in { -1, 1 } do
+		part("GatePillar", Vector3.new(3, 22, 3), CFrame.new(gateX + sx * gw / 2, 11, z0), WALL, Enum.Material.SmoothPlastic, folder)
+		part("GateLight", Vector3.new(3.2, 18, 0.4), CFrame.new(gateX + sx * gw / 2, 11, z0 - 1.6), NEON, Enum.Material.Neon, folder).CanCollide = false
+	end
+	local sign = part("GateSign", Vector3.new(gw + 6, 6, 1.6), CFrame.new(gateX, 24, z0), Color3.fromRGB(16, 24, 48), Enum.Material.SmoothPlastic, folder)
+	screenText(sign, Enum.NormalId.Front, Showcase.TITLE, "WELCOME")
+	billboard(sign, Vector3.new(0, 6, 0), 380, 70, `✈ {Showcase.TITLE}`, Showcase.SUBTITLE, 400)
+
+	-- 뒤 벽 큰 화면
+	local hero = catalogById[Showcase.HERO.catalogId]
+	local screen = part("Screen", Vector3.new(72, 20, 0.6), CFrame.new(gateX, h / 2 + 7, z1 - 0.4), Color3.fromRGB(10, 14, 30), Enum.Material.SmoothPlastic, folder)
+	screen.CanCollide = false
+	screenText(screen, Enum.NormalId.Front, "BLOCK AIR MOTOR SHOW", if hero then `오늘의 주인공 · {hero.name}` else Showcase.SUBTITLE)
+	part("ScreenFrame", Vector3.new(74, 22, 0.4), CFrame.new(gateX, h / 2 + 7, z1 - 0.05), METAL, Enum.Material.Metal, folder).CanCollide = false
+end
+
+-- 구역 팻말: 구역 첫 줄 앞 높은 간판
+local function zoneSign(folder: Instance, pos: Vector3, title: string, sub: string)
+	local post = part("ZonePost", Vector3.new(1, 9, 1), CFrame.new(pos + Vector3.new(0, 4.5, 0)), METAL, Enum.Material.Metal, folder)
+	local plate = part("ZonePlate", Vector3.new(10, 2.6, 0.4), CFrame.new(pos + Vector3.new(0, 9.6, 0)), Color3.fromRGB(16, 24, 48), Enum.Material.SmoothPlastic, folder)
+	plate.CanCollide = false
+	post.CanCollide = false
+	billboard(plate, Vector3.new(0, 3, 0), 300, 66, title, sub, 160)
 end
 
 local function build()
-	local c = Showcase.CENTER
-	local size = Showcase.SIZE
 	local folder = Instance.new("Model")
 	folder.Name = "Showcase"
+	buildHall(folder)
 
-	-- 바닥 + 금색 테두리
-	part("Floor", Vector3.new(size.X, 0.4, size.Z), CFrame.new(c + Vector3.new(0, 0.2, 0)), FLOOR, Enum.Material.Marble, folder)
-	local edges = {
-		{ Vector3.new(size.X, 0.2, 0.8), Vector3.new(0, 0, size.Z / 2 - 0.4) },
-		{ Vector3.new(size.X, 0.2, 0.8), Vector3.new(0, 0, -size.Z / 2 + 0.4) },
-		{ Vector3.new(0.8, 0.2, size.Z), Vector3.new(size.X / 2 - 0.4, 0, 0) },
-		{ Vector3.new(0.8, 0.2, size.Z), Vector3.new(-size.X / 2 + 0.4, 0, 0) },
-	}
-	for _, e in edges do
-		local line = part("Edge", e[1], CFrame.new(c + Vector3.new(0, 0.5, 0) + e[2]), TRIM, Enum.Material.SmoothPlastic, folder)
-		line.CanCollide = false
+	local index = 0
+	-- 가운데 주인공
+	local H = Showcase.HERO
+	local heroEntry = catalogById[H.catalogId]
+	if heroEntry then
+		index += 1
+		local st = catalogStage(heroEntry, H.fit, H.center, H.spin, math.rad(200), H.blocks, true)
+		st.title = `★ {heroEntry.name}`
+		buildStage(st, index, folder)
+		folder:SetAttribute("HeroCenter", H.center)
+		folder:SetAttribute("HeroFit", H.fit)
+	else
+		warn(`[ShowcaseService] 없는 주인공 비행기: {H.catalogId}`)
 	end
-	-- 가운데 통로 (파란 줄)
-	local aisleX = (Showcase.EAST_X + Showcase.WEST_X) / 2
-	local aisle = part("Aisle", Vector3.new(10, 0.1, size.Z - 6), CFrame.new(aisleX, 0.45, c.Z), Color3.fromRGB(70, 120, 200), Enum.Material.SmoothPlastic, folder)
-	aisle.CanCollide = false
 
-	-- 입구 문 (공항 쪽 앞면 -z): 기둥 두 개 + 위 간판
-	local gateZ = c.Z - size.Z / 2
-	local gateW = 18
-	for _, sx in { -1, 1 } do
-		part("GatePillar", Vector3.new(2, 14, 2), CFrame.new(aisleX + sx * gateW / 2, 7, gateZ), Color3.fromRGB(235, 238, 245), Enum.Material.Concrete, folder)
+	-- 묶음 구역
+	local groupInfo: { [string]: any } = {}
+	for _, g in Config.Catalog.GROUPS do
+		groupInfo[g.id] = g
 	end
-	local beam = part("GateBeam", Vector3.new(gateW + 4, 3, 2.4), CFrame.new(aisleX, 15.5, gateZ), Color3.fromRGB(80, 170, 255), Enum.Material.SmoothPlastic, folder)
-	billboard(beam, Vector3.new(0, 4.5, 0), 340, 64, "✈ 비행기 전시관", "어떤 비행기를 만들 수 있는지 구경해요", 320)
+	for _, zone in Showcase.ZONES do
+		local list = {}
+		for _, e in Config.Catalog.LIST do
+			if (e.group or "classic") == zone.group and e.id ~= H.catalogId then
+				table.insert(list, e)
+			end
+		end
+		for i, e in list do
+			local col, row = (i - 1) % zone.cols, (i - 1) // zone.cols
+			local center = zone.origin + zone.step * col + zone.rowStep * row
+			-- 멈춰 있을 때는 입구 쪽을 비스듬히 본다
+			local yaw = math.rad(if center.X < H.center.X then -35 else 35)
+			index += 1
+			buildStage(catalogStage(e, zone.fit, center, Showcase.SPIN, yaw), index, folder)
+		end
+		local g = groupInfo[zone.group]
+		if g and #list > 0 then
+			local mid = zone.origin + zone.step * (math.min(#list, zone.cols) - 1) / 2
+			zoneSign(folder, (zone.sign or (mid - Vector3.new(0, 0, zone.fit * 0.7 + 3))), `{g.icon} {g.name}`, `제작사 비행기 {#list}대`)
+		end
+	end
 
-	for i, ex in Showcase.EXHIBITS do
-		buildExhibit(ex, i, folder)
+	-- 기본틀 선반: 낮은 단 위에 작게
+	local B = Showcase.BASIC
+	local n = #B.list
+	if n > 0 then
+		local first, last = B.origin, B.origin + B.step * (n - 1)
+		local mid = (first + last) / 2
+		local len = (last - first).Magnitude + B.fit + 4
+		part("BasicShelf", Vector3.new(len, 1.2, B.fit + 3), CFrame.new(mid.X, FLOOR_TOP + 0.6, mid.Z), DARK, Enum.Material.SmoothPlastic, folder)
+		part("BasicShelfTrim", Vector3.new(len + 0.2, 0.2, B.fit + 3.2), CFrame.new(mid.X, FLOOR_TOP + 1.15, mid.Z), NEON, Enum.Material.Neon, folder).CanCollide = false
+		for i, b in B.list do
+			local shape = Shapes.byId[b.frameId] :: any
+			if not shape then
+				warn(`[ShowcaseService] 없는 틀: {b.frameId}`)
+				continue
+			end
+			local frame = Config.Frames.byId[shape.class]
+			local design = fillBlocks(PlaneBuilder.sanitize({ frameId = b.frameId, cells = {}, colors = {} }), b.blocks)
+			local center = B.origin + B.step * (i - 1)
+			local model = placePlane(design, B.fit, center, FLOOR_TOP + 1.2, math.rad(-30))
+			model.Name = "Basic_" .. i
+			model.Parent = folder
+			local tag = part("BasicTag", Vector3.new(2, 0.4, 0.4), CFrame.new(center.X, FLOOR_TOP + 1.4, center.Z - B.fit / 2 - 1), TRIM, Enum.Material.Neon, folder)
+			tag.CanCollide = false
+			local levelText = if frame.unlockLevel <= 1 then "처음부터" else `Lv {frame.unlockLevel}`
+			billboard(tag, Vector3.new(0, 2.2, 0), 170, 46, shape.name, `{levelText} · {frame.cells}칸`, 50)
+		end
+		zoneSign(folder, mid - Vector3.new(len / 2 + 3, 0, 0), "🔧 기본틀", "레벨이 오르면 열려요")
 	end
+
 	folder.Parent = workspace
 end
 
--- 전시관 자리 (HubMapService 가 나무를 심지 않으려고 읽는다)
+-- 전시장 자리 (HubMapService 가 나무를 심지 않으려고 읽는다)
 function ShowcaseService.Area(): (Vector3, Vector3)
 	local c, s = Showcase.CENTER, Showcase.SIZE
 	return c - s / 2, c + s / 2
@@ -285,11 +488,11 @@ end
 
 function ShowcaseService:Start()
 	if workspace:FindFirstChild("Showcase") then
-		return -- Studio 에서 직접 꾸민 전시관이 있으면 그대로 쓴다
+		return -- Studio 에서 직접 꾸민 전시장이 있으면 그대로 쓴다
 	end
 	local ok, err = pcall(build)
 	if not ok then
-		warn(`[ShowcaseService] 전시관 만들기 실패: {err}`)
+		warn(`[ShowcaseService] 전시장 만들기 실패: {err}`)
 	end
 end
 
