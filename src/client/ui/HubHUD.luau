@@ -13,6 +13,8 @@ local levelLabel: TextLabel
 local xpLabel: TextLabel
 local coinLabel: TextLabel
 local xpBar: { set: (number) -> () }
+local statusGui: ScreenGui
+local STATUS_W, STATUS_H = 200, 46
 local toast: TextLabel
 local buttons: Frame
 local flyCallback: (() -> ())? = nil
@@ -52,24 +54,45 @@ function HubHUD.Mount(playerGui: Instance)
 	gui.IgnoreGuiInset = false
 	gui.Enabled = false
 
+	-- 레벨·코인·XP: 섬처럼 로블록스 메뉴 줄 안 오른쪽 끝 (island1-2). 휴대폰에서 가운데 위를 가리지 않게.
+	-- 화면 끝 기준(fullScreen) ScreenGui 를 따로 두고, 섬 상태 줄과 같은 방식으로 자리를 잰다
+	statusGui = Instance.new("ScreenGui")
+	statusGui.Name = "HubStatus"
+	statusGui.ResetOnSpawn = false
+	statusGui.Enabled = false
+	Widgets.fullScreen(statusGui)
+	local sroot = Widgets.scaleRoot(statusGui)
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.fromOffset(260, 84)
-	-- 왼쪽 위는 로블록스 채팅창, 오른쪽 위는 순위표 자리라 가운데 위에 둔다
-	panel.AnchorPoint = Vector2.new(0.5, 0)
-	panel.Position = UDim2.new(0.5, 0, 0, 8)
+	panel.Name = "StatusCell"
+	panel.AnchorPoint = Vector2.new(1, 0)
+	panel.Size = UDim2.fromOffset(STATUS_W, STATUS_H)
 	panel.BackgroundColor3 = Widgets.PANEL
+	panel.BackgroundTransparency = 0.25
+	panel.Parent = sroot
 	Widgets.style(panel)
-	panel.BackgroundTransparency = 0.15
-	panel.Parent = gui
-	Widgets.corner(panel, 12)
+	Widgets.corner(panel, 10)
+	local pScale = Instance.new("UIScale")
+	pScale.Parent = panel
 
-	levelLabel = Widgets.label(panel, "Lv 1", UDim2.fromOffset(120, 28), UDim2.fromOffset(14, 8), 22)
-	coinLabel = Widgets.label(panel, "0", UDim2.fromOffset(110, 28), UDim2.fromOffset(136, 8), 20)
+	levelLabel = Widgets.label(panel, "Lv 1", UDim2.fromOffset(70, 20), UDim2.fromOffset(10, 4), 17)
+	coinLabel = Widgets.label(panel, "0", UDim2.fromOffset(120, 20), UDim2.fromOffset(STATUS_W - 130, 4), 15)
 	coinLabel.TextXAlignment = Enum.TextXAlignment.Right
 	coinLabel.TextColor3 = Widgets.GOLD
-	xpBar = Widgets.bar(panel, UDim2.fromOffset(232, 12), UDim2.fromOffset(14, 44), Widgets.ACCENT)
-	xpLabel = Widgets.label(panel, "0 / 100 XP", UDim2.fromOffset(232, 18), UDim2.fromOffset(14, 60), 13)
+	xpBar = Widgets.bar(panel, UDim2.fromOffset(STATUS_W - 20, 7), UDim2.fromOffset(10, 28), Widgets.ACCENT)
+	xpLabel = Widgets.label(panel, "0 / 100 XP", UDim2.fromOffset(STATUS_W - 20, 10), UDim2.fromOffset(10, 36), 9)
 	xpLabel.TextColor3 = Color3.fromRGB(180, 195, 220)
+	xpLabel.TextXAlignment = Enum.TextXAlignment.Right
+	Widgets.onLayout(function()
+		local sc = Widgets.uiScale()
+		local x0, y0, x1, y1 = Widgets.topbar()
+		local side = Widgets.sideSafe()
+		x1 = math.min(x1, workspace.CurrentCamera.ViewportSize.X - side)
+		local barH = y1 - y0
+		local extra = math.clamp(math.min((barH - 8) / (STATUS_H * sc), (x1 - x0 - 12) / (STATUS_W * sc)), 0.5, 1)
+		pScale.Scale = extra
+		panel.Position = UDim2.fromOffset((x1 - side - 8) / sc, (y0 + (barH - STATUS_H * sc * extra) / 2) / sc)
+	end)
+	statusGui.Parent = playerGui
 
 	toast = Widgets.label(gui, "", UDim2.fromOffset(420, 48), UDim2.new(0.5, -210, 0, 180), 28)
 	toast.TextXAlignment = Enum.TextXAlignment.Center
@@ -275,10 +298,12 @@ end
 
 function HubHUD.Show()
 	gui.Enabled = true
+	statusGui.Enabled = true
 end
 
 function HubHUD.Hide()
 	gui.Enabled = false
+	statusGui.Enabled = false
 end
 
 local function comma(n: number): string

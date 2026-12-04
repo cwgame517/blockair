@@ -308,6 +308,10 @@ local function spawnTurret(): Mob?
 	local grid = IslandService:GetGrid()
 	for _ = 1, 20 do
 		local g = randomGround(0.7)
+		-- 랜드마크(화산·궁전…) 위·속에는 놓지 않는다 (분화구 속에서 벽 너머로 쏘지 않게, island1-2)
+		if g and IslandService:InLandmark(g.X, g.Z, 3) then
+			g = nil
+		end
 		if g then
 			-- 다른 터렛과 너무 붙지 않게
 			local ok = true
@@ -557,6 +561,18 @@ local function findTarget(mob: Mob, range: number): (Player?, BasePart?, number)
 	return best, bestRoot, bestD
 end
 
+-- pos 둘레(가운데 + 반지름만큼 네 방향)에서 가장 높은 땅 높이. 땅이 없으면 nil
+local function groundAround(pos: Vector3, r: number): number?
+	local best: number? = nil
+	for _, o in { Vector3.zero, Vector3.new(r, 0, 0), Vector3.new(-r, 0, 0), Vector3.new(0, 0, r), Vector3.new(0, 0, -r) } do
+		local y = IslandService:SurfaceY(pos.X + o.X, pos.Z + o.Z)
+		if y and (not best or y > best) then
+			best = y
+		end
+	end
+	return best
+end
+
 local function moveToward(mob: Mob, goal: Vector3, speed: number, dt: number)
 	local to = goal - mob.pos
 	local d = to.Magnitude
@@ -577,6 +593,18 @@ local function moveToward(mob: Mob, goal: Vector3, speed: number, dt: number)
 		nextPos = Vector3.new(flat.X, nextPos.Y, flat.Z)
 	end
 	nextPos = Vector3.new(nextPos.X, math.min(nextPos.Y, Islands.CEILING - 20), nextPos.Z)
+	-- 땅·건축물 속으로 들어가지 않음 (island1-2): 가는 자리 아래 땅이 너무 높으면 앞으로 가지 않고 위로 올라간다.
+	-- (예전엔 목표 높이만 땅 위로 맞춰서, 가는 길에 화산 같은 랜드마크 벽을 뚫고 들어가 그 속에서 쏘았음)
+	local clear = mob.def.radius + 4
+	local ground = groundAround(nextPos, mob.def.radius)
+	if ground and nextPos.Y < ground + clear then
+		local up = math.min(ground + clear, mob.pos.Y + math.max(speed, 20) * 1.5 * dt)
+		if up > mob.pos.Y then
+			nextPos = Vector3.new(mob.pos.X, up, mob.pos.Z) -- 벽 앞: 제자리에서 올라감
+		else
+			nextPos = Vector3.new(nextPos.X, mob.pos.Y, nextPos.Z)
+		end
+	end
 	if (nextPos - mob.pos).Magnitude > 0.05 then
 		local flatDir = Vector3.new(to.X, 0, to.Z)
 		if flatDir.Magnitude > 0.1 then

@@ -162,6 +162,8 @@ function IslandGenerator.generate(diameter: number, seed: number, theme: string?
 	local placed: Landmark.Placed? = nil
 	if lm then
 		placed = Landmark.place(grid, lm, tops)
+		local g: any = grid
+		g.landmark = placed -- 랜드마크 자리 (몹 서버가 터렛을 놓지 않으려고 씀)
 	end
 
 	-- 5) 나무: 원목 기둥 + 나뭇잎(나무 블록). 랜드마크 자리(둘레 2칸 포함)는 피한다

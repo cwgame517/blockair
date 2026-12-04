@@ -62,6 +62,18 @@ function IslandService:SurfaceY(x: number, z: number): number?
 	return nil
 end
 
+-- 월드 X·Z 가 랜드마크 자리(둘레 margin 칸 포함) 안인가
+function IslandService:InLandmark(x: number, z: number, margin: number?): boolean
+	local lm = (grid :: any).landmark
+	if not lm then
+		return false
+	end
+	local m = margin or 0
+	local cx = math.floor((x - grid.corner.X) / grid.BS)
+	local cz = math.floor((z - grid.corner.Z) / grid.BS)
+	return cx >= lm.x0 - m and cx <= lm.x1 + m and cz >= lm.z0 - m and cz <= lm.z1 + m
+end
+
 -- 칸을 없애고 금 간 칸을 표시한 뒤 모두에게 알린다
 function IslandService:Apply(removedNow: { number }, damagedIdx: { number }, damagedStage: { number })
 	for _, idx in removedNow do
