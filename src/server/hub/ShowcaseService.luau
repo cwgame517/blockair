@@ -387,7 +387,7 @@ local function buildHall(folder: Instance)
 	local hero = catalogById[Showcase.HERO.catalogId]
 	local screen = part("Screen", Vector3.new(72, 20, 0.6), CFrame.new(gateX, h / 2 + 7, z1 - 0.4), Color3.fromRGB(10, 14, 30), Enum.Material.SmoothPlastic, folder)
 	screen.CanCollide = false
-	screenText(screen, Enum.NormalId.Front, "BLOCK AIR MOTOR SHOW", if hero then `오늘의 주인공 · {hero.name}` else Showcase.SUBTITLE)
+	screenText(screen, Enum.NormalId.Front, "BLOCK WINGS MOTOR SHOW", if hero then `오늘의 주인공 · {hero.name}` else Showcase.SUBTITLE)
 	part("ScreenFrame", Vector3.new(74, 22, 0.4), CFrame.new(gateX, h / 2 + 7, z1 - 0.05), METAL, Enum.Material.Metal, folder).CanCollide = false
 end
 
