@@ -55,8 +55,10 @@ return {
 	},
 	DEFAULT_BLOCKS = "Iron_2",
 
-	PEDESTAL = 6, -- 전시 원통 높이 (작은 무대, 스터드). 비행기가 눈높이보다 위에 보이게
-	HERO_PEDESTAL = 5, -- 가운데 큰 무대 원통 높이
+	PEDESTAL = 6.5, -- 홀로그램 받침 위 비행기가 떠 있는 높이 (바닥에서 비행기 아랫면까지, 스터드)
+	HERO_PEDESTAL = 6, -- 가운데 큰 무대
+	GLOW = Color3.fromRGB(70, 200, 255), -- 받침 빛 색 (하늘색)
+	HERO_GLOW = Color3.fromRGB(255, 200, 90), -- 가운데 주인공 받침 빛 색 (금색)
 	SPIN = 8, -- 작은 회전 무대 속도 (도/초, 0 이면 멈춤)
 	SPIN_DISTANCE = 200, -- 이 거리 안에 있을 때만 돌린다 (클라이언트, 멀면 안 돌려 가벼움)
 }

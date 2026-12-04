@@ -21,7 +21,7 @@ local FlightController: any
 
 -- ── 회전 무대 ────────────────────────────────────────────────────────────
 -- known: 부품마다 돌기 전(서버 자리) 회전 중심 기준 위치. 부품이 늦게 들어와도(스트리밍) 서버 자리로 오니 그대로 잰다
-type Spinner = { model: Model, parts: { BasePart }, offsets: { CFrame }, known: { [BasePart]: CFrame }, pivot: CFrame, speed: number, angle: number }
+type Spinner = { model: Model, parts: { BasePart }, offsets: { CFrame }, known: { [BasePart]: CFrame }, pivot: CFrame, speed: number, angle: number, bob: number, phase: number }
 local spinners: { [Model]: Spinner } = {}
 
 local function rescan(folder: Instance)
@@ -36,7 +36,7 @@ local function rescan(folder: Instance)
 			if type(speed) ~= "number" or typeof(pivotPos) ~= "Vector3" then
 				continue
 			end
-			s = { model = m, parts = {}, offsets = {}, known = {}, pivot = CFrame.new(pivotPos :: Vector3), speed = math.rad(speed), angle = 0 }
+			s = { model = m, parts = {}, offsets = {}, known = {}, pivot = CFrame.new(pivotPos :: Vector3), speed = math.rad(speed), angle = 0, bob = tonumber(m:GetAttribute("Bob")) or 0, phase = math.random() * math.pi * 2 }
 			spinners[m] = s
 		end
 		local sp = s :: Spinner
@@ -90,7 +90,8 @@ local function startSpinning()
 					continue
 				end
 				s.angle = (s.angle + s.speed * dt) % (math.pi * 2)
-				local rot = s.pivot * CFrame.Angles(0, s.angle, 0)
+				local lift = if s.bob > 0 then math.sin(os.clock() * 1.3 + s.phase) * s.bob else 0
+				local rot = s.pivot * CFrame.new(0, lift, 0) * CFrame.Angles(0, s.angle, 0)
 				local cfs = table.create(#s.parts)
 				for i, o in s.offsets do
 					cfs[i] = rot * o

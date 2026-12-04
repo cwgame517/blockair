@@ -202,24 +202,81 @@ local function buildStage(st: Stage, index: number, folder: Instance)
 	local holder = Instance.new("Model")
 	holder.Name = "Stage_" .. index
 	holder.Parent = folder
-	-- 전시 원통: 바닥 받침 + 흰 원통 기둥 + 금색 띠, 그 위에 도는 판 (비행기를 눈높이보다 높이, hub1-3)
-	local height = if st.big then Showcase.HERO_PEDESTAL else Showcase.PEDESTAL
-	local plane, radius = placePlane(st.design, st.fit, st.center, FLOOR_TOP + height + 0.4, st.yaw)
+	-- 홀로그램 받침 (hub1-6): 낮은 검은 받침 + 빛나는 테·바닥 무늬, 아래에서 위로 쏘는 빛기둥(Beam)과 빛 알갱이.
+	-- 비행기는 받침 위 공중에 떠서 천천히 돌고 살짝 오르내린다 (ShowroomController)
+	local height = if st.big then Showcase.HERO_PEDESTAL else Showcase.PEDESTAL -- 비행기 바닥 높이
+	local plane, radius = placePlane(st.design, st.fit, st.center, FLOOR_TOP + height, st.yaw)
 	local r = radius + (if st.big then 4 else 2)
-	local cr = math.max(2.5, radius * (if st.big then 0.3 else 0.42)) -- 기둥 반지름 (비행기는 기둥 밖으로 걸쳐 보인다)
+	local cr = math.max(3, radius * (if st.big then 0.35 else 0.5)) -- 받침 반지름
 	local cx, cz = st.center.X, st.center.Z
-	disc("StageFoot", cr + 1.4, 0.6, Vector3.new(cx, FLOOR_TOP + 0.3, cz), DARK, Enum.Material.SmoothPlastic, holder)
-	local column = disc("StageColumn", cr, height, Vector3.new(cx, FLOOR_TOP + height / 2, cz), WALL, Enum.Material.SmoothPlastic, holder)
-	column.Reflectance = 0.08
-	disc("StageBand", cr + 0.15, 0.5, Vector3.new(cx, FLOOR_TOP + height - 0.6, cz), TRIM, Enum.Material.SmoothPlastic, holder).CanCollide = false
+	local glow = if st.big then Showcase.HERO_GLOW else Showcase.GLOW
+	local baseH = 1.6
+	disc("HoloFoot", cr + 1.2, 0.6, Vector3.new(cx, FLOOR_TOP + 0.3, cz), Color3.fromRGB(30, 34, 44), Enum.Material.Metal, holder)
+	local plate = disc("HoloBase", cr, baseH - 0.6, Vector3.new(cx, FLOOR_TOP + 0.6 + (baseH - 0.6) / 2, cz), Color3.fromRGB(44, 50, 64), Enum.Material.Metal, holder)
+	plate.Reflectance = 0.1
+	-- 옆 빛 테 (얇게: 빛 번짐이 크지 않게)
+	disc("HoloRing", cr + 0.12, 0.18, Vector3.new(cx, FLOOR_TOP + baseH - 0.35, cz), glow, Enum.Material.Neon, holder).CanCollide = false
+	-- 윗면: 빛나는 원판 + 가운데 어두운 원 (빛나는 고리 무늬)
+	local top = FLOOR_TOP + baseH
+	local lens = disc("HoloLens", cr * 0.82, 0.08, Vector3.new(cx, top + 0.04, cz), glow, Enum.Material.Neon, holder)
+	lens.CanCollide = false
+	lens.Transparency = 0.25
+	disc("HoloInner", cr * 0.62, 0.1, Vector3.new(cx, top + 0.06, cz), Color3.fromRGB(22, 26, 36), Enum.Material.Metal, holder).CanCollide = false
+	-- 둘레 작은 불빛 네 개
+	for i = 0, 3 do
+		local ang = math.rad(45 + i * 90)
+		local tick = part("HoloTick", Vector3.new(0.7, 0.35, 0.7), CFrame.new(cx + math.cos(ang) * (cr + 0.7), FLOOR_TOP + 0.75, cz + math.sin(ang) * (cr + 0.7)), glow, Enum.Material.Neon, holder)
+		tick.CanCollide = false
+	end
+	-- 아래에서 위로: 빛기둥(위로 갈수록 넓고 옅어짐) + 위를 비추는 조명 + 떠오르는 빛 알갱이
+	local emitter = part("HoloEmitter", Vector3.new(cr * 1.4, 0.1, cr * 1.4), CFrame.new(cx, top + 0.12, cz), glow, Enum.Material.SmoothPlastic, holder)
+	emitter.Transparency = 1
+	emitter.CanCollide = false
+	emitter.CanQuery = false
+	local beamTop = math.max(height - top + 1.5, 3)
+	local a0 = Instance.new("Attachment")
+	a0.Parent = emitter
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, beamTop, 0)
+	a1.Parent = emitter
+	local beam = Instance.new("Beam")
+	beam.Attachment0 = a0
+	beam.Attachment1 = a1
+	beam.Width0 = cr * 1.5
+	beam.Width1 = cr * 2.2
+	beam.FaceCamera = true
+	beam.Segments = 1
+	beam.LightEmission = 0.8
+	beam.LightInfluence = 0
+	beam.Color = ColorSequence.new(glow)
+	beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(0.7, 0.85), NumberSequenceKeypoint.new(1, 1) })
+	beam.Parent = emitter
+	local up = Instance.new("SpotLight")
+	up.Face = Enum.NormalId.Top
+	up.Angle = 70
+	up.Range = height + 12
+	up.Brightness = if st.big then 4 else 3
+	up.Color = glow
+	up.Shadows = false
+	up.Parent = emitter
+	local dust = Instance.new("ParticleEmitter")
+	dust.Color = ColorSequence.new(glow)
+	dust.LightEmission = 1
+	dust.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) })
+	dust.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	dust.Lifetime = NumberRange.new(2, 3.5)
+	dust.Rate = if st.big then 14 else 6
+	dust.Speed = NumberRange.new(1, 2.2)
+	dust.EmissionDirection = Enum.NormalId.Top
+	dust.SpreadAngle = Vector2.new(8, 8)
+	dust.Parent = emitter
 
 	local spinModel = Instance.new("Model")
 	spinModel.Name = "Spin"
 	spinModel.Parent = holder
-	local top = disc("Turntable", cr + 0.8, 0.4, Vector3.new(cx, FLOOR_TOP + height + 0.2, cz), DARK, Enum.Material.SmoothPlastic, spinModel)
-	top.Reflectance = 0.15
 	plane.Name = "Plane"
 	plane.Parent = spinModel
+	spinModel:SetAttribute("Bob", if st.big then 0.8 else 0.5) -- 오르내림 폭 (스터드)
 	if st.spin > 0 then
 		spinModel:SetAttribute("Spin", st.spin)
 		spinModel:SetAttribute("Pivot", Vector3.new(st.center.X, FLOOR_TOP, st.center.Z))
@@ -231,10 +288,10 @@ local function buildStage(st: Stage, index: number, folder: Instance)
 	if st.big then
 		for i = 0, 2 do
 			local a = math.rad(90 + i * 120)
-			spotlight(Vector3.new(st.center.X + math.cos(a) * r * 0.5, Showcase.ROOF_Y - 1, st.center.Z + math.sin(a) * r * 0.5), holder, nil, 5)
+			spotlight(Vector3.new(st.center.X + math.cos(a) * r * 0.5, Showcase.ROOF_Y - 1, st.center.Z + math.sin(a) * r * 0.5), holder, nil, 3)
 		end
 	else
-		spotlight(Vector3.new(st.center.X, Showcase.ROOF_Y - 1, st.center.Z), holder)
+		spotlight(Vector3.new(st.center.X, Showcase.ROOF_Y - 1, st.center.Z), holder, nil, 2)
 	end
 
 	-- 팻말: 무대 앞(입구 쪽 -z)
