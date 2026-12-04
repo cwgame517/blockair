@@ -251,14 +251,14 @@ local function apply(s: any)
 	else
 		clearBeacon()
 	end
-	-- 목표 터렛
-	if g and g.kind == "turret" and not s.done then
+	-- 목표 연습 드론
+	if g and g.kind == "drone" and not s.done then
 		local target = s.turret
 		if not target then
-			-- 아직 안 보이면 가장 가까운 터렛
+			-- 아직 안 보이면 연습 드론
 			local mobs = workspace:FindFirstChild("Mobs")
 			for _, m in (if mobs then mobs:GetChildren() else {}) do
-				if m:IsA("Model") and m:GetAttribute("Kind") == "turret" then
+				if m:IsA("Model") and m:GetAttribute("Practice") == true then
 					target = m
 				end
 			end

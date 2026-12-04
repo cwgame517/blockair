@@ -939,6 +939,23 @@ function MobService:SpawnTurretAt(at: Vector3): Model?
 	return mob.model
 end
 
+-- 첫 섬 목표 연습 드론: at 근처 공중에 약하고 느린 순찰 드론 하나 (Config.Beginner DRONE_*)
+function MobService:SpawnDroneAt(at: Vector3): Model?
+	local B = Config.Beginner
+	local ground = IslandService:SurfaceY(at.X, at.Z) or at.Y
+	local pos = Vector3.new(at.X, math.max(at.Y, ground + Mobs.FLY_HEIGHT[1]), at.Z)
+	local mob = spawnMob("patrolDrone", pos)
+	local def = table.clone(mob.def)
+	def.name = "연습 드론"
+	def.speed = def.speed * B.DRONE_SPEED_MUL
+	def.accuracy = B.DRONE_ACCURACY
+	mob.def = def
+	mob.maxHp = math.max(1, math.floor(mob.maxHp * B.DRONE_HP_MUL))
+	mob.hp = mob.maxHp
+	mob.model:SetAttribute("Practice", true)
+	return mob.model
+end
+
 -- 1초마다: 드론 다시 내보내기, 보스 등장 조건
 local function manage(now: number)
 	if not autoSpawn or survival or calm then

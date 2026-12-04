@@ -152,9 +152,15 @@ local function setupGoal(player: Player, s: State)
 	if (g.kind == "hover" or g.kind == "mine") and not s.beacon then
 		s.beacon = groundSpot(angleOf(player), 0.35)
 	end
-	if g.kind == "turret" and not (s.turret and s.turret.Parent) then
-		local spot = groundSpot(angleOf(player) + math.rad(50), 0.3) or Vector3.zero
-		s.turret = MobService:SpawnTurretAt(spot)
+	if g.kind == "drone" and not (s.turret and s.turret.Parent) then
+		-- 내 비행기 앞 공중에 연습 드론 (s.turret 칸 이름은 예전 그대로: 목표 몹 모델)
+		local model = PlaneService:Get(player)
+		local root = model and model.PrimaryPart
+		local look = if root then Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z) else Vector3.zero
+		local spot = if root and look.Magnitude > 0.1
+			then root.Position + look.Unit * B.DRONE_AHEAD + Vector3.new(0, 6, 0)
+			else (groundSpot(angleOf(player) + math.rad(50), 0.3) or Vector3.zero) + Vector3.new(0, 30, 0)
+		s.turret = MobService:SpawnDroneAt(spot)
 	end
 end
 
@@ -286,9 +292,9 @@ local function checkPlayers(dt: number)
 			else
 				s.hoverFor = 0
 			end
-		elseif g.kind == "turret" and not (s.turret and s.turret.Parent) and os.clock() >= s.retryAt then
+		elseif g.kind == "drone" and not (s.turret and s.turret.Parent) and os.clock() >= s.retryAt then
 			s.retryAt = os.clock() + 2
-			setupGoal(player, s) -- 터렛이 없어졌으면(/killall 등) 다시 놓는다
+			setupGoal(player, s) -- 연습 드론이 없어졌으면(/killall 등) 다시 놓는다
 			push(player)
 		end
 	end
@@ -524,14 +530,14 @@ function BeginnerService:Start()
 		end
 	end)
 	MobService.Killed:Connect(function(model: Model, kind: string, list: { Player })
-		if not on or kind ~= "turret" then
+		if not on or kind ~= "patrolDrone" then
 			return
 		end
 		for player, s in states do
 			local g = GOALS[s.goal]
-			if g and g.kind == "turret" and (s.turret == model or table.find(list, player)) then
+			if g and g.kind == "drone" and (s.turret == model or table.find(list, player)) then
 				s.turret = nil
-				addProgress(player, "turret", 1)
+				addProgress(player, "drone", 1)
 			end
 		end
 	end)
