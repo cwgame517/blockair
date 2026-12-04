@@ -229,6 +229,99 @@ def balloon():
     return m, (0, 0, 0)
 
 
+# ── 원작 비행기 (data/original/planes/*.bytes) ─────────────────────────────
+# 원작 비행기 저장 파일 = zlib → BSON { SELLWIDTH 32, Colorversion 1, block(32×32×32 칸 × 4바이트), ... }
+# 칸 번호 c = (y*32 + a)*32 + b : y 위쪽, a 좌우(날개), b 앞뒤(작을수록 꼬리). 4바이트 = (블록, 모양?, 0, 색 번호)
+# 모양 바이트는 아직 풀지 못해 모두 사각형으로 옮긴다. 색 번호 → 색은 원작 그림을 보고 맞춘 임시값 (원작 색표를 받으면 교체)
+ORIGINAL_DIR = os.path.join(ROOT, "data", "original", "planes")
+ORIGINAL_COLORS = {
+    0: "#EEF1F4",  # 칠하지 않음 (흰색)
+    2: "#26262A",  # 검정
+    8: "#F07A1A",  # 주황
+    9: "#F2B33A",  # 귤색
+    12: "#4E5258",  # 짙은 회색
+    13: "#C8CCD2",  # 밝은 회색
+    14: "#8E9296",  # 회색
+    32: "#3C3E44",  # 짙은 회색
+    37: "#E6ECF2",  # 흰색
+    39: "#6E7074",  # 회색
+}
+ORIGINAL_DEFAULT_COLOR = "#B0B4BA"
+
+
+def _bson(d, i=4):
+    import struct
+
+    out = {}
+    while i < len(d) - 1 and d[i] != 0:
+        t = d[i]
+        i += 1
+        j = d.index(0, i)
+        k = d[i:j].decode("latin1")
+        i = j + 1
+        if t == 0x10:
+            v = struct.unpack_from("<i", d, i)[0]
+            i += 4
+        elif t in (0x12, 0x01):
+            v = struct.unpack_from("<q" if t == 0x12 else "<d", d, i)[0]
+            i += 8
+        elif t == 0x02:
+            n = struct.unpack_from("<i", d, i)[0]
+            v = d[i + 4 : i + 3 + n].decode("utf8", "replace")
+            i += 4 + n
+        elif t == 0x05:
+            n = struct.unpack_from("<i", d, i)[0]
+            v = d[i + 5 : i + 5 + n]
+            i += 5 + n
+        elif t == 0x08:
+            v = d[i]
+            i += 1
+        elif t in (3, 4):
+            n = struct.unpack_from("<i", d, i)[0]
+            v = _bson(d[i : i + n])
+            i += n
+        else:
+            raise ValueError(f"BSON 형식 {t}")
+        out[k] = v
+    return out
+
+
+def original(fname):
+    import zlib
+
+    def build():
+        raw = open(os.path.join(ORIGINAL_DIR, fname + ".bytes"), "rb").read()
+        doc = _bson(zlib.decompress(raw))
+        w = doc.get("SELLWIDTH", 32)
+        b = doc["block"]
+        cells = {}
+        for c in range(w * w * w):
+            q = b[c * 4 : c * 4 + 4]
+            if q[0]:
+                y, a, z = c // (w * w), (c // w) % w, c % w
+                cells[(a, y, z)] = ORIGINAL_COLORS.get(q[3], ORIGINAL_DEFAULT_COLOR)
+        xs = [k[0] for k in cells]
+        ys = [k[1] for k in cells]
+        zs = [k[2] for k in cells]
+        ac = round((min(xs) + max(xs)) / 2)
+        zc = round((min(zs) + max(zs)) / 2)
+        y0 = min(ys)
+        m = Model()
+        for (a, y, z), col in cells.items():
+            # 원작 b 가 클수록 앞 → 우리 -z 가 앞
+            m.set(a - ac, y - y0, zc - z, col)
+        # 조종석: 가운데 줄(x 0)에서 가장 높은 칸 위. 같은 높이면 가운데에 가까운 칸
+        mid = [k for k in m.v if k[0] == 0]
+        top = max(k[1] for k in mid)
+        best = min((k for k in mid if k[1] == top), key=lambda k: abs(k[2]))
+        m.hollow()
+        if (best[0], best[1], best[2]) not in m.v:
+            m.set(*best, ORIGINAL_DEFAULT_COLOR)
+        return m, (0, best[1] + 1, best[2])
+
+    return build
+
+
 SHAPES = [
     ("pig", "돼지", pig),
     ("whale", "고래", whale),
@@ -236,6 +329,10 @@ SHAPES = [
     ("robot", "로봇", robot),
     ("car", "자동차", car),
     ("balloon", "열기구", balloon),
+    ("orig_store16", "원작 Store16", original("Store16")),
+    ("orig_store20", "원작 Store20", original("Store20")),
+    ("orig_store26", "원작 Store26_3", original("Store26_3")),
+    ("orig_shop3", "원작 Shop_3", original("Shop_3")),
 ]
 
 
@@ -293,7 +390,7 @@ def preview(models):
 
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview")
     os.makedirs(out, exist_ok=True)
-    fig = plt.figure(figsize=(18, 11))
+    fig = plt.figure(figsize=(18, 4 + 3.6 * ((len(models) + 2) // 3)))
     for i, (sid, name, m, seat) in enumerate(models):
         xs = [k[0] for k in m.v]
         ys = [k[1] for k in m.v]
@@ -307,7 +404,7 @@ def preview(models):
             a, b, h = x - x0, (Z - 1) - (z - z0), y - y0
             filled[a, b, h] = True
             colors[a, b, h] = c
-        ax = fig.add_subplot(2, 3, i + 1, projection="3d")
+        ax = fig.add_subplot((len(models) + 2) // 3, 3, i + 1, projection="3d")
         ax.voxels(filled, facecolors=colors, edgecolor=(0, 0, 0, 0.15))
         ax.set_box_aspect((X, Z, Y))
         ax.view_init(elev=22, azim=40)

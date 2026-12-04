@@ -27,7 +27,7 @@ return {
 
 	-- 구역: 제작사 비행기 group 마다. 비행기는 Catalog 순서대로 origin 부터 cols 칸씩 채운다 (HERO 는 빼고)
 	ZONES = {
-		{ group = "classic", origin = Vector3.new(-44, 0, 90), cols = 2, step = Vector3.new(38, 0, 0), rowStep = Vector3.new(0, 0, 34), fit = 24 },
+		{ group = "classic", origin = Vector3.new(-49, 0, 86), cols = 3, step = Vector3.new(25, 0, 0), rowStep = Vector3.new(0, 0, 28), fit = 19 },
 		{ group = "animal", origin = Vector3.new(100, 0, 84), cols = 3, step = Vector3.new(26, 0, 0), rowStep = Vector3.new(0, 0, 28), fit = 18 },
 		{ group = "vehicle", origin = Vector3.new(100, 0, 148), cols = 3, step = Vector3.new(26, 0, 0), rowStep = Vector3.new(0, 0, 28), fit = 18 },
 	},

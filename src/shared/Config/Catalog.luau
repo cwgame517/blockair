@@ -44,6 +44,11 @@ return {
 			parts = { nose = "B", wing = "B", tail = "C" },
 			colors = { body = "#6A4FD9", nose = "#F2F2F2", wing = "#D94FB0", tail = "#F2F2F2" },
 		},
+		-- 원작 비행기 (블록에어 크래프트 2017, data/original/planes 를 tools/catalog_shapes/gen.py 로 옮김. 이름·값은 임시)
+		{ id = "orig_store20", name = "꼬마 전투기", group = "classic", shape = "orig_store20", frameId = "cat_orig_store20", coins = 1000 },
+		{ id = "orig_store16", name = "회색 매", group = "classic", shape = "orig_store16", frameId = "cat_orig_store16", coins = 4000 },
+		{ id = "orig_shop3", name = "오렌지 윙", group = "classic", shape = "orig_shop3", frameId = "cat_orig_shop3", coins = 8000 },
+		{ id = "orig_store26", name = "쌍동 폭격기", group = "classic", shape = "orig_store26", frameId = "cat_orig_store26", coins = 12000 },
 		-- 동물 (특별 모양, hub1. 값은 임시)
 		{ id = "pig", name = "날개 돼지", group = "animal", shape = "pig", frameId = "cat_pig", coins = 3000 },
 		{ id = "duck", name = "고무 오리", group = "animal", shape = "duck", frameId = "cat_duck", coins = 3000 },
