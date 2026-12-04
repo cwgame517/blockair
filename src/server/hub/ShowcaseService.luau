@@ -184,7 +184,7 @@ end
 local function spotlight(pos: Vector3, parent: Instance, color: Color3?, brightness: number?)
 	local lamp = part("Lamp", Vector3.new(2.4, 1.6, 2.4), CFrame.new(pos), DARK, Enum.Material.Metal, parent)
 	lamp.CanCollide = false
-	local lens = part("Lens", Vector3.new(1.8, 0.2, 1.8), CFrame.new(pos - Vector3.new(0, 0.85, 0)), Color3.fromRGB(255, 244, 214), Enum.Material.Neon, parent)
+	local lens = part("Lens", Vector3.new(1.8, 0.2, 1.8), CFrame.new(pos - Vector3.new(0, 0.85, 0)), Color3.fromRGB(255, 244, 214), Enum.Material.SmoothPlastic, parent)
 	lens.CanCollide = false
 	local s = Instance.new("SpotLight")
 	s.Face = Enum.NormalId.Bottom
@@ -202,18 +202,21 @@ local function buildStage(st: Stage, index: number, folder: Instance)
 	local holder = Instance.new("Model")
 	holder.Name = "Stage_" .. index
 	holder.Parent = folder
-	local base = if st.big then 2.2 else 1.4
-	local plane, radius = placePlane(st.design, st.fit, st.center, FLOOR_TOP + base, st.yaw)
+	-- 전시 원통: 바닥 받침 + 흰 원통 기둥 + 금색 띠, 그 위에 도는 판 (비행기를 눈높이보다 높이, hub1-3)
+	local height = if st.big then Showcase.HERO_PEDESTAL else Showcase.PEDESTAL
+	local plane, radius = placePlane(st.design, st.fit, st.center, FLOOR_TOP + height + 0.4, st.yaw)
 	local r = radius + (if st.big then 4 else 2)
-	-- 받침(멈춤) + 도는 판 + 빛나는 테
-	disc("StageBase", r + 0.8, base - 0.4, Vector3.new(st.center.X, FLOOR_TOP + (base - 0.4) / 2, st.center.Z), DARK, Enum.Material.SmoothPlastic, holder)
-	local rim = disc("StageRim", r + 1, 0.3, Vector3.new(st.center.X, FLOOR_TOP + base - 0.5, st.center.Z), if st.big then TRIM else NEON, Enum.Material.Neon, holder)
-	rim.CanCollide = false
+	local cr = math.max(2.5, radius * (if st.big then 0.3 else 0.42)) -- 기둥 반지름 (비행기는 기둥 밖으로 걸쳐 보인다)
+	local cx, cz = st.center.X, st.center.Z
+	disc("StageFoot", cr + 1.4, 0.6, Vector3.new(cx, FLOOR_TOP + 0.3, cz), DARK, Enum.Material.SmoothPlastic, holder)
+	local column = disc("StageColumn", cr, height, Vector3.new(cx, FLOOR_TOP + height / 2, cz), WALL, Enum.Material.SmoothPlastic, holder)
+	column.Reflectance = 0.08
+	disc("StageBand", cr + 0.15, 0.5, Vector3.new(cx, FLOOR_TOP + height - 0.6, cz), TRIM, Enum.Material.SmoothPlastic, holder).CanCollide = false
 
 	local spinModel = Instance.new("Model")
 	spinModel.Name = "Spin"
 	spinModel.Parent = holder
-	local top = disc("Turntable", r, 0.4, Vector3.new(st.center.X, FLOOR_TOP + base - 0.2, st.center.Z), Color3.fromRGB(232, 235, 242), Enum.Material.SmoothPlastic, spinModel)
+	local top = disc("Turntable", cr + 0.8, 0.4, Vector3.new(cx, FLOOR_TOP + height + 0.2, cz), DARK, Enum.Material.SmoothPlastic, spinModel)
 	top.Reflectance = 0.15
 	plane.Name = "Plane"
 	plane.Parent = spinModel
@@ -237,7 +240,7 @@ local function buildStage(st: Stage, index: number, folder: Instance)
 	-- 팻말: 무대 앞(입구 쪽 -z)
 	local signPos = Vector3.new(st.center.X, 0, st.center.Z - r - 2.5)
 	local stand = part("SignStand", Vector3.new(1.2, 3.4, 1.2), CFrame.new(signPos + Vector3.new(0, 1.7, 0)), DARK, Enum.Material.Metal, holder)
-	local board = part("Board", Vector3.new(3, 1.6, 0.3), CFrame.new(signPos + Vector3.new(0, 3.6, 0)), if st.big then TRIM else NEON, Enum.Material.Neon, holder)
+	local board = part("Board", Vector3.new(3, 1.6, 0.3), CFrame.new(signPos + Vector3.new(0, 3.6, 0)), if st.big then TRIM else NEON, Enum.Material.SmoothPlastic, holder)
 	board.CanCollide = false
 	billboard(board, Vector3.new(0, if st.big then 4.5 else 3.2, 0), if st.big then 360 else 280, if st.big then 80 else 62, st.title, st.sub, if st.big then 140 else 60)
 
@@ -314,7 +317,7 @@ local function buildHall(folder: Instance)
 	local gw = Showcase.GATE_WIDTH
 
 	local floor = part("Floor", Vector3.new(size.X, FLOOR_TOP + 0.4, size.Z), CFrame.new(c.X, (FLOOR_TOP - 0.4) / 2, c.Z), FLOOR, Enum.Material.SmoothPlastic, folder)
-	floor.Reflectance = 0.18
+	floor.Reflectance = 0.06
 	-- 바닥 금색 테두리
 	for _, e in {
 		{ Vector3.new(size.X, 0.1, 0.8), Vector3.new(c.X, FLOOR_TOP + 0.05, z0 + 1.2) },
@@ -322,7 +325,7 @@ local function buildHall(folder: Instance)
 		{ Vector3.new(0.8, 0.1, size.Z), Vector3.new(x0 + 1.2, FLOOR_TOP + 0.05, c.Z) },
 		{ Vector3.new(0.8, 0.1, size.Z), Vector3.new(x1 - 1.2, FLOOR_TOP + 0.05, c.Z) },
 	} do
-		part("FloorTrim", e[1], CFrame.new(e[2]), TRIM, Enum.Material.Neon, folder).CanCollide = false
+		part("FloorTrim", e[1], CFrame.new(e[2]), TRIM, Enum.Material.SmoothPlastic, folder).CanCollide = false
 	end
 	-- 레드카펫: 입구 → 가운데 무대
 	local heroFront = Showcase.HERO.center.Z - Showcase.HERO.fit * 0.7
@@ -330,7 +333,7 @@ local function buildHall(folder: Instance)
 	local carpet = part("Carpet", Vector3.new(12, 0.1, carpetLen), CFrame.new(gateX, FLOOR_TOP + 0.05, z0 + carpetLen / 2), CARPET, Enum.Material.Fabric, folder)
 	carpet.CanCollide = false
 	for _, sx in { -1, 1 } do
-		part("CarpetEdge", Vector3.new(0.5, 0.12, carpetLen), CFrame.new(gateX + sx * 6.2, FLOOR_TOP + 0.06, z0 + carpetLen / 2), TRIM, Enum.Material.Neon, folder).CanCollide = false
+		part("CarpetEdge", Vector3.new(0.5, 0.12, carpetLen), CFrame.new(gateX + sx * 6.2, FLOOR_TOP + 0.06, z0 + carpetLen / 2), TRIM, Enum.Material.SmoothPlastic, folder).CanCollide = false
 	end
 
 	-- 벽: 뒤·양옆은 높게, 앞은 낮은 유리 (밖에서도 안이 보이게) + 가운데 입구
@@ -341,7 +344,7 @@ local function buildHall(folder: Instance)
 		end
 		-- 위 하늘색 띠
 		local stripH = if glass then 0.4 else 0.8
-		part(name .. "Strip", Vector3.new(sz.X + 0.1, stripH, sz.Z + 0.1), CFrame.new(pos + Vector3.new(0, sz.Y / 2 - stripH / 2 - (if glass then 0 else 1.2), 0)), NEON, Enum.Material.Neon, folder).CanCollide = false
+		part(name .. "Strip", Vector3.new(sz.X + 0.1, stripH, sz.Z + 0.1), CFrame.new(pos + Vector3.new(0, sz.Y / 2 - stripH / 2 - (if glass then 0 else 1.2), 0)), NEON, Enum.Material.SmoothPlastic, folder).CanCollide = false
 	end
 	wall("BackWall", Vector3.new(size.X, h, 1.6), Vector3.new(c.X, h / 2, z1 + 0.8))
 	wall("LeftWall", Vector3.new(1.6, h, size.Z), Vector3.new(x0 - 0.8, h / 2, c.Z))
@@ -374,7 +377,7 @@ local function buildHall(folder: Instance)
 	-- 입구 문: 높은 기둥 둘 + 간판
 	for _, sx in { -1, 1 } do
 		part("GatePillar", Vector3.new(3, 22, 3), CFrame.new(gateX + sx * gw / 2, 11, z0), WALL, Enum.Material.SmoothPlastic, folder)
-		part("GateLight", Vector3.new(3.2, 18, 0.4), CFrame.new(gateX + sx * gw / 2, 11, z0 - 1.6), NEON, Enum.Material.Neon, folder).CanCollide = false
+		part("GateLight", Vector3.new(3.2, 18, 0.4), CFrame.new(gateX + sx * gw / 2, 11, z0 - 1.6), NEON, Enum.Material.SmoothPlastic, folder).CanCollide = false
 	end
 	local sign = part("GateSign", Vector3.new(gw + 6, 6, 1.6), CFrame.new(gateX, 24, z0), Color3.fromRGB(16, 24, 48), Enum.Material.SmoothPlastic, folder)
 	screenText(sign, Enum.NormalId.Front, Showcase.TITLE, "WELCOME")
@@ -452,7 +455,7 @@ local function build()
 		local mid = (first + last) / 2
 		local len = (last - first).Magnitude + B.fit + 4
 		part("BasicShelf", Vector3.new(len, 1.2, B.fit + 3), CFrame.new(mid.X, FLOOR_TOP + 0.6, mid.Z), DARK, Enum.Material.SmoothPlastic, folder)
-		part("BasicShelfTrim", Vector3.new(len + 0.2, 0.2, B.fit + 3.2), CFrame.new(mid.X, FLOOR_TOP + 1.15, mid.Z), NEON, Enum.Material.Neon, folder).CanCollide = false
+		part("BasicShelfTrim", Vector3.new(len + 0.2, 0.2, B.fit + 3.2), CFrame.new(mid.X, FLOOR_TOP + 1.15, mid.Z), NEON, Enum.Material.SmoothPlastic, folder).CanCollide = false
 		for i, b in B.list do
 			local shape = Shapes.byId[b.frameId] :: any
 			if not shape then
@@ -465,7 +468,7 @@ local function build()
 			local model = placePlane(design, B.fit, center, FLOOR_TOP + 1.2, math.rad(-30))
 			model.Name = "Basic_" .. i
 			model.Parent = folder
-			local tag = part("BasicTag", Vector3.new(2, 0.4, 0.4), CFrame.new(center.X, FLOOR_TOP + 1.4, center.Z - B.fit / 2 - 1), TRIM, Enum.Material.Neon, folder)
+			local tag = part("BasicTag", Vector3.new(2, 0.4, 0.4), CFrame.new(center.X, FLOOR_TOP + 1.4, center.Z - B.fit / 2 - 1), TRIM, Enum.Material.SmoothPlastic, folder)
 			tag.CanCollide = false
 			local levelText = if frame.unlockLevel <= 1 then "처음부터" else `Lv {frame.unlockLevel}`
 			billboard(tag, Vector3.new(0, 2.2, 0), 170, 46, shape.name, `{levelText} · {frame.cells}칸`, 50)

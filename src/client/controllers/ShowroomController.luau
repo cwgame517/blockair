@@ -107,7 +107,7 @@ local tween: Tween? = nil
 
 local function heroFocus(): (Vector3, number)
 	local H = Showcase.HERO
-	return H.center + Vector3.new(0, H.fit * 0.12, 0), H.fit
+	return H.center + Vector3.new(0, H.fit * 0.12 + (Showcase.HERO_PEDESTAL or 0), 0), H.fit
 end
 
 local function stopIntro(restore: boolean)
