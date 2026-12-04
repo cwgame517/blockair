@@ -55,6 +55,7 @@ local FUNCTIONS = {
 	"GetEditor", -- 클라 → 서버 (허브): 에디터 상태 { design, slot, slots, inventory, level }
 	"GetLeaderboard", -- 클라 → 서버 (허브): 랭킹 (판 이름 "level"|"blocks"|"survival") → { entries, mine, weekEndsIn }
 	"GetShop", -- 클라 → 서버 (허브): 게임패스 목록과 가졌는지
+	"StudioBuyPass", -- 클라 → 서버 (허브, Studio 전용): 패스 시험 구매 (결제 창 없이 켬)
 	"EditPlane", -- 클라 → 서버 (허브): 비행기 고치기 { op = "cell"|"fill"|"add"|"remove"|"shape"|"paintCell"|"frame"|"catalog"|"community"|"submit"|"auto"|"clear"|"color"|"weapon"|"parts"|"slot", ... } → { ok, msg, warn, state }
 	"GetCommunity", -- 클라 → 서버 (허브): 유저 비행기 목록 { list = { id, name, ownerName, design, cells, className, price, owned, mine }, submitWait(초) }
 }

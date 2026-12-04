@@ -418,7 +418,14 @@ function EditorController:Start()
 	-- 패스 구매 창 (번호가 없으면 Studio 시험 명령 안내)
 	local function buyPass(key: string)
 		local id = state and state.passIds and state.passIds[key] or 0
-		if id > 0 then
+		if RunService:IsStudio() then
+			-- Studio: 게임 주인은 패스를 늘 "이미 보유"로 보여 결제 창이 오류만 낸다 → 결제 없이 바로 켠다
+			task.spawn(function()
+				pcall(function()
+					Net.func("StudioBuyPass"):InvokeServer(key)
+				end)
+			end)
+		elseif id > 0 then
 			MarketplaceService:PromptGamePassPurchase(player, id)
 		else
 			Panel.Toast(`{PASS_NAMES[key] or "패스"}는 준비 중이에요 (Studio 시험: 채팅 {STUDIO_CMD[key] or "/pass"})`, true)

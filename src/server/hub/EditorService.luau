@@ -110,6 +110,15 @@ local function checkPass(player: Player)
 	end
 end
 
+-- 패스를 샀을 때 (게시 서버 구매 완료 · Studio 시험 구매)
+local function passBought(player: Player, key: string)
+	passSet(player)[key] = true
+	setStudioPass(player, key, true) -- Studio 테스트 구매는 소유로 안 남으니 저장 데이터에 기억
+	EditorService:Push(player)
+	local names = { free = "블록 더하기·빼기", shape = "칸 모양 바꾸기", palette = "팔레트" }
+	Net.event("Notify"):FireClient(player, `{names[key] or "패스"}가 열렸어요!` .. (if RunService:IsStudio() then " (Studio 시험: 결제 없이)" else ""))
+end
+
 -- 자유틀 칸의 좌우 반대 칸 이름 (가운데 줄이면 nil)
 local function mirrorKey(key: string): string?
 	local pos = PlaneBuilder.parseFreeKey(key)
@@ -476,7 +485,7 @@ local function apply(player: Player, data: any, op: any): (boolean, string?, boo
 		end
 		return changed > 0
 	elseif kind == "auto" then
-		local n = PlaneEdit.autoFill(design, inv)
+		local n = PlaneEdit.autoFill(design, inv, Config.Frames.capForLevel(data.level))
 		if n == 0 then
 			return true, "넣을 좋은 블록이 없어요. 섬에서 캐 오세요!", true
 		end
@@ -1116,13 +1125,20 @@ function EditorService:Start()
 		end
 		local key = passKeyOfId[passId]
 		if bought and key then
-			passSet(player)[key] = true
-			setStudioPass(player, key, true) -- Studio 테스트 구매는 소유로 안 남으니 저장 데이터에 기억
-			EditorService:Push(player)
-			local names = { free = "블록 더하기·빼기", shape = "칸 모양 바꾸기", palette = "팔레트" }
-			Net.event("Notify"):FireClient(player, `{names[key]}가 열렸어요!`)
+			passBought(player, key)
 		end
 	end)
+	-- Studio 시험 구매: 게임 주인은 패스를 늘 "이미 보유"로 보여 결제 창이 오류만 내므로, 결제 창 없이 바로 켠다.
+	-- 게시 서버에서는 아무것도 하지 않는다
+	Net.func("StudioBuyPass").OnServerInvoke = function(player: Player, key: any)
+		if not RunService:IsStudio() or type(key) ~= "string" or passIdOf[key] == nil then
+			return false
+		end
+		if not has(player, key) then
+			passBought(player, key)
+		end
+		return true
+	end
 
 	-- 레벨이 오르면 새로 열린 틀·블록이 에디터에 바로 보이게
 	ProgressService.LeveledUp:Connect(function(player: Player)

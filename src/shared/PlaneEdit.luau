@@ -184,13 +184,29 @@ end
 
 -- 자동 채우기: 지금 블록을 모두 돌려받고, 가진 블록 중 좋은 것부터 중요한 칸에 넣는다.
 -- (1티어 블록은 기본 블록과 비슷해서 쓰지 않음. 다만 이미 비행기에 넣어 둔 블록은 티어가 낮아도 다시 씀)
-function PlaneEdit.autoFill(design: any, inv: any): number
+-- cap: 내 레벨 블록 한도. 주면 한도를 넘어 '빈 칸'이 될 칸에는 블록을 넣지 않는다 (자유틀·제작사 비행기)
+function PlaneEdit.autoFill(design: any, inv: any, cap: number?): number
 	local mine: { [number]: boolean } = {}
 	for _, id in design.cells do
 		mine[id] = true
 	end
 	PlaneEdit.clearAll(design, inv)
-	return fillEmpty(design, inv, PlaneBuilder.slots(design), mine, false)
+	local slots = PlaneBuilder.slots(design)
+	if cap then
+		local probe = table.clone(design)
+		probe.blockCap = cap
+		local void = PlaneBuilder.voidKeys(probe)
+		if next(void) then
+			local keep = {}
+			for _, s in slots do
+				if not void[s.key] then
+					table.insert(keep, s)
+				end
+			end
+			slots = keep
+		end
+	end
+	return fillEmpty(design, inv, slots, mine, false)
 end
 
 export type SwapResult = { returned: number, refilled: number, defaults: number }
