@@ -1,6 +1,6 @@
 --!strict
--- 하늘 섬 만들기: (지름, 씨앗) → 섬 블록 배열.
--- 같은 지름·씨앗이면 서버와 클라이언트에서 똑같은 섬이 나온다.
+-- 하늘 섬 만들기: (지름, 씨앗, 테마) → 섬 블록 배열.
+-- 같은 지름·씨앗·테마면 서버와 클라이언트에서 똑같은 섬이 나온다.
 -- 그래서 서버는 씨앗만 알려 주고, 클라이언트가 직접 만들어 그린다 (내려받을 것이 거의 없음).
 --
 -- 순서: 1) 노이즈로 섬 모양(위는 언덕, 옆은 층이 보이는 절벽, 아래는 뾰족한 뿌리)  2) 깊이별 바탕 층
@@ -22,14 +22,16 @@ local function idOf(key: string): number
 	return info.id
 end
 
-function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Grid
+-- theme: Config.Themes 의 key (없으면 기본 테마). 땅 층·광맥·나무·언덕·랜드마크가 테마마다 다르다
+function IslandGenerator.generate(diameter: number, seed: number, theme: string?): IslandGrid.Grid
+	local T = Config.Themes.get(theme)
 	local chunk = Islands.CHUNK
 	local W = math.ceil(diameter / chunk) * chunk
 	local D = W
 	local H = Islands.HEIGHT
-	local lm = Landmark.current(seed)
+	local lm = Landmark.current(seed, theme)
 	if lm then
-		H = math.max(H, Landmark.neededHeight(lm)) -- 키 큰 건축물이 들어가도록 섬 공간을 높인다
+		H = math.max(H, Landmark.neededHeight(lm, T.hill)) -- 키 큰 건축물이 들어가도록 섬 공간을 높인다
 	end
 	local grid = IslandGrid.new(W, H, D)
 	local rng = Random.new(seed)
@@ -44,11 +46,11 @@ function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Gr
 	local R = diameter / 2 - 1
 	local c = (W - 1) / 2
 	local wobble = Islands.EDGE_WOBBLE
-	local patchThreshold = 0.4 - Islands.PATCH_CHANCE
+	local patchThreshold = 0.4 - T.patchChance
 
 	-- 층 블록 번호를 미리 찾아 둔다
 	local layers = {}
-	for _, l in Islands.LAYERS do
+	for _, l in T.layers do
 		table.insert(layers, {
 			maxDepth = l.maxDepth,
 			id = idOf(l.block),
@@ -79,7 +81,7 @@ function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Gr
 			if r >= 1 then
 				continue
 			end
-			local hill = math.noise(x / 18 + oxHill, z / 18 + ozHill, 0.5) * Islands.HILL_HEIGHT * 2 * (1 - r * r)
+			local hill = math.noise(x / 18 + oxHill, z / 18 + ozHill, 0.5) * T.hill * 2 * (1 - r * r)
 			local top = math.clamp(Islands.TOP + math.floor(hill + 0.5), 2, H - 8)
 			local tn = math.noise(x / 14 + oThick, z / 14 + oThick, 1.5)
 			local thick = Islands.MIN_THICKNESS
@@ -127,7 +129,7 @@ function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Gr
 
 	-- 3) 광맥
 	local dirs = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
-	for _, ore in Islands.ORES do
+	for _, ore in T.ores do
 		local oreId = idOf(ore.block)
 		local count = math.max(if ore.veins > 0 then 1 else 0, math.floor(ore.veins * scale + 0.5))
 		for _ = 1, count do
@@ -160,13 +162,15 @@ function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Gr
 	local placed: Landmark.Placed? = nil
 	if lm then
 		placed = Landmark.place(grid, lm, tops)
+		local g: any = grid
+		g.landmark = placed -- 랜드마크 자리 (몹 서버가 터렛을 놓지 않으려고 씀)
 	end
 
 	-- 5) 나무: 원목 기둥 + 나뭇잎(나무 블록). 랜드마크 자리(둘레 2칸 포함)는 피한다
 	local MARGIN = 2
-	local woodId, leafId = idOf("wood"), idOf("tree")
-	local grassId = idOf("grass")
-	local trees = math.floor(Islands.TREES_PER_96 * scale + 0.5)
+	local woodId, leafId = idOf("wood"), idOf(T.leaf or "tree")
+	local groundId = idOf(T.layers[1].block) -- 나무는 테마 표면 블록 위에만
+	local trees = math.floor((T.trees or 0) * scale + 0.5)
 	for _ = 1, trees do
 		for _try = 1, 20 do
 			local col = cols[rng:NextInteger(1, #cols)]
@@ -184,7 +188,7 @@ function IslandGenerator.generate(diameter: number, seed: number): IslandGrid.Gr
 				continue
 			end
 			local top = tops[col]
-			if grid:get(x, top, z) ~= grassId or top + 7 >= H then
+			if grid:get(x, top, z) ~= groundId or top + 7 >= H then
 				continue
 			end
 			local trunk = rng:NextInteger(3, 5)

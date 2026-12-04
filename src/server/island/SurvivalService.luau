@@ -838,6 +838,7 @@ local function decideMode(player: Player)
 		return
 	end
 	decided = true
+	IslandService:WaitReady() -- 섬 테마가 정해져 섬이 다 만들어진 뒤에 시작 (원정 섬 고르기)
 	local mode = Config.Modes.STUDIO_DEFAULT
 	if not RunService:IsStudio() then
 		local ok, join = pcall(function()

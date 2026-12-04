@@ -31,14 +31,17 @@ export type Renderer = typeof(setmetatable(
 	IslandRenderer
 ))
 
-function IslandRenderer.new(grid: any): Renderer
-	local old = workspace:FindFirstChild("IslandBlocks")
-	if old then
-		old:Destroy()
+-- parent 를 주면 그 안에 그린다 (허브 섬 고르기 카드의 작은 섬 그림). 없으면 workspace.IslandBlocks
+function IslandRenderer.new(grid: any, parent: Instance?): Renderer
+	if not parent then
+		local old = workspace:FindFirstChild("IslandBlocks")
+		if old then
+			old:Destroy()
+		end
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "IslandBlocks"
-	folder.Parent = workspace
+	folder.Parent = parent or workspace
 	local crackFolder = Instance.new("Folder")
 	crackFolder.Name = "Cracks"
 	crackFolder.Parent = folder
@@ -195,6 +198,17 @@ function IslandRenderer.buildAll(self: Renderer)
 			end
 		end
 	end)
+end
+
+-- 쉬지 않고 한 번에 모두 그리기 (작은 미리보기용. 블록이 사라져도 다시 그리지 않음)
+function IslandRenderer.buildAllNow(self: Renderer)
+	for cy = 0, self.ncy - 1 do
+		for cz = 0, self.ncz - 1 do
+			for cx = 0, self.ncx - 1 do
+				self:buildChunk(cx, cy, cz)
+			end
+		end
+	end
 end
 
 local function markChunk(self: Renderer, cx: number, cy: number, cz: number)

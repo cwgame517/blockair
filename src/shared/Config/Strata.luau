@@ -1,6 +1,6 @@
 --!strict
 -- 지층 안내 (섬 묶음 fix3): 섬 땅속을 세 층으로 나눠 보여 준다.
--- 실제 블록이 나오는 깊이는 Islands.LAYERS·ORES 에 있고, 여기는 사람에게 보여 줄 이름과 경계만 둔다.
+-- 실제 블록이 나오는 깊이는 Config/Themes 의 layers·ores 에 있고, 여기는 사람에게 보여 줄 이름과 경계만 둔다.
 -- depth = 땅 표면에서 몇 칸 아래인가 (0 = 표면)
 return {
 	ZONES = {

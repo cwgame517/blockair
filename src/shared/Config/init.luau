@@ -13,6 +13,7 @@ return {
 	PaintBlocks = require(script.PaintBlocks),
 	Modes = require(script.Modes),
 	Islands = require(script.Islands),
+	Themes = require(script.Themes),
 	BlockLooks = require(script.BlockLooks),
 	Mining = require(script.Mining),
 	Places = require(script.Places),
