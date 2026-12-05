@@ -16,7 +16,8 @@ local gui: ScreenGui
 local root: Frame
 local hint: TextLabel
 local blur: BlurEffect? = nil
-local onPlay: (() -> ())? = nil
+local onPlay: { () -> () } = {}
+local onShow: { () -> () } = {}
 
 function StartScreen.Mount(playerGui: Instance)
 	gui = Instance.new("ScreenGui")
@@ -29,7 +30,7 @@ function StartScreen.Mount(playerGui: Instance)
 	root = Instance.new("Frame")
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = Color3.fromRGB(110, 180, 255)
-	root.BackgroundTransparency = 0.35
+	root.BackgroundTransparency = 0.62 -- 뒤로 전시장 카메라 연출이 비쳐 보이게 (hub1)
 	root.Parent = gui
 	local sky = Instance.new("UIGradient")
 	sky.Rotation = 90
@@ -81,8 +82,8 @@ function StartScreen.Mount(playerGui: Instance)
 	local play = Widgets.button(center, "플레이", Widgets.ORANGE, UDim2.fromOffset(240, 72), UDim2.new(0.5, -120, 0, 196), 34)
 	play.Activated:Connect(function()
 		StartScreen.Hide()
-		if onPlay then
-			onPlay()
+		for _, fn in onPlay do
+			task.spawn(fn)
 		end
 	end)
 	-- 플레이 버튼이 숨 쉬듯 커졌다 작아졌다
@@ -98,18 +99,30 @@ function StartScreen.Mount(playerGui: Instance)
 	gui.Parent = playerGui
 end
 
+-- 플레이를 눌렀을 때 (여러 곳에서 붙일 수 있음)
 function StartScreen.OnPlay(fn: () -> ())
-	onPlay = fn
+	table.insert(onPlay, fn)
+end
+
+-- 시작 화면이 떴을 때 (전시장 카메라 연출, hub1)
+function StartScreen.OnShow(fn: () -> ())
+	table.insert(onShow, fn)
 end
 
 -- level: 내 레벨 (1 이면 처음 온 사람)
 function StartScreen.Show(level: number?)
 	hint.Text = if level and level > 1 then `다시 오신 걸 환영해요! 레벨 {level}` else "하늘 섬에서 블록을 캐고, 나만의 비행기를 만들어요"
+	local wasShown = gui.Enabled
 	gui.Enabled = true
+	if not wasShown then
+		for _, fn in onShow do
+			task.spawn(fn)
+		end
+	end
 	if not blur then
 		local b = Instance.new("BlurEffect")
 		b.Name = "StartBlur"
-		b.Size = 12
+		b.Size = 5
 		b.Parent = Lighting
 		blur = b
 	end

@@ -34,6 +34,7 @@ local DataService: any
 
 type Mob = {
 	kind: string,
+	owner: Player?, -- 첫 섬 연습 드론: 이 사람 앞에 머문다
 	def: any,
 	model: Model,
 	root: BasePart,
@@ -667,6 +668,20 @@ local function updateDrone(mob: Mob, now: number, dt: number)
 			hitscan(mob, player, root, def.weapon, def.damage, def.accuracy)
 		end
 	else
+		-- 연습 드론: 주인이 격납고 안이라 못 노려도 섬 가운데로 가지 않고 주인 앞 공중에서 기다린다
+		local owner = mob.owner
+		local om = owner and owner.Parent and PlaneService:Get(owner)
+		local oroot = om and om.PrimaryPart
+		if oroot then
+			local look = Vector3.new(oroot.CFrame.LookVector.X, 0, oroot.CFrame.LookVector.Z)
+			look = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+			local goal = oroot.Position + look * 55 + Vector3.new(math.cos(mob.orbit) * 8, 10, math.sin(mob.orbit) * 8)
+			mob.orbit += dt * 0.5
+			goal = Vector3.new(goal.X, math.max(goal.Y, ground + Mobs.FLY_HEIGHT[1]), goal.Z)
+			moveToward(mob, goal, def.speed, dt)
+			face(mob, oroot.Position)
+			return
+		end
 		if not mob.goal or now > mob.goalUntil or (mob.goal - mob.pos).Magnitude < 5 then
 			mob.goal = randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2])
 			mob.goalUntil = now + 12
@@ -936,6 +951,24 @@ function MobService:SpawnTurretAt(at: Vector3): Model?
 	local grid = IslandService:GetGrid()
 	local x, cy, z = grid:toCell(Vector3.new(at.X, y - grid.BS * 0.5, at.Z))
 	local mob = spawnMob("turret", Vector3.new(at.X, y + Mobs.TYPES.turret.radius * 0.9, at.Z), { base = Vector3.new(x, cy, z) })
+	return mob.model
+end
+
+-- 첫 섬 목표 연습 드론: at 근처 공중에 약하고 느린 순찰 드론 하나 (Config.Beginner DRONE_*)
+function MobService:SpawnDroneAt(at: Vector3, owner: Player?): Model?
+	local B = Config.Beginner
+	local ground = IslandService:SurfaceY(at.X, at.Z) or at.Y
+	local pos = Vector3.new(at.X, math.max(at.Y, ground + Mobs.FLY_HEIGHT[1]), at.Z)
+	local mob = spawnMob("patrolDrone", pos)
+	local def = table.clone(mob.def)
+	def.name = "연습 드론"
+	def.speed = def.speed * B.DRONE_SPEED_MUL
+	def.accuracy = B.DRONE_ACCURACY
+	mob.def = def
+	mob.maxHp = math.max(1, math.floor(mob.maxHp * B.DRONE_HP_MUL))
+	mob.hp = mob.maxHp
+	mob.model:SetAttribute("Practice", true)
+	mob.owner = owner
 	return mob.model
 end
 

@@ -373,6 +373,41 @@ local byId: { [string]: Shape } = {
 	small_basic = small_basic, small_ext = small_ext, small_free = small_free,
 	mid_basic = mid_basic, medium_basic = medium_basic, large_basic = large_basic, xlarge_basic = xlarge_basic,
 }
+-- 제작사 비행기 특별 모양 (동물·탈것, Config/CatalogShapes, 허브 전시장 hub1): 모양마다 틀 하나 "cat_<모양>".
+-- 칸 자리는 자유틀처럼 설계의 free 에 저장되고 (그래서 자유 패스로 더하기·빼기도 됨), 종류는 제작사 비행기(catalog).
+-- 상자는 모형 크기 + 2칸 여유. 조종석은 모형마다 정해진 자리, 그 바로 아래 칸이 중심(core).
+local CatalogShapes = require(script.Parent.CatalogShapes) :: any
+local CATALOG_PREFIX = "cat_"
+for sid, def in CatalogShapes do
+	local ax, y0, y1, z0, z1 = 0, math.huge, -math.huge, math.huge, -math.huge
+	for _, c in def.cells do
+		ax = math.max(ax, math.abs(c[1]))
+		y0, y1 = math.min(y0, c[2]), math.max(y1, c[2])
+		z0, z1 = math.min(z0, c[3]), math.max(z1, c[3])
+	end
+	local seat = def.seat
+	byId[CATALOG_PREFIX .. sid] = {
+		id = CATALOG_PREFIX .. sid,
+		name = def.name,
+		short = def.name,
+		class = "giant", -- 저장 상한은 가장 큰 등급. 실제 블록 수는 레벨 상한(Frames.capForLevel)
+		kind = "catalog",
+		free = true,
+		box = { x = ax + 2, yMin = y0 - 2, yMax = math.max(y1, seat[2]) + 2, zMin = z0 - 2, zMax = z1 + 2 },
+		core = { seat[1], seat[2] - 1, seat[3] },
+		partOrder = { "body" },
+		swappable = {},
+		partNames = { body = "몸통" },
+		variantOrder = { "A" },
+		variantNames = {},
+		parts = { body = { A = {} } },
+		seat = seat,
+		booster = { 0, -1, 3 },
+		weapons = { { 3, -1, 0 } },
+		defaultColors = { body = def.palette[1] },
+	} :: any
+end
+
 -- 틀 고르기 창의 기본틀 순서 (레벨 순). 제작사 비행기는 Config/Catalog, 자유틀은 블록 더하기·빼기로 넘어감
 local order = { "small_basic", "mid_basic", "medium_basic", "large_basic", "xlarge_basic" }
 local FREE_ID = "small_free" -- 자유틀 (예전 저장본과 같은 id)
@@ -405,7 +440,7 @@ local DEFAULT_DESIGN = {
 	parts = { nose = "A", wing = "A", tail = "A" },
 	cells = {}, -- 비어 있으면 모두 기본 블록
 	colors = {},
-	weapon = "cannon",
+	weapon = "missile", -- hub1-9: 처음 무기는 미사일 (유도라 처음에도 맞히기 쉬움)
 }
 
 -- 틀 종류 ("basic" | "catalog" | "free")
@@ -417,4 +452,4 @@ local function kindOf(id: string?): string
 	return s.kind or (if s.free then "free" else "basic")
 end
 
-return { byId = byId, order = order, FREE_ID = FREE_ID, kindOf = kindOf, DEFAULT_DESIGN = DEFAULT_DESIGN, SMALL_EXTENT = SMALL_EXTENT }
+return { byId = byId, order = order, FREE_ID = FREE_ID, CATALOG_PREFIX = CATALOG_PREFIX, kindOf = kindOf, DEFAULT_DESIGN = DEFAULT_DESIGN, SMALL_EXTENT = SMALL_EXTENT }

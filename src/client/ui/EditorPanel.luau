@@ -373,12 +373,11 @@ local function renderSub()
 			fillSub = "part"
 			renderAll()
 		end)
-		if not freeMode then
-			local auto = subButton("자동 채우기", false, 92, 4, function()
-				EditorPanel.Action:Fire("auto")
-			end)
-			auto.BackgroundColor3 = GREEN
-		end
+		-- 자동 채우기: 기본틀·자유틀·제작사 비행기 모두 (하나씩 붙이기는 힘드니까)
+		local auto = subButton("자동 채우기", false, 92, 4, function()
+			EditorPanel.Action:Fire("auto")
+		end)
+		auto.BackgroundColor3 = GREEN
 		subButton("모두 빼기", false, 80, 5, function()
 			EditorPanel.Action:Fire("clear")
 		end)
@@ -681,7 +680,7 @@ function EditorPanel.SetState(state: any)
 		b.BackgroundColor3 = if state.slot == i then Widgets.ACCENT else GRAY
 	end
 	-- 지금 틀 이름
-	local name = if freeMode then "자유틀" else nil
+	local name = if freeMode and state.kind ~= "catalog" then "자유틀" else nil
 	for _, f in state.frames or {} do
 		if f.id == state.design.frameId then
 			name = f.name

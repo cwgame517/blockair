@@ -16,6 +16,7 @@ local MiningController: any
 local EditorController: any
 local CombatController: any
 local TutorialController: any
+local ShowroomController: any
 
 function UIController:Init(controllers)
 	FlightController = controllers.FlightController
@@ -23,6 +24,7 @@ function UIController:Init(controllers)
 	EditorController = controllers.EditorController
 	CombatController = controllers.CombatController
 	TutorialController = controllers.TutorialController
+	ShowroomController = controllers.ShowroomController
 end
 
 function UIController:Start()
@@ -194,6 +196,7 @@ function UIController:Start()
 		end)
 		local start = require(ui:WaitForChild("StartScreen") :: ModuleScript) :: any
 		start.Mount(playerGui)
+		ShowroomController:BindStartScreen(start) -- 시작 화면 뒤 전시장 카메라 연출 (hub1)
 		TutorialController:BindStartScreen(start, hud)
 
 		hud.OnSortie(function(mode: string, theme: string?)

@@ -12,6 +12,7 @@ local EVENTS = {
 	"LevelUp", -- 서버 → 클라: 새 레벨
 	"PlaneRequest", -- 클라 → 서버: 비행기 타기(true) / 내리기(false)
 	"Notify", -- 서버 → 클라: 화면 가운데 알림 문구 (문구, 경고인지)
+	"Travel", -- 서버 → 클라: 맵 이동 로딩 화면 (true, "island"|"hub"|"preview") 켜기 | (false) 이동 실패로 걷기 (hub1-9)
 	"Sortie", -- 클라 → 서버 (허브): 출격 (모드 "coop" | "survival"). 서바이벌은 4명이 모일 때까지 대기 (다시 누르면 취소)
 	"GoHome", -- 클라 → 서버 (섬): 허브로 돌아가기
 	"BombDrop", -- 클라 → 서버 (섬): 채굴 폭탄 떨어뜨리기
@@ -55,6 +56,7 @@ local FUNCTIONS = {
 	"GetEditor", -- 클라 → 서버 (허브): 에디터 상태 { design, slot, slots, inventory, level }
 	"GetLeaderboard", -- 클라 → 서버 (허브): 랭킹 (판 이름 "level"|"blocks"|"survival") → { entries, mine, weekEndsIn }
 	"GetShop", -- 클라 → 서버 (허브): 게임패스 목록과 가졌는지
+	"StudioBuyPass", -- 클라 → 서버 (허브, Studio 전용): 패스 시험 구매 (결제 창 없이 켬)
 	"EditPlane", -- 클라 → 서버 (허브): 비행기 고치기 { op = "cell"|"fill"|"add"|"remove"|"shape"|"paintCell"|"frame"|"catalog"|"community"|"submit"|"auto"|"clear"|"color"|"weapon"|"parts"|"slot", ... } → { ok, msg, warn, state }
 	"GetCommunity", -- 클라 → 서버 (허브): 유저 비행기 목록 { list = { id, name, ownerName, design, cells, className, price, owned, mine }, submitWait(초) }
 }

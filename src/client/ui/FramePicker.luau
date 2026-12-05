@@ -27,6 +27,7 @@ local confirmText: TextLabel
 local confirmYes: TextButton
 local onYes: (() -> ())? = nil
 local tab = "basic"
+local group = "all" -- 제작사 비행기 묶음 단추 (all | classic | animal | vehicle)
 local state: any = nil
 local community: any = nil -- { list, submitWait } (nil = 받는 중)
 local spinning: { Model } = {}
@@ -89,7 +90,14 @@ local function render()
 	table.clear(spinning)
 	for _, b in tabRow:GetChildren() do
 		if b:IsA("TextButton") then
-			b.BackgroundColor3 = if b.Name == tab then Widgets.ACCENT else Widgets.GRAY
+			local g = b:GetAttribute("Group")
+			if g then
+				-- 묶음 단추는 제작사 비행기 탭에서만
+				b.Visible = tab == "catalog"
+				b.BackgroundColor3 = if g == group then Widgets.PURPLE else Color3.fromRGB(60, 64, 78)
+			else
+				b.BackgroundColor3 = if b.Name == tab then Widgets.ACCENT else Widgets.GRAY
+			end
 		end
 	end
 	if not state then
@@ -129,6 +137,9 @@ local function render()
 		end
 	elseif tab == "catalog" then
 		for i, e in state.catalog or {} do
+			if group ~= "all" and (e.group or "classic") ~= group then
+				continue
+			end
 			local entry = nil
 			for _, c in Config.Catalog.LIST do
 				if c.id == e.id then
@@ -241,6 +252,7 @@ function FramePicker.Mount(playerGui: Instance)
 	hl.FillDirection = Enum.FillDirection.Horizontal
 	hl.Padding = UDim.new(0, 8)
 	hl.SortOrder = Enum.SortOrder.LayoutOrder
+	hl.VerticalAlignment = Enum.VerticalAlignment.Center
 	hl.Parent = tabRow
 	for i, t in { { "basic", "기본틀" }, { "catalog", "제작사 비행기" }, { "user", "유저 비행기" } } do
 		local b = Widgets.button(tabRow, t[2], Widgets.GRAY, UDim2.fromOffset(150, 38), nil, 17)
@@ -252,6 +264,23 @@ function FramePicker.Mount(playerGui: Instance)
 				community = nil
 				FramePicker.NeedCommunity:Fire()
 			end
+			render()
+		end)
+	end
+
+	-- 제작사 비행기 묶음 단추: 전체 · 클래식 · 동물 · 탈것 (hub1)
+	local chips = { { "all", "전체" } }
+	for _, g in Config.Catalog.GROUPS do
+		table.insert(chips, { g.id, `{g.icon} {g.name}` })
+	end
+	for i, c in chips do
+		local b = Widgets.button(tabRow, c[2], Color3.fromRGB(60, 64, 78), UDim2.fromOffset(if i == 1 then 54 else 76, 30), nil, 14)
+		b.Name = "Group_" .. c[1]
+		b:SetAttribute("Group", c[1])
+		b.LayoutOrder = 10 + i
+		b.Visible = false
+		b.Activated:Connect(function()
+			group = c[1]
 			render()
 		end)
 	end
