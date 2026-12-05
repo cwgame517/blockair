@@ -53,7 +53,7 @@ return {
 		-- 원작 비행기 4대(꼬마 전투기·회색 매·오렌지 윙·쌍동 폭격기)는 hub1-9 에서 뺐다: 블록 수가 줄어 모양이 어색해서.
 		-- 그 자리는 전시장의 「이번 주 유저 비행기」 구역이 됐다. 모형(Config/CatalogShapes)은 예전 설계가 깨지지 않게 남겨 둔다.
 		-- 동물 (특별 모양, hub1. 값은 임시)
-		{ id = "pig", name = "날개 돼지", group = "animal", shape = "pig", frameId = "cat_pig", coins = 3000, story = ""돼지가 날면 해 줄게!"라는 말을 들은 공방 장인이 정말로 날려 버린 비행기. 꿀꿀!" },
+		{ id = "pig", name = "날개 돼지", group = "animal", shape = "pig", frameId = "cat_pig", coins = 3000, story = '"돼지가 날면 해 줄게!"라는 말을 들은 공방 장인이 정말로 날려 버린 비행기. 꿀꿀!' },
 		{ id = "duck", name = "고무 오리", group = "animal", shape = "duck", frameId = "cat_duck", coins = 3000, story = "목욕탕 오리 장난감이 하늘을 날고 싶다고 졸라서 만들었대요. 이제 물 대신 구름 위를 둥둥 떠다녀요." },
 		{ id = "whale", name = "하늘 고래", group = "animal", shape = "whale", frameId = "cat_whale", coins = 6000, story = "구름 바다를 헤엄치는 하늘 고래. 등에 올라타면 섬과 섬 사이를 느긋하게 건너갈 수 있어요." },
 		-- 탈것 (특별 모양)
