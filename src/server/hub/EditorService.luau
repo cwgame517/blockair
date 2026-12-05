@@ -966,6 +966,35 @@ function EditorService:BuyCatalog(player: Player, id: string)
 	notify(player, `{entry.name}을(를) 샀어요! 에디터 [틀 바꾸기] > 제작사 비행기에서 골라요`)
 end
 
+-- 전시장 팻말 [사기]: 유저 비행기를 코인으로 산다 (내 비행기는 그대로. 에디터 [틀 바꾸기] > 유저 비행기에서 고른다)
+function EditorService:BuyCommunity(player: Player, id: string)
+	local data = DataService:Get(player)
+	local entry = CommunityService and CommunityService:Get(id)
+	if not data then
+		return
+	end
+	if not entry then
+		notify(player, "이 비행기는 목록에서 내려갔어요", true)
+		return
+	end
+	if type(data.ownedCommunity) ~= "table" then
+		data.ownedCommunity = {}
+	end
+	if data.ownedCommunity[entry.id] or entry.ownerId == player.UserId then
+		notify(player, `{entry.name}은(는) 이미 쓸 수 있어요. 에디터 [틀 바꾸기] > 유저 비행기에서 골라요`)
+		return
+	end
+	local price = CommunityService:PriceOf(entry)
+	if not ProgressService:AddCoins(player, -price) then
+		notify(player, `코인이 모자라요 ({price} 코인 필요)`, true)
+		return
+	end
+	data.ownedCommunity[entry.id] = true
+	CommunityService:RecordSale(entry)
+	EditorService:Push(player)
+	notify(player, `{entry.name}을(를) 샀어요! 에디터 [틀 바꾸기] > 유저 비행기에서 골라요`)
+end
+
 -- 로벅스로 산 비행기를 받은 뒤: 에디터에서 고른 것이면 바로 그 비행기로, 알림
 local function grantedApply(player: Player, entry: any)
 	if pendingApply[player] == entry.id then

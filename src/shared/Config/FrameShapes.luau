@@ -440,7 +440,7 @@ local DEFAULT_DESIGN = {
 	parts = { nose = "A", wing = "A", tail = "A" },
 	cells = {}, -- 비어 있으면 모두 기본 블록
 	colors = {},
-	weapon = "cannon",
+	weapon = "missile", -- hub1-9: 처음 무기는 미사일 (유도라 처음에도 맞히기 쉬움)
 }
 
 -- 틀 종류 ("basic" | "catalog" | "free")

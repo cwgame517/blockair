@@ -70,6 +70,7 @@ local function failed(player: Player, why: string)
 	services.DataService:Unrelease(player)
 	warn(`[TravelService] {player.Name} 이동 실패: {why}`)
 	notify(player, "이동하지 못했어요. 잠시 후 다시 해 주세요.", true)
+	Net.event("Travel"):FireClient(player, false)
 end
 
 -- dest: "island" (원정 섬, 새 서버) | "hub". data: 섬 서버에 넘길 값 (예: { mode = "survival" })
@@ -97,6 +98,7 @@ function TravelService:SendGroup(group: { Player }, dest: string, data: { [strin
 	if RunService:IsStudio() then
 		for _, p in list do
 			notify(p, "Studio 테스트에서는 플레이스 이동이 안 돼요. 게시 후 Roblox 앱에서 해 보세요.", true)
+			Net.event("Travel"):FireClient(p, true, "preview") -- 로딩 화면만 3초 미리 보기
 		end
 		return
 	end
@@ -110,6 +112,7 @@ function TravelService:SendGroup(group: { Player }, dest: string, data: { [strin
 	for _, p in list do
 		traveling[p] = true
 		notify(p, if dest == "island" then "하늘 섬으로 출발!" else "허브로 돌아가요")
+		Net.event("Travel"):FireClient(p, true, dest)
 		services.PlaneService:Despawn(p, false)
 		services.DataService:SaveAndRelease(p)
 	end

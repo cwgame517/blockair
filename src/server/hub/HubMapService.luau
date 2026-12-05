@@ -45,7 +45,7 @@ local function floatingIsland(name: string, center: Vector3, width: number)
 	local y = -6
 	for i, l in layers do
 		local w = width * (l[1] :: number)
-		local h = (l[2] :: number) * width / 360
+		local h = (l[2] :: number) * math.min(width, 360) / 360
 		h = math.max(h, 3)
 		block("Layer" .. i, Vector3.new(w, h, w), center + Vector3.new(0, y - h / 2, 0), l[3] :: Color3, l[4] :: Enum.Material, folder)
 		y -= h
@@ -86,7 +86,7 @@ local function build()
 	map.Name = "HubMap"
 
 	-- 공항 섬 (가운데)
-	floatingIsland("AirportIsland", Vector3.zero, 360)
+	floatingIsland("AirportIsland", Vector3.zero, 440) -- hub1-9: 전시장이 넓어져 섬도 키움 (층 높이는 360 기준 그대로)
 
 	-- 활주로
 	local runwayX = -90

@@ -160,7 +160,7 @@ local function setupGoal(player: Player, s: State)
 		local spot = if root and look.Magnitude > 0.1
 			then root.Position + look.Unit * B.DRONE_AHEAD + Vector3.new(0, 6, 0)
 			else (groundSpot(angleOf(player) + math.rad(50), 0.3) or Vector3.zero) + Vector3.new(0, 30, 0)
-		s.turret = MobService:SpawnDroneAt(spot)
+		s.turret = MobService:SpawnDroneAt(spot, player)
 	end
 end
 
