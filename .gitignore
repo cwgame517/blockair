@@ -7,3 +7,4 @@ __pycache__/
 # 각자 받은 Rojo 실행 파일
 rojo.exe
 tools/original_map/out/
+tools/catalog_shapes/preview/

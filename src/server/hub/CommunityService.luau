@@ -131,6 +131,15 @@ function CommunityService:PriceOf(entry: any): number
 	return C.PRICE[entry.class] or C.PRICE.small
 end
 
+-- 올라간 유저 비행기 목록, 최근에 올라간 것부터 (전시장이 읽는다)
+function CommunityService:Listed(): { any }
+	local out = {}
+	for i = #list, 1, -1 do
+		table.insert(out, list[i])
+	end
+	return out
+end
+
 function CommunityService:Get(id: any): any
 	return if type(id) == "string" then byId[id] else nil
 end

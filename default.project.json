@@ -2,6 +2,9 @@
   "name": "BlockAir-Hub",
   "tree": {
     "$className": "DataModel",
+    "ReplicatedFirst": {
+      "LoadingScreen": { "$path": "src/replicatedfirst/LoadingScreen.client.luau" }
+    },
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" }
     },

@@ -2,6 +2,7 @@
 -- 상점 창 (8단계, 허브): 게임패스 목록. 사기 버튼 → 로블록스 구매 창.
 -- 성능은 팔지 않는다 (모양·편의만). 번호가 0 인 상품은 "준비 중".
 local MarketplaceService = game:GetService("MarketplaceService")
+local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -9,6 +10,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Widgets = require(script.Parent.components.Widgets)
 
 local ShopPanel = {}
+
+local refresh: () -> ()
 
 local gui: ScreenGui
 local list: ScrollingFrame
@@ -52,6 +55,17 @@ local function render(items: { any })
 		b.Activated:Connect(function()
 			if item.owned then
 				toast("이미 가지고 있어요")
+			elseif RunService:IsStudio() then
+				-- Studio: 게임 주인은 패스를 늘 "이미 보유"로 보여 결제 창이 오류만 낸다 → 결제 없이 바로 켠다
+				task.spawn(function()
+					local ok, done = pcall(function()
+						return Net.func("StudioBuyPass"):InvokeServer(item.key)
+					end)
+					if ok and done then
+						toast("Studio 시험: 결제 없이 켰어요")
+						refresh()
+					end
+				end)
 			elseif item.id == 0 then
 				toast(`아직 판매 준비 중이에요 (Studio 시험은 채팅 {item.studio or "/pass"})`)
 			else
@@ -61,7 +75,7 @@ local function render(items: { any })
 	end
 end
 
-local function refresh()
+refresh = function()
 	task.spawn(function()
 		local ok, items = pcall(function()
 			return Net.func("GetShop"):InvokeServer()

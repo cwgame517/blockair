@@ -165,6 +165,7 @@ function IslandController:Start()
 	r:buildAll()
 	local drawMs = math.floor((os.clock() - t1) * 1000 + 0.5)
 	print(`[Island] 섬 만들기 {genMs}ms, 그리기 {drawMs}ms{if fromServer then " (서버 배열 사용)" else ""}`)
+	Players.LocalPlayer:SetAttribute("WorldReady", true) -- 맵 이동 로딩 화면을 걷는다 (hub1-9)
 
 	for i, idx in info.damagedIdx do
 		r:setCrack(idx, info.damagedStage[i])
