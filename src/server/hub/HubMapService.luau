@@ -101,8 +101,9 @@ local function build()
 		block("Hangar" .. i, Vector3.new(34, 18, 44), base + Vector3.new(0, 9, 0), Color3.fromRGB(200, 205, 212), Enum.Material.Concrete)
 		block("HangarDoor" .. i, Vector3.new(0.6, 14, 34), base + Vector3.new(-17.2, 7, 0), Color3.fromRGB(70, 90, 120), Enum.Material.CorrodedMetal)
 	end
-	block("Tower", Vector3.new(8, 30, 8), Vector3.new(30, 15, -110), Color3.fromRGB(220, 220, 225), Enum.Material.Concrete)
-	block("TowerTop", Vector3.new(14, 8, 14), Vector3.new(30, 34, -110), Color3.fromRGB(150, 200, 230), Enum.Material.Glass).Transparency = 0.3
+	-- 관제탑: 활주로와 격납고 사이 (donate1: 조립 자리가 25개로 늘어 자리를 옮김)
+	block("Tower", Vector3.new(8, 30, 8), Vector3.new(-55, 15, -125), Color3.fromRGB(220, 220, 225), Enum.Material.Concrete)
+	block("TowerTop", Vector3.new(14, 8, 14), Vector3.new(-55, 34, -125), Color3.fromRGB(150, 200, 230), Enum.Material.Glass).Transparency = 0.3
 
 	-- 시작 위치
 	local spawn = Instance.new("SpawnLocation")

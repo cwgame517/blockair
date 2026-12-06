@@ -43,6 +43,8 @@ local EVENTS = {
 	"Survival", -- 서버 → 클라 (섬): 서바이벌 소식 ("start" | "pvp" | "kill", 격추한 이름, 격추된 이름 | "respawn", 초 | "spectate" | "respawned" | "end", 순위표, 허브까지 초)
 	"Beginner", -- 서버 → 클라 (첫 섬, fix10): 내 목표 { goal(1~), progress, need, rings = {CFrame}, ringsDone, beacon = Vector3?, turret = Model?, done, xp }
 	"BeginnerInvite", -- 서버 → 친구 (허브): 첫 섬 같이 가기 묻기 (초대한 이름, 초대한 UserId, 초) | ("close", UserId)
+	"Mission", -- 서버 → 클라 (협동 섬, donate1): 공동 목표 ("state", { total, target, mine, need, phase, endsIn }) | ("done", 받은 코인, 기준)
+	"Donation", -- 서버 → 클라 (허브, donate1): 기부 구조물 ("state", 요약) | ("stage", 끝난 단계 이름, 다음 단계 이름) | ("reward", 코인, 단계 이름)
 	"BeginnerReply", -- 클라 → 서버 (허브): 첫 섬 초대 대답 (초대한 UserId, 같이 가기 true/false)
 }
 
@@ -58,6 +60,8 @@ local FUNCTIONS = {
 	"GetShop", -- 클라 → 서버 (허브): 게임패스 목록과 가졌는지
 	"StudioBuyPass", -- 클라 → 서버 (허브, Studio 전용): 패스 시험 구매 (결제 창 없이 켬)
 	"EditPlane", -- 클라 → 서버 (허브): 비행기 고치기 { op = "cell"|"fill"|"add"|"remove"|"shape"|"paintCell"|"frame"|"catalog"|"community"|"submit"|"auto"|"clear"|"color"|"weapon"|"parts"|"slot", ... } → { ok, msg, warn, state }
+	"GetDonation", -- 클라 → 서버 (허브, donate1): 기부 창 상태 { stage, name, points, target, pool, mine, myBlocks, estimate, top, blocks }
+	"Donate", -- 클라 → 서버 (허브, donate1): 블록 기부 (블록 번호 | "common"(흔한 블록 모두) | "all") → { ok, blocks, points, state }
 	"GetCommunity", -- 클라 → 서버 (허브): 유저 비행기 목록 { list = { id, name, ownerName, design, cells, className, price, owned, mine }, submitWait(초) }
 }
 

@@ -33,5 +33,8 @@ return {
 	Community = require(script.Community),
 	AutoBot = require(script.AutoBot),
 	Beginner = require(script.Beginner),
+	Donation = require(script.Donation),
+	Mission = require(script.Mission),
+	SkyItems = require(script.SkyItems),
 	Build = require(script.Build),
 }

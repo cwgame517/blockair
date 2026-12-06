@@ -1,0 +1,987 @@
+--!strict
+-- 허브 거대 기부 구조물 (기부 묶음 donate1). 수치는 Config/Donation.
+--   창고 블록을 기부함에 넣으면 등급별 점수가 된다. 모든 허브 서버가 같은 구조물 하나를 함께 채운다.
+--   공용 진행도: DataStore Donation_v1 의 키 "state" 하나 = { stage, points, qualified, history }
+--     서버마다 기부를 모아 두었다가 FLUSH 초마다 UpdateAsync 로 더한다 (요청 수 절약). 목표를 넘으면
+--     그 서버가 단계를 끝내고 history 에 { total, qualified, pool, name } 을 적는다.
+--   내 몫: 저장 데이터 donation = { stage, points, blocks } (이번 단계에 낸 점수·블록 수)
+--     단계가 끝난 뒤 허브에 있거나 다음에 허브에 들어오면, history 를 보고 보상을 계산해 바로 준다.
+--     보상 = 풀 × EQUAL_SHARE ÷ (MIN_BLOCKS 개 이상 낸 사람 수)  [MIN_BLOCKS 개 이상 냈을 때만]
+--          + 풀 × (1 - EQUAL_SHARE) × 내 점수 ÷ 모두의 점수
+--   기부 순위 팻말: OrderedDataStore DonationTop_s{단계} 에 내 점수를 적고 위에서 TOP_N 명을 읽는다.
+--   Studio 에서 API 접근이 꺼져 있으면 이 서버 안에서만 기억한다 (혼자 시험용).
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserService = game:GetService("UserService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
+local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
+
+local D = Config.Donation
+local KEY = "state"
+local HISTORY_KEEP = 30 -- 끝난 단계 기록을 몇 개까지 남기나 (그보다 오래 안 들어온 사람은 보상이 사라짐)
+
+local DonationService = {}
+
+local DataService: any
+local ProgressService: any
+local EditorService: any
+
+type History = { total: number, qualified: number, pool: number, name: string }
+type State = { stage: number, points: number, qualified: number, history: { [string]: History } }
+
+local store: DataStore? = nil
+local memState: State? = nil -- 저장소를 못 쓸 때
+local gstate: State? = nil -- 마지막으로 알게 된 공용 진행도
+local pending: { [number]: { points: number, qualified: number } } = {} -- [단계] = 아직 공용에 안 더한 기부
+local dirtyTop: { [number]: { stage: number, points: number } } = {} -- [UserId] = 순위에 적을 내 점수
+local top: { { name: string, points: number } } = {}
+local names: { [number]: string } = {}
+local flushing = false
+local lastRequest: { [Player]: number } = {}
+
+-- 구조물
+local folder: Folder
+local model: Model? = nil
+local voxels: { BasePart } = {}
+local builtStage = 0
+local filled = 0
+local signGui: { title: TextLabel, progress: TextLabel, pool: TextLabel, list: TextLabel }? = nil
+local farLabel: TextLabel? = nil
+local barFill: Frame? = nil
+
+local function comma(n: number): string
+	local s = tostring(math.floor(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+
+local function newState(): State
+	return { stage = 1, points = 0, qualified = 0, history = {} }
+end
+
+local function normalize(old: any): State
+	if type(old) ~= "table" or type(old.stage) ~= "number" then
+		return newState()
+	end
+	old.points = tonumber(old.points) or 0
+	old.qualified = tonumber(old.qualified) or 0
+	if type(old.history) ~= "table" then
+		old.history = {}
+	end
+	return old :: State
+end
+
+local function pointsOf(id: number): number
+	local b = Config.Blocks.byId[id]
+	return if b then D.points(b.tier) else 0
+end
+
+-- 이 서버가 보는 지금 점수 (공용 + 아직 안 보낸 것)
+local function livePoints(): number
+	if not gstate then
+		return 0
+	end
+	local p = pending[gstate.stage]
+	return gstate.points + (if p then p.points else 0)
+end
+
+local function liveQualified(): number
+	if not gstate then
+		return 0
+	end
+	local p = pending[gstate.stage]
+	return gstate.qualified + (if p then p.qualified else 0)
+end
+
+----------------------------------------------------------------------------------------------------
+-- 구조물 모양: 칸 목록 { x, y, z, accent } (x·z 는 가운데 0, y 는 바닥 0). 아래부터 차오른다
+----------------------------------------------------------------------------------------------------
+type Cell = { x: number, y: number, z: number, accent: boolean }
+
+local function lighthouse(): { Cell }
+	local out: { Cell } = {}
+	local function ring(y: number, r: number, solid: boolean, accent: boolean)
+		local R = math.ceil(r)
+		for x = -R, R do
+			for z = -R, R do
+				local d = math.sqrt(x * x + z * z)
+				if d <= r + 0.3 and (solid or d > r - 1.1) then
+					table.insert(out, { x = x, y = y, z = z, accent = accent })
+				end
+			end
+		end
+	end
+	ring(0, 7, true, false) -- 받침
+	for y = 1, 21 do
+		ring(y, 5 - y * 0.08, false, (y % 6) == 3 or (y % 6) == 4) -- 빨간 띠
+	end
+	ring(22, 4.2, true, false) -- 난간 바닥
+	for y = 23, 24 do
+		ring(y, 2.6, false, true) -- 등불 방
+	end
+	ring(25, 3, true, false)
+	ring(26, 2, true, true)
+	ring(27, 1, true, true)
+	return out
+end
+
+local function planeStatue(): { Cell }
+	local out: { Cell } = {}
+	local set: { [string]: boolean } = {}
+	local function add(x: number, y: number, z: number, accent: boolean)
+		local k = `{x},{y},{z}`
+		if not set[k] then
+			set[k] = true
+			table.insert(out, { x = x, y = y, z = z, accent = accent })
+		end
+	end
+	-- 받침대 (속 빈 네모) + 기둥
+	for y = 0, 3 do
+		for x = -4, 4 do
+			for z = -4, 4 do
+				if y == 0 or y == 3 or math.abs(x) == 4 or math.abs(z) == 4 then
+					add(x, y, z, y == 3)
+				end
+			end
+		end
+	end
+	for y = 4, 8 do
+		add(0, y, 0, false)
+	end
+	local cy = 11 -- 몸통 가운데 높이
+	-- 몸통 (z 방향, 앞 = -z)
+	for z = -11, 10 do
+		local r = if z < -8 then 1.2 elseif z > 6 then 1.3 else 2.2
+		for x = -2, 2 do
+			for y = -2, 2 do
+				if x * x + y * y <= r * r + 0.2 then
+					add(x, cy + y, z, z <= -10)
+				end
+			end
+		end
+	end
+	-- 프로펠러
+	for i = -3, 3 do
+		add(i, cy, -12, true)
+		add(0, cy + i, -12, true)
+	end
+	-- 주 날개
+	for x = -12, 12 do
+		for z = -3, 0 do
+			add(x, cy - 1, z, math.abs(x) >= 11)
+		end
+	end
+	-- 꼬리 날개 + 수직 꼬리
+	for x = -5, 5 do
+		for z = 8, 10 do
+			add(x, cy, z, math.abs(x) == 5)
+		end
+	end
+	for y = 1, 5 do
+		for z = 8 + math.floor(y / 2), 10 do
+			add(0, cy + y, z, y >= 4)
+		end
+	end
+	return out
+end
+
+local function castle(): { Cell }
+	local out: { Cell } = {}
+	local H = 6
+	local S = 8 -- 벽 반 길이
+	for y = 0, H do
+		for x = -S, S do
+			for z = -S, S do
+				local edge = math.abs(x) == S or math.abs(z) == S
+				if edge then -- 바닥은 비움 (블록 수 절약)
+					-- 문 (앞 벽 가운데)
+					if not (z == -S and math.abs(x) <= 1 and y >= 1 and y <= 3) then
+						table.insert(out, { x = x, y = y, z = z, accent = false })
+					end
+				end
+			end
+		end
+	end
+	-- 벽 위 톱니
+	for x = -S, S, 2 do
+		table.insert(out, { x = x, y = H + 1, z = -S, accent = false })
+		table.insert(out, { x = x, y = H + 1, z = S, accent = false })
+		table.insert(out, { x = -S, y = H + 1, z = x, accent = false })
+		table.insert(out, { x = S, y = H + 1, z = x, accent = false })
+	end
+	-- 네 모서리 탑 (속 빈 3×3) + 뾰족 지붕
+	for _, c in { { -S, -S }, { S, -S }, { -S, S }, { S, S } } do
+		for y = 1, 12 do
+			for dx = -1, 1 do
+				for dz = -1, 1 do
+					if dx ~= 0 or dz ~= 0 then
+						table.insert(out, { x = c[1] + dx, y = y, z = c[2] + dz, accent = false })
+					end
+				end
+			end
+		end
+		for dx = -1, 1 do
+			for dz = -1, 1 do
+				table.insert(out, { x = c[1] + dx, y = 13, z = c[2] + dz, accent = true })
+			end
+		end
+		table.insert(out, { x = c[1], y = 14, z = c[2], accent = true })
+	end
+	-- 가운데 성채
+	for y = 1, 11 do
+		for x = -3, 3 do
+			for z = -3, 3 do
+				if math.abs(x) == 3 or math.abs(z) == 3 then
+					table.insert(out, { x = x, y = y, z = z, accent = y >= 10 })
+				end
+			end
+		end
+	end
+	for y = 12, 14 do
+		local r = 14 - y
+		for x = -r, r do
+			for z = -r, r do
+				table.insert(out, { x = x, y = y, z = z, accent = true })
+			end
+		end
+	end
+	return out
+end
+
+local SHAPES: { [string]: () -> { Cell } } = { lighthouse = lighthouse, plane = planeStatue, castle = castle }
+
+-- 아래부터, 같은 높이는 시계 방향으로 차오르게 정렬
+local function sortCells(cells: { Cell })
+	table.sort(cells, function(a, b)
+		if a.y ~= b.y then
+			return a.y < b.y
+		end
+		local aa, ab = math.atan2(a.z, a.x), math.atan2(b.z, b.x)
+		if aa ~= ab then
+			return aa < ab
+		end
+		return a.x * a.x + a.z * a.z < b.x * b.x + b.z * b.z
+	end)
+end
+
+local GHOST = Color3.fromRGB(150, 200, 255)
+
+local function paintVoxel(p: BasePart, on: boolean)
+	if on then
+		p.Color = p:GetAttribute("Fill") :: Color3
+		p.Transparency = 0
+		p.Material = Enum.Material.SmoothPlastic
+		p.CanCollide = true
+		p.CanQuery = true
+	else
+		p.Color = GHOST
+		p.Transparency = 0.82
+		p.Material = Enum.Material.Glass
+		p.CanCollide = false
+		p.CanQuery = false
+	end
+end
+
+local function updateFill()
+	if not gstate or builtStage ~= gstate.stage then
+		return
+	end
+	local def = D.stage(gstate.stage)
+	local ratio = math.clamp(livePoints() / math.max(def.target, 1), 0, 1)
+	local want = math.floor(#voxels * ratio + 1e-6)
+	if want ~= filled then
+		for i = math.min(want, filled) + 1, math.max(want, filled) do
+			paintVoxel(voxels[i], i <= want)
+		end
+		filled = want
+	end
+	local pct = math.floor(ratio * 1000) / 10
+	if farLabel then
+		farLabel.Text = `기부 탑 {gstate.stage}단계 · {def.name}  {pct}%`
+	end
+	if barFill then
+		barFill.Size = UDim2.fromScale(ratio, 1)
+	end
+	if signGui then
+		signGui.title.Text = `기부 탑 {gstate.stage}단계 · {def.name}`
+		signGui.progress.Text = `{comma(livePoints())} / {comma(def.target)} 점  ({pct}%)`
+		signGui.pool.Text = `다 차면 보상 {comma(def.pool)} 코인을 기부한 모두가 나눠요`
+		local lines = { "기부 순위" }
+		for i, t in top do
+			table.insert(lines, `{i}. {t.name}  {comma(t.points)}점`)
+		end
+		if #top == 0 then
+			table.insert(lines, "아직 아무도 없어요. 첫 번째가 되어 보세요!")
+		end
+		signGui.list.Text = table.concat(lines, "\n")
+	end
+end
+
+local function buildShape(stage: number)
+	if model then
+		model:Destroy()
+	end
+	table.clear(voxels)
+	filled = 0
+	local def = D.stage(stage)
+	local raw = (SHAPES[def.shape] or lighthouse)()
+	-- 같은 자리에 두 번 들어간 칸은 하나만 (탑과 벽이 겹치는 모서리 등). 뒤에 넣은 것(꾸밈색)이 이긴다
+	local at: { [string]: number } = {}
+	local cells: { Cell } = {}
+	for _, c in raw do
+		local k = `{c.x},{c.y},{c.z}`
+		local i = at[k]
+		if i then
+			cells[i] = c
+		else
+			table.insert(cells, c)
+			at[k] = #cells
+		end
+	end
+	sortCells(cells)
+	local m = Instance.new("Model")
+	m.Name = "DonationTower"
+	local V = D.VOXEL
+	for i, c in cells do
+		local p = Instance.new("Part")
+		p.Name = "V"
+		p.Size = Vector3.one * V
+		p.Position = D.ORIGIN + Vector3.new(c.x * V, c.y * V + V / 2, c.z * V)
+		p.Anchored = true
+		p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p:SetAttribute("Fill", if c.accent then def.accent else def.color)
+		paintVoxel(p, false)
+		p.Parent = m
+		voxels[i] = p
+	end
+	-- 멀리서도 보이는 진행도 표시 (꼭대기 위)
+	local topY = 0
+	for _, c in cells do
+		topY = math.max(topY, c.y)
+	end
+	local anchor = Instance.new("Part")
+	anchor.Name = "Label"
+	anchor.Size = Vector3.one
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.Position = D.ORIGIN + Vector3.new(0, (topY + 3) * V, 0)
+	anchor.Parent = m
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(300, 54)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 1500
+	bb.LightInfluence = 0
+	bb.Parent = anchor
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(1, 0, 0, 32)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBold
+	t.TextScaled = true
+	t.TextColor3 = Color3.fromRGB(255, 220, 90)
+	t.TextStrokeTransparency = 0.2
+	t.Parent = bb
+	farLabel = t
+	local back = Instance.new("Frame")
+	back.Position = UDim2.fromOffset(20, 38)
+	back.Size = UDim2.new(1, -40, 0, 12)
+	back.BackgroundColor3 = Color3.fromRGB(30, 40, 60)
+	back.BorderSizePixel = 0
+	back.Parent = bb
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(110, 220, 120)
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+	barFill = fill
+	m.Parent = folder
+	model = m
+	builtStage = stage
+	updateFill()
+end
+
+-- 단계가 끝났을 때 꼭대기에서 반짝이 (모두에게 보임)
+local function celebrateFx()
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Transparency = 1
+	p.Size = Vector3.one
+	p.Position = D.ORIGIN + Vector3.new(0, 30 * D.VOXEL, 0)
+	p.Parent = workspace
+	local e = Instance.new("ParticleEmitter")
+	e.Color = ColorSequence.new(Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 120, 200))
+	e.LightEmission = 1
+	e.Size = NumberSequence.new(2, 0)
+	e.Lifetime = NumberRange.new(1.5, 2.5)
+	e.Speed = NumberRange.new(30, 60)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Acceleration = Vector3.new(0, -30, 0)
+	e.Rate = 0
+	e.Parent = p
+	for i = 0, 4 do
+		task.delay(i * 0.6, function()
+			e:Emit(80)
+		end)
+	end
+	task.delay(6, function()
+		p:Destroy()
+	end)
+end
+
+local function makeKioskAndSign()
+	local kiosk = Instance.new("Part")
+	kiosk.Name = "DonationKiosk"
+	kiosk.Size = Vector3.new(6, 5, 4)
+	kiosk.Position = D.KIOSK + Vector3.new(0, 2.5, 0)
+	kiosk.Anchored = true
+	kiosk.Color = Color3.fromRGB(255, 200, 60)
+	kiosk.Material = Enum.Material.SmoothPlastic
+	kiosk.Parent = folder
+	local slot = Instance.new("Part")
+	slot.Size = Vector3.new(4, 0.4, 1)
+	slot.Position = kiosk.Position + Vector3.new(0, 2.7, 0)
+	slot.Anchored = true
+	slot.Color = Color3.fromRGB(30, 30, 35)
+	slot.Parent = folder
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "DonatePrompt"
+	prompt.ActionText = "블록 기부"
+	prompt.ObjectText = "기부함"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = kiosk
+	local tagGui = Instance.new("BillboardGui")
+	tagGui.Size = UDim2.fromOffset(160, 30)
+	tagGui.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	tagGui.MaxDistance = 160
+	tagGui.Parent = kiosk
+	local tag = Instance.new("TextLabel")
+	tag.Size = UDim2.fromScale(1, 1)
+	tag.BackgroundTransparency = 1
+	tag.Font = Enum.Font.GothamBold
+	tag.TextScaled = true
+	tag.TextColor3 = Color3.fromRGB(255, 220, 90)
+	tag.TextStrokeTransparency = 0.3
+	tag.Text = "블록 기부함"
+	tag.Parent = tagGui
+
+	-- 순위 팻말 (구조물 쪽을 보고 서서 오른쪽 앞)
+	local board = Instance.new("Part")
+	board.Name = "DonationSign"
+	board.Size = Vector3.new(18, 12, 0.6)
+	board.CFrame = CFrame.lookAt(D.SIGN + Vector3.new(0, 8, 0), D.SIGN + Vector3.new(30, 8, 0))
+	board.Anchored = true
+	board.Color = Color3.fromRGB(30, 38, 60)
+	board.Material = Enum.Material.SmoothPlastic
+	board.Parent = folder
+	for _, dx in { -7, 7 } do
+		local post = Instance.new("Part")
+		post.Size = Vector3.new(0.8, 4, 0.8)
+		post.CFrame = board.CFrame * CFrame.new(dx, -8, 0)
+		post.Anchored = true
+		post.Color = Color3.fromRGB(90, 90, 100)
+		post.Parent = folder
+	end
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.CanvasSize = Vector2.new(600, 400)
+	sg.LightInfluence = 0
+	sg.Parent = board
+	local function lab(y: number, h: number, size: number, color: Color3): TextLabel
+		local l = Instance.new("TextLabel")
+		l.Position = UDim2.fromOffset(20, y)
+		l.Size = UDim2.new(1, -40, 0, h)
+		l.BackgroundTransparency = 1
+		l.Font = Enum.Font.GothamBold
+		l.TextSize = size
+		l.TextColor3 = color
+		l.TextWrapped = true
+		l.TextYAlignment = Enum.TextYAlignment.Top
+		l.Parent = sg
+		return l
+	end
+	signGui = {
+		title = lab(14, 44, 34, Color3.fromRGB(255, 220, 90)),
+		progress = lab(62, 32, 26, Color3.new(1, 1, 1)),
+		pool = lab(98, 30, 20, Color3.fromRGB(180, 200, 230)),
+		list = lab(140, 250, 24, Color3.new(1, 1, 1)),
+	}
+end
+
+----------------------------------------------------------------------------------------------------
+-- 보상
+----------------------------------------------------------------------------------------------------
+local function myDonation(data: any): any
+	if type(data.donation) ~= "table" then
+		data.donation = { stage = 0, points = 0, blocks = 0 }
+	end
+	return data.donation
+end
+
+local function rewardOf(d: any, h: History): number
+	if d.points <= 0 then
+		return 0
+	end
+	local coins = 0
+	if d.blocks >= D.MIN_BLOCKS then
+		coins += h.pool * D.EQUAL_SHARE / math.max(h.qualified, 1)
+	end
+	coins += h.pool * (1 - D.EQUAL_SHARE) * d.points / math.max(h.total, 1)
+	return math.floor(coins)
+end
+
+-- 끝난 단계의 내 몫을 받고, 이번 단계로 새로 시작
+-- msgDelay: 들어오자마자 부를 때는 화면이 준비될 때까지 알림을 늦춘다
+local function settle(player: Player, data: any, msgDelay: number?)
+	if not gstate then
+		return
+	end
+	local d = myDonation(data)
+	if d.stage == gstate.stage then
+		return
+	end
+	local coins, name = 0, ""
+	if d.stage > 0 and d.stage < gstate.stage then
+		local h = gstate.history[tostring(d.stage)]
+		if h then
+			coins = rewardOf(d, h)
+			name = h.name
+		end
+	end
+	data.donation = { stage = gstate.stage, points = 0, blocks = 0 }
+	if coins > 0 then
+		ProgressService:AddCoins(player, coins)
+		print(`[Donation] {player.Name} {d.stage}단계 보상 {coins} 코인 (점수 {d.points}, 블록 {d.blocks})`)
+		task.delay(msgDelay or 0, function()
+			if player.Parent then
+				Net.event("Donation"):FireClient(player, "reward", coins, name)
+			end
+		end)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- 공용 진행도 읽기·쓰기
+----------------------------------------------------------------------------------------------------
+local function pushAll()
+	for _, p in Players:GetPlayers() do
+		Net.event("Donation"):FireClient(p, "state", nil)
+	end
+end
+
+local function applyState(s: State)
+	local prev = gstate and gstate.stage or s.stage
+	gstate = s
+	if s.stage > prev then
+		local doneName = D.stage(prev).name
+		local nextName = D.stage(s.stage).name
+		print(`[Donation] {prev}단계 {doneName} 완성! → {s.stage}단계 {nextName}`)
+		table.clear(top)
+		celebrateFx()
+		for _, p in Players:GetPlayers() do
+			Net.event("Donation"):FireClient(p, "stage", doneName, nextName)
+			local data = DataService:Get(p)
+			if data then
+				settle(p, data)
+			end
+		end
+	end
+	if builtStage ~= s.stage then
+		buildShape(s.stage)
+	else
+		updateFill()
+	end
+	pushAll()
+end
+
+-- 모아 둔 기부를 공용 진행도에 더하는 바꾸기 (UpdateAsync 가 여러 번 불러도 같은 결과가 나게 send 는 안 바꾼다)
+local function transform(old: any, send: { [number]: { points: number, qualified: number } }): State
+	local s = normalize(old)
+	for stageNum, p in send do
+		if stageNum == s.stage then
+			s.points += p.points
+			s.qualified += p.qualified
+		else
+			local h = s.history[tostring(stageNum)]
+			if h then -- 다른 서버가 먼저 끝낸 단계에 늦게 도착한 기부
+				h.total += p.points
+				h.qualified += p.qualified
+			end
+		end
+	end
+	local def = D.stage(s.stage)
+	if s.points >= def.target then
+		s.history[tostring(s.stage)] = { total = s.points, qualified = s.qualified, pool = def.pool, name = def.name }
+		s.stage += 1
+		s.points = 0
+		s.qualified = 0
+		for k in s.history do
+			local n = tonumber(k)
+			if n and n < s.stage - HISTORY_KEEP then
+				s.history[k] = nil
+			end
+		end
+	end
+	return s
+end
+
+local function writeTop()
+	if not store then
+		return
+	end
+	local list = dirtyTop
+	dirtyTop = {}
+	for userId, t in list do
+		local ok, err = pcall(function()
+			DataStoreService:GetOrderedDataStore(`DonationTop_s{t.stage}`):SetAsync(tostring(userId), math.floor(t.points))
+		end)
+		if not ok then
+			warn(`[Donation] 순위 기록 실패: {err}`)
+		end
+	end
+end
+
+local function flush()
+	if flushing or next(pending) == nil then
+		return
+	end
+	flushing = true
+	local send = pending
+	pending = {}
+	local result: State? = nil
+	if store then
+		local ok, err = pcall(function()
+			result = (store :: DataStore):UpdateAsync(KEY, function(old)
+				return transform(old, send)
+			end)
+		end)
+		if not ok then
+			warn(`[Donation] 진행도 저장 실패 (다음에 다시): {err}`)
+		end
+	else
+		memState = transform(memState, send)
+		result = memState
+	end
+	if result then
+		applyState(normalize(result))
+	else
+		-- 실패: 다음 번에 같이 보낸다
+		for stageNum, p in send do
+			local q = pending[stageNum] or { points = 0, qualified = 0 }
+			q.points += p.points
+			q.qualified += p.qualified
+			pending[stageNum] = q
+		end
+	end
+	flushing = false
+	task.spawn(writeTop)
+end
+
+local function read()
+	if store then
+		local ok, v = pcall(function()
+			return (store :: DataStore):GetAsync(KEY)
+		end)
+		if ok then
+			applyState(normalize(v))
+		else
+			warn(`[Donation] 진행도 읽기 실패: {v}`)
+		end
+	else
+		memState = memState or newState()
+		applyState(normalize(memState))
+	end
+end
+
+local function fillNames(ids: { number })
+	local need = {}
+	for _, id in ids do
+		if not names[id] then
+			table.insert(need, id)
+		end
+	end
+	if #need == 0 then
+		return
+	end
+	local ok, infos = pcall(function()
+		return UserService:GetUserInfosByUserIdsAsync(need)
+	end)
+	if ok then
+		for _, info in infos do
+			names[info.Id] = info.DisplayName
+		end
+	end
+	for _, id in need do
+		names[id] = names[id] or `#{id}`
+	end
+end
+
+local function refreshTop()
+	if not gstate then
+		return
+	end
+	local stage = gstate.stage
+	local list: { { name: string, points: number } } = {}
+	if store then
+		local ok, page = pcall(function()
+			return DataStoreService:GetOrderedDataStore(`DonationTop_s{stage}`):GetSortedAsync(false, D.TOP_N):GetCurrentPage()
+		end)
+		if not ok then
+			return
+		end
+		local ids = {}
+		for _, item in page do
+			table.insert(ids, tonumber(item.key) or 0)
+		end
+		fillNames(ids)
+		for _, item in page do
+			local id = tonumber(item.key) or 0
+			table.insert(list, { name = names[id] or item.key, points = item.value })
+		end
+	else
+		-- 저장소 없음 (Studio): 이 서버 사람들만
+		for _, p in Players:GetPlayers() do
+			local data = DataService:Get(p)
+			local d = data and data.donation
+			if d and d.stage == stage and d.points > 0 then
+				table.insert(list, { name = p.DisplayName, points = d.points })
+			end
+		end
+		table.sort(list, function(a, b)
+			return a.points > b.points
+		end)
+		while #list > D.TOP_N do
+			table.remove(list)
+		end
+	end
+	if gstate.stage == stage then
+		top = list
+		updateFill()
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- 기부 창
+----------------------------------------------------------------------------------------------------
+local function snapshot(player: Player): any
+	local data = DataService:Get(player)
+	if not data or not gstate then
+		return { ready = false }
+	end
+	settle(player, data)
+	local d = myDonation(data)
+	local def = D.stage(gstate.stage)
+	local points = livePoints()
+	local qualified = liveQualified()
+	local blocks = {}
+	for key, n in data.inventory do
+		local id = tonumber(key)
+		local b = id and Config.Blocks.byId[id]
+		if id and b and n > 0 then
+			local info = BlockInfo.byId[id]
+			table.insert(blocks, { id = id, name = b.name, count = n, pts = D.points(b.tier), tier = b.tier, color = if info then info.color else nil })
+		end
+	end
+	table.sort(blocks, function(a, b)
+		return a.id < b.id
+	end)
+	-- 지금 끝나면 받을 보상 (어림)
+	local est = 0
+	if d.points > 0 then
+		est = rewardOf(d, { total = math.max(points, d.points), qualified = math.max(qualified, if d.blocks >= D.MIN_BLOCKS then 1 else 0), pool = def.pool, name = def.name })
+	end
+	return {
+		ready = true,
+		stage = gstate.stage,
+		name = def.name,
+		nextName = D.stage(gstate.stage + 1).name,
+		points = points,
+		target = def.target,
+		pool = def.pool,
+		qualified = qualified,
+		mine = d.points,
+		myBlocks = d.blocks,
+		minBlocks = D.MIN_BLOCKS,
+		estimate = est,
+		top = top,
+		blocks = blocks,
+		pointsByTier = D.POINTS_BY_TIER,
+	}
+end
+
+local function donate(player: Player, arg: any): any
+	local data = DataService:Get(player)
+	if not data or not gstate then
+		return { ok = false, msg = "잠시 후 다시 해 주세요" }
+	end
+	local now = os.clock()
+	if now - (lastRequest[player] or 0) < D.REQUEST_COOLDOWN then
+		return { ok = false, state = snapshot(player) }
+	end
+	lastRequest[player] = now
+	settle(player, data)
+	local d = myDonation(data)
+	local stage = gstate.stage
+	local wantIds: { number } = {}
+	if typeof(arg) == "number" then
+		table.insert(wantIds, arg)
+	elseif arg == "common" then
+		for key in data.inventory do
+			local id = tonumber(key)
+			local b = id and Config.Blocks.byId[id]
+			if id and b and b.tier <= 3 then
+				table.insert(wantIds, id)
+			end
+		end
+	end
+	local gaveBlocks, gavePoints = 0, 0
+	for _, id in wantIds do
+		local key = tostring(id)
+		local n = data.inventory[key] or 0
+		local pts = pointsOf(id)
+		if n > 0 and pts > 0 then
+			data.inventory[key] = nil
+			gaveBlocks += n
+			gavePoints += n * pts
+		end
+	end
+	if gaveBlocks == 0 then
+		return { ok = false, msg = "기부할 블록이 없어요", state = snapshot(player) }
+	end
+	local before = d.blocks
+	d.blocks += gaveBlocks
+	d.points += gavePoints
+	local p = pending[stage] or { points = 0, qualified = 0 }
+	p.points += gavePoints
+	if before < D.MIN_BLOCKS and d.blocks >= D.MIN_BLOCKS then
+		p.qualified += 1
+	end
+	pending[stage] = p
+	dirtyTop[player.UserId] = { stage = stage, points = d.points }
+	if EditorService then
+		EditorService:Push(player) -- 에디터 단축바의 블록 개수도 맞춘다
+	end
+	updateFill()
+	pushAll()
+	-- 이 서버만 봐도 목표를 넘었으면 기다리지 않고 바로 보낸다
+	if livePoints() >= D.stage(stage).target then
+		task.spawn(flush)
+	end
+	return { ok = true, blocks = gaveBlocks, points = gavePoints, state = snapshot(player) }
+end
+
+-- Studio /donate N: 내 이름으로 점수 N 을 기부한 것처럼 (블록 없이). /donate done = 이번 단계 바로 완성
+function DonationService:DevDonate(player: Player, n: number?)
+	local data = DataService:Get(player)
+	if not data or not gstate then
+		return
+	end
+	settle(player, data)
+	local d = myDonation(data)
+	local stage = gstate.stage
+	local amount = n or (D.stage(stage).target - livePoints())
+	amount = math.max(1, math.floor(amount))
+	local before = d.blocks
+	d.points += amount
+	d.blocks += math.max(D.MIN_BLOCKS, 1)
+	local p = pending[stage] or { points = 0, qualified = 0 }
+	p.points += amount
+	if before < D.MIN_BLOCKS and d.blocks >= D.MIN_BLOCKS then
+		p.qualified += 1
+	end
+	pending[stage] = p
+	dirtyTop[player.UserId] = { stage = stage, points = d.points }
+	updateFill()
+	task.spawn(flush)
+end
+
+function DonationService:Init(services)
+	DataService = services.DataService
+	ProgressService = services.ProgressService
+	EditorService = services.EditorService
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(if RunService:IsStudio() then D.STORE .. "_studio" else D.STORE)
+	end)
+	if ok then
+		store = result
+	end
+end
+
+function DonationService:Start()
+	folder = Instance.new("Folder")
+	folder.Name = "Donation"
+	folder.Parent = workspace
+	makeKioskAndSign()
+	-- Studio 에서 API 접근이 꺼져 있으면 첫 읽기가 403 → 이 서버 안에서만
+	if store then
+		local ok, err = pcall(function()
+			return (store :: DataStore):GetAsync(KEY)
+		end)
+		if not ok then
+			if RunService:IsStudio() then
+				warn("[Donation] Studio API 접근이 꺼져 있어 기부 탑을 이 서버 안에서만 기억합니다")
+			else
+				warn(`[Donation] 진행도 읽기 실패: {err}`)
+			end
+			if RunService:IsStudio() then
+				store = nil
+			end
+		end
+	end
+	read()
+	refreshTop()
+
+	Net.func("GetDonation").OnServerInvoke = function(player: Player)
+		return snapshot(player)
+	end
+	Net.func("Donate").OnServerInvoke = donate
+	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
+		while player.Parent and not gstate do
+			task.wait(1)
+		end
+		if player.Parent then
+			settle(player, data, 6)
+		end
+	end)
+	for _, p in Players:GetPlayers() do
+		local data = DataService:Get(p)
+		if data then
+			settle(p, data)
+		end
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		lastRequest[player] = nil
+	end)
+	game:BindToClose(function()
+		flush()
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(D.FLUSH)
+			if next(pending) ~= nil then
+				flush()
+			else
+				read()
+			end
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(D.TOP_REFRESH)
+			refreshTop()
+		end
+	end)
+end
+
+return DonationService

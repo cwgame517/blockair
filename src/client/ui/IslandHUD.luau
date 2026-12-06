@@ -56,6 +56,22 @@ local weaponBar: { set: (number) -> (), fill: Frame }
 local bossPanel: Frame
 local bossLabel: TextLabel
 local bossBar: { set: (number) -> (), fill: Frame }
+-- 협동 공동 목표 점수판 (donate1): 위 가운데 둘째 줄. 보이면 보스·수리 막대는 그 아래로
+local missionPanel: Frame
+local missionLabel: TextLabel
+local missionMine: TextLabel
+local missionBar: { set: (number) -> (), fill: Frame }
+local banner: Frame
+local bannerTitle: TextLabel
+local bannerSub: TextLabel
+local topBelow = 60
+local MISSION_H = 46
+
+local function comma(n: number): string
+	local s = tostring(math.floor(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
 
 local function button(parent: Instance, text: string, color: Color3, order: number): TextButton
 	local b = Instance.new("TextButton")
@@ -309,6 +325,43 @@ function IslandHUD.Mount(playerGui: Instance)
 	bossLabel.TextXAlignment = Enum.TextXAlignment.Center
 	bossBar = Widgets.bar(bossPanel, UDim2.fromOffset(320, 12), UDim2.fromOffset(10, 25), Color3.fromRGB(230, 70, 60))
 
+	-- 공동 목표 점수판 (donate1, 협동만)
+	missionPanel = Instance.new("Frame")
+	missionPanel.Size = UDim2.fromOffset(340, MISSION_H - 6)
+	missionPanel.AnchorPoint = Vector2.new(0.5, 0)
+	missionPanel.Position = UDim2.new(0.5, 0, 0, 60)
+	missionPanel.BackgroundColor3 = Widgets.PANEL
+	missionPanel.BackgroundTransparency = 0.25
+	missionPanel.Visible = false
+	missionPanel.Parent = root
+	Widgets.style(missionPanel)
+	Widgets.corner(missionPanel, 10)
+	missionLabel = Widgets.label(missionPanel, "", UDim2.fromOffset(200, 18), UDim2.fromOffset(10, 2), 14)
+	missionMine = Widgets.label(missionPanel, "", UDim2.fromOffset(120, 18), UDim2.fromOffset(210, 2), 12)
+	missionMine.TextXAlignment = Enum.TextXAlignment.Right
+	missionBar = Widgets.bar(missionPanel, UDim2.fromOffset(320, 10), UDim2.fromOffset(10, 24), Color3.fromRGB(110, 210, 120))
+
+	-- 축하 띠 (공동 목표 달성 등): 화면 위쪽 1/4, 몇 초 뒤 사라짐
+	banner = Instance.new("Frame")
+	banner.AnchorPoint = Vector2.new(0.5, 0.5)
+	banner.Position = UDim2.fromScale(0.5, 0.28)
+	banner.Size = UDim2.fromOffset(460, 96)
+	banner.BackgroundColor3 = Color3.fromRGB(40, 30, 10)
+	banner.BackgroundTransparency = 0.2
+	banner.Visible = false
+	banner.ZIndex = 20
+	banner.Parent = root
+	Widgets.corner(banner, 16)
+	Widgets.stroke(banner, Widgets.GOLD, 3, 0)
+	bannerTitle = Widgets.label(banner, "", UDim2.new(1, -20, 0, 50), UDim2.fromOffset(10, 6), 34)
+	bannerTitle.TextXAlignment = Enum.TextXAlignment.Center
+	bannerTitle.TextColor3 = Widgets.GOLD
+	bannerTitle.ZIndex = 21
+	bannerSub = Widgets.label(banner, "", UDim2.new(1, -20, 0, 30), UDim2.fromOffset(10, 58), 17)
+	bannerSub.TextXAlignment = Enum.TextXAlignment.Center
+	bannerSub.TextWrapped = true
+	bannerSub.ZIndex = 21
+
 	-- 자동 입고 때 화면을 어둡게
 	fade = Instance.new("Frame")
 	fade.Size = UDim2.fromScale(1, 1)
@@ -330,9 +383,8 @@ function IslandHUD.Mount(playerGui: Instance)
 		stripScale.Scale = extra
 		strip.Position = UDim2.fromOffset((x1 - side - 8) / s, (y0 + (barH - CELL_H * s * extra) / 2) / s)
 		local below = (y1 + 8) / s -- 메뉴 줄 바로 아래 (바탕 틀 단위)
-		repairPanel.Position = UDim2.new(0.5, 0, 0, below)
-		bossPanel.Position = UDim2.new(0.5, 0, 0, below)
-		toast.Position = UDim2.new(0.5, -240, 0, below + 54)
+		topBelow = below
+		IslandHUD.PlaceTop()
 		IslandHUD.TopBelow = below
 		if IslandHUD.LayoutChanged then
 			IslandHUD.LayoutChanged(below)
@@ -340,6 +392,89 @@ function IslandHUD.Mount(playerGui: Instance)
 	end)
 
 	gui.Parent = playerGui
+end
+
+-- 위 가운데 둘째 줄 배치: [공동 목표] → [보스 HP·수리] → 알림
+function IslandHUD.PlaceTop()
+	local y = topBelow
+	missionPanel.Position = UDim2.new(0.5, 0, 0, y)
+	if missionPanel.Visible then
+		y += MISSION_H
+	end
+	repairPanel.Position = UDim2.new(0.5, 0, 0, y)
+	bossPanel.Position = UDim2.new(0.5, 0, 0, y)
+	toast.Position = UDim2.new(0.5, -240, 0, y + 54)
+end
+
+-- 공동 목표 점수판. info = nil 이면 숨김.
+-- info = { total, target, mine, need, phase("run"|"boss"|"ending"), endsIn }
+function IslandHUD.SetMission(info: any)
+	local show = info ~= nil
+	if missionPanel.Visible ~= show then
+		missionPanel.Visible = show
+		IslandHUD.PlaceTop()
+	end
+	if not info then
+		return
+	end
+	local done = info.total >= info.target
+	if info.phase == "over" then
+		missionLabel.Text = "임무 완료!"
+	elseif info.phase == "ending" then
+		missionLabel.Text = `임무 완료! 허브까지 {math.max(0, math.ceil(info.endsIn or 0))}초`
+	elseif info.phase == "boss" then
+		missionLabel.Text = "목표 달성! 섬 수호자를 물리쳐요"
+	else
+		missionLabel.Text = `공동 목표  {comma(info.total)} / {comma(info.target)}`
+	end
+	missionBar.set(math.clamp(info.total / math.max(info.target, 1), 0, 1))
+	missionBar.fill.BackgroundColor3 = if done then Widgets.GOLD else Color3.fromRGB(110, 210, 120)
+	-- 내 몫: 보상 기준(목표의 3%)을 넘었으면 ✓
+	if info.mine >= info.need then
+		missionMine.Text = `내 몫 {comma(info.mine)} ✓`
+		missionMine.TextColor3 = Color3.fromRGB(140, 235, 150)
+	else
+		missionMine.Text = `내 몫 {comma(info.mine)}/{comma(info.need)}`
+		missionMine.TextColor3 = Widgets.TEXT_DIM
+	end
+end
+
+-- 큰 축하 띠 (seconds 뒤 사라짐)
+local bannerId = 0
+function IslandHUD.Celebrate(title: string, sub: string?, seconds: number?)
+	bannerId += 1
+	local id = bannerId
+	bannerTitle.Text = title
+	bannerSub.Text = sub or ""
+	banner.Visible = true
+	banner.Size = UDim2.fromOffset(300, 60)
+	TweenService:Create(banner, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(460, 96) }):Play()
+	-- 색종이: 작은 네모들이 위로 튀었다가 떨어짐
+	for _ = 1, 28 do
+		local c = Instance.new("Frame")
+		c.Size = UDim2.fromOffset(8, 12)
+		c.AnchorPoint = Vector2.new(0.5, 0.5)
+		c.Position = UDim2.fromScale(0.5, 0.5)
+		c.BackgroundColor3 = Color3.fromHSV(math.random(), 0.7, 1)
+		c.BorderSizePixel = 0
+		c.Rotation = math.random(0, 360)
+		c.ZIndex = 22
+		c.Parent = banner
+		local dx, dy = math.random(-260, 260), math.random(-120, 160)
+		TweenService:Create(c, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, dx, 0.5, dy),
+			Rotation = c.Rotation + math.random(-360, 360),
+			BackgroundTransparency = 1,
+		}):Play()
+		task.delay(1.5, function()
+			c:Destroy()
+		end)
+	end
+	task.delay(seconds or 5, function()
+		if id == bannerId then
+			banner.Visible = false
+		end
+	end)
 end
 
 -- 화면이 seconds 동안 어두워졌다가 다시 밝아진다 (자동 입고)
@@ -488,12 +623,6 @@ end
 
 function IslandHUD.Hide()
 	gui.Enabled = false
-end
-
-local function comma(n: number): string
-	local s = tostring(math.floor(n))
-	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	return (out:gsub("^,", ""))
 end
 
 function IslandHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number })

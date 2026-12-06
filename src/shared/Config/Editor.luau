@@ -15,9 +15,11 @@ return {
 	DISPLAY_SCALE = 1.25,
 	DISPLAY_FIT = 38, -- 큰 틀(중형~초대형)은 전시 비행기 가장 긴 길이가 이 스터드 안에 들어오게 칸을 줄인다
 	PAD_SIZE = 40,
-	PAD_COLUMNS = 3,
-	PAD_ROWS = 4,
-	PAD_ORIGIN = Vector3.new(62, 0, -148), -- 첫 자리 가운데 (섬 바닥 높이 0)
+	-- 한 사람에 조립 자리 하나 (내 비행기가 늘 거기 전시됨). 허브 서버 최대 인원보다 많아야 모두 에디터를 쓴다.
+	-- donate1: 3×4=12 → 5×5=25 (허브 최대 인원 권장 24). 자리가 모자라면 빈자리가 날 때까지 기다림 (EditorService)
+	PAD_COLUMNS = 5,
+	PAD_ROWS = 5,
+	PAD_ORIGIN = Vector3.new(20, 0, -192), -- 첫 자리 가운데 (섬 바닥 높이 0). 자리 전체 x 0..216, z -212..4
 	PAD_GAP = 44, -- 자리 사이 간격 (가운데끼리)
 	EDIT_RANGE = 34, -- 내 자리 가운데에서 이 거리 안이면 에디터 화면이 뜸
 	EDIT_COOLDOWN = 0.08, -- 편집 요청 간격

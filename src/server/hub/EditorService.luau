@@ -39,6 +39,7 @@ type Pad = {
 local pads: { Pad } = {}
 local padOf: { [Player]: Pad } = {}
 local lastEdit: { [Player]: number } = {}
+local waiting: { Player } = {} -- 자리가 모두 찼을 때 기다리는 사람 (donate1)
 local builtCap: { [Player]: number } = {} -- 조립 자리 비행기를 그릴 때의 레벨 한도 (레벨이 바뀌면 다시 그림)
 local pendingApply: { [Player]: string } = {} -- 로벅스 결제 창을 띄운 제작사 비행기 (결제되면 바로 그 비행기로)
 -- 패스 3개 (에디터 새 구조): free = 블록 더하기·빼기, shape = 칸 모양, palette = 색 36가지 + 칸 색칠
@@ -888,13 +889,22 @@ local function assign(player: Player)
 			return
 		end
 	end
-	warn(`[EditorService] 조립 자리가 모두 찼어요 ({#pads}개). Config/Editor 의 PAD_ROWS 를 늘리세요`)
+	-- 자리가 모두 참: 줄을 세워 두고 빈자리가 나면 바로 준다 (donate1)
+	if not table.find(waiting, player) then
+		table.insert(waiting, player)
+	end
+	warn(`[EditorService] 조립 자리가 모두 찼어요 ({#pads}개). {player.Name} 대기 {#waiting}번째. 허브 최대 인원을 자리 수 이하로 두세요`)
+	Net.event("Notify"):FireClient(player, "조립 자리가 모두 찼어요. 자리가 비면 바로 드릴게요", true)
 end
 
 local function release(player: Player)
 	local pad = padOf[player]
 	padOf[player] = nil
 	lastEdit[player] = nil
+	local wi = table.find(waiting, player)
+	if wi then
+		table.remove(waiting, wi)
+	end
 	if not pad then
 		return
 	end
@@ -906,6 +916,18 @@ local function release(player: Player)
 	if pad.display then
 		pad.display:Destroy()
 		pad.display = nil
+	end
+	-- 기다리던 사람에게 이 자리를
+	while #waiting > 0 do
+		local nextPlayer = table.remove(waiting, 1) :: Player
+		if nextPlayer.Parent and DataService:Get(nextPlayer) then
+			assign(nextPlayer)
+			if padOf[nextPlayer] then
+				Net.event("Notify"):FireClient(nextPlayer, "조립 자리가 생겼어요! 에디터를 쓸 수 있어요")
+				EditorService:Push(nextPlayer)
+			end
+			break
+		end
 	end
 end
 
@@ -1074,7 +1096,11 @@ function EditorService:Start()
 	local folder = Instance.new("Folder")
 	folder.Name = "EditorPads"
 	folder.Parent = workspace
-	for i = 1, Editor.PAD_COLUMNS * Editor.PAD_ROWS do
+	local padCount = Editor.PAD_COLUMNS * Editor.PAD_ROWS
+	if Players.MaxPlayers > padCount then
+		warn(`[EditorService] 허브 최대 인원 {Players.MaxPlayers}명 > 조립 자리 {padCount}개. 넘치는 사람은 빈자리를 기다려요 (Studio 게임 설정 > 장소 > 최대 플레이어 수를 {padCount - 1} 이하로)`)
+	end
+	for i = 1, padCount do
 		local pad = makePad(i, folder)
 		table.insert(pads, pad)
 		pad.likePrompt.Triggered:Connect(function(player: Player)

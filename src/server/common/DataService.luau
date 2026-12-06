@@ -41,6 +41,7 @@ local TEMPLATE = {
 	stats = {},
 	tutorial = 0, -- 처음 온 사람 안내 단계 (Config.Tutorial.DONE 이면 끝)
 	beginner = 0, -- 첫 섬 목표를 몇 개 해냈나 (fix10, Config.Beginner.GOALS 수면 끝)
+	donation = { stage = 0, points = 0, blocks = 0 }, -- 허브 기부 탑 (donate1): 이번 단계에 낸 점수·블록 수. 단계가 끝나면 보상 받고 새로
 	lastRun = false, -- 섬에서 돌아올 때 허브 결과 화면에 보여 줄 원정 결과 (보여 준 뒤 false)
 }
 
