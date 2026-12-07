@@ -35,6 +35,7 @@ local DataService: any
 type Mob = {
 	kind: string,
 	owner: Player?, -- 첫 섬 연습 드론: 이 사람 앞에 머문다
+	home: Vector3?, -- 첫 섬 연습 드론: 주인이 격납고 안일 때 기다리는 자리 (섬 쪽, 주인을 바라봄)
 	def: any,
 	model: Model,
 	root: BasePart,
@@ -673,9 +674,15 @@ local function updateDrone(mob: Mob, now: number, dt: number)
 		local om = owner and owner.Parent and PlaneService:Get(owner)
 		local oroot = om and om.PrimaryPart
 		if oroot then
-			local look = Vector3.new(oroot.CFrame.LookVector.X, 0, oroot.CFrame.LookVector.Z)
-			look = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
-			local goal = oroot.Position + look * 55 + Vector3.new(math.cos(mob.orbit) * 8, 10, math.sin(mob.orbit) * 8)
+			local base: Vector3
+			if mob.home then
+				base = mob.home -- donate1-11: 격납고에서 섬 쪽으로 나오면 바로 보이는 자리
+			else
+				local look = Vector3.new(oroot.CFrame.LookVector.X, 0, oroot.CFrame.LookVector.Z)
+				look = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+				base = oroot.Position + look * 55 + Vector3.new(0, 10, 0)
+			end
+			local goal = base + Vector3.new(math.cos(mob.orbit) * 8, 0, math.sin(mob.orbit) * 8)
 			mob.orbit += dt * 0.5
 			goal = Vector3.new(goal.X, math.max(goal.Y, ground + Mobs.FLY_HEIGHT[1]), goal.Z)
 			moveToward(mob, goal, def.speed, dt)
@@ -955,7 +962,7 @@ function MobService:SpawnTurretAt(at: Vector3): Model?
 end
 
 -- 첫 섬 목표 연습 드론: at 근처 공중에 약하고 느린 순찰 드론 하나 (Config.Beginner DRONE_*)
-function MobService:SpawnDroneAt(at: Vector3, owner: Player?): Model?
+function MobService:SpawnDroneAt(at: Vector3, owner: Player?, home: Vector3?): Model?
 	local B = Config.Beginner
 	local ground = IslandService:SurfaceY(at.X, at.Z) or at.Y
 	local pos = Vector3.new(at.X, math.max(at.Y, ground + Mobs.FLY_HEIGHT[1]), at.Z)
@@ -969,6 +976,7 @@ function MobService:SpawnDroneAt(at: Vector3, owner: Player?): Model?
 	mob.hp = mob.maxHp
 	mob.model:SetAttribute("Practice", true)
 	mob.owner = owner
+	mob.home = home
 	return mob.model
 end
 

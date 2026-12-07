@@ -62,7 +62,7 @@ local Beginner = {
 	DRONE_HP_MUL = 0.5, -- 체력 배율
 	DRONE_SPEED_MUL = 0.5, -- 빠르기 배율 (천천히 돌아서 맞히기 쉽게)
 	DRONE_ACCURACY = 0.25, -- 명중률 (순찰 드론 0.45)
-	DRONE_AHEAD = 70, -- 내 비행기 앞 이만큼에 나온다 (스터드)
+	DRONE_AHEAD = 115, -- 내 자리에서 섬 가운데 쪽으로 이만큼에 나온다 (스터드, 격납고 안전 구역 90 밖)
 
 	-- 멀리 나는 AI 비행기
 	AI_PLANES = 3,

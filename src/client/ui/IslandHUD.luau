@@ -167,14 +167,15 @@ function IslandHUD.Mount(playerGui: Instance)
 	-- donate1-9: 위쪽은 공동 목표·상태 줄로 붐벼서 놓치기 쉬움 → 격납고 안내 글 바로 위(아래 가운데)에
 	repairPanel.AnchorPoint = Vector2.new(0.5, 1)
 	repairPanel.Position = UDim2.new(0.5, 0, 1, -244)
-	repairPanel.ZIndex = 10
 	repairPanel.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(repairPanel)
 	repairPanel.BackgroundTransparency = 0.15
 	repairPanel.Visible = false
 	repairPanel.Parent = root
 	Widgets.corner(repairPanel, 12)
-	local repairLabel = Widgets.label(repairPanel, "수리 중...", UDim2.fromOffset(196, 20), UDim2.fromOffset(12, 3), 15)
+	local repairLabel = Widgets.label(repairPanel, "🔧 수리 중... HP 채우는 중", UDim2.fromOffset(196, 20), UDim2.fromOffset(12, 3), 16)
+	repairLabel.TextColor3 = Color3.new(1, 1, 1)
+	repairLabel.TextStrokeTransparency = 0.3
 	repairLabel.TextXAlignment = Enum.TextXAlignment.Center
 	repairBar = Widgets.bar(repairPanel, UDim2.fromOffset(196, 10), UDim2.fromOffset(12, 28), Color3.fromRGB(90, 220, 255))
 
