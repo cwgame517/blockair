@@ -100,10 +100,9 @@ local function mount()
 		local _, _, _, y1 = Widgets.topbar()
 		panel.Position = UDim2.new(0.5, 0, 0, (y1 + 8) / Widgets.uiScale())
 	end)
-	-- 격추 순위 전광판 (donate1-14): 시간 바로 아래. 1위는 크게 금색, 2·3위는 작게
+	-- 격추 순위 전광판 (donate1-14): 1위는 크게 금색, 2·3위는 작게
 	killPanel = Instance.new("Frame")
-	killPanel.Size = UDim2.fromOffset(250, 78)
-	killPanel.AnchorPoint = Vector2.new(0.5, 0)
+	killPanel.Size = UDim2.fromOffset(220, 78)
 	killPanel.BackgroundColor3 = Color3.fromRGB(25, 25, 40)
 	killPanel.BackgroundTransparency = 0.2
 	killPanel.Visible = false
@@ -120,10 +119,9 @@ local function mount()
 		l.TextColor3 = if i == 1 then Widgets.GOLD else Color3.fromRGB(225, 230, 240)
 		killLines[i] = l
 	end
-	Widgets.onLayout(function()
-		local _, _, _, y1 = Widgets.topbar()
-		killPanel.Position = UDim2.new(0.5, 0, 0, (y1 + 8) / Widgets.uiScale() + 64)
-	end)
+	-- donate1-15: 가운데는 시야를 가려서 오른쪽, 섬 오토봇 단추(오른쪽 0.36) 바로 위로
+	killPanel.AnchorPoint = Vector2.new(1, 1)
+	killPanel.Position = UDim2.new(1, -12, 0.36, -26)
 	timeLabel = Widgets.label(panel, "서바이벌 10:00", UDim2.new(1, -20, 0, 28), UDim2.fromOffset(10, 4), 22)
 	timeLabel.TextColor3 = Color3.fromRGB(255, 220, 200)
 	phaseLabel = Widgets.label(panel, "", UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 32), 14)
