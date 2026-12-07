@@ -1,6 +1,6 @@
 --!strict
 -- 협동 원정 공동 목표 (기부 묶음 donate1). 수치는 Config/Mission.
---   섬 전체가 부순 블록 수를 센다. 목표 = PER_PLAYER × 이 섬에 온 사람 수(가장 많았을 때).
+--   섬 전체가 부순 블록 수를 센다. 목표 = (PER_PLAYER + PER_LEVEL × (가장 낮은 레벨-1)) × 이 섬에 온 사람 수(가장 많았을 때).
 --   목표에 닿으면: 축하 → 목표의 MIN_SHARE(3%) 이상 부순 사람 모두 REWARD_COINS 코인
 --   → 섬 수호자가 바로 나옴 (이미 잡았으면 건너뜀) → 보스를 잡으면 END_DELAY 초 뒤 모두 허브로.
 --   서바이벌·첫 섬(Mode 가 coop 이 아닐 때)에는 없다.
@@ -24,6 +24,7 @@ local MobService: any
 
 local mined: { [number]: number } = {} -- [UserId] = 부순 블록 수 (나갔다 들어와도 이어서)
 local seen: { [number]: boolean } = {} -- 이 섬에 온 사람
+local minLevel: number? = nil -- 이 섬에 온 사람 중 가장 낮은 레벨 (목표 블록 수 기준)
 local peak = 0
 local total = 0
 local targetOverride: number? = nil -- Studio /mission N
@@ -37,7 +38,8 @@ local function isCoop(): boolean
 end
 
 function MissionService:Target(): number
-	return targetOverride or (M.PER_PLAYER * math.max(peak, 1))
+	local perPlayer = M.PER_PLAYER + M.PER_LEVEL * math.max((minLevel or 1) - 1, 0)
+	return targetOverride or (perPlayer * math.max(peak, 1))
 end
 
 local function need(): number
@@ -150,11 +152,13 @@ function MissionService:Init(services)
 end
 
 function MissionService:Start()
-	DataService.ProfileLoaded:Connect(function(player: Player)
+	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
 		if not seen[player.UserId] then
 			seen[player.UserId] = true
 			peak += 1
 		end
+		local level = tonumber(data and data.level) or 1
+		minLevel = math.min(minLevel or level, level)
 		dirty = true
 	end)
 	MobService.Killed:Connect(function(_model: Model, kind: string)

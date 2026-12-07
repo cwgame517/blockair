@@ -4,6 +4,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local waitSmooth: () -> ()
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -115,6 +117,54 @@ showTitle = function(themeKey: string?)
 	end)
 end
 
+-- 프레임이 안정될 때까지 기다린다: 최근 1초 평균이 25 FPS 이상이면 끝 (최소 0.8초, 최대 12초).
+-- 기다리는 동안 화면 위 가운데에 "섬을 불러오는 중…" (맵 이동 로딩 화면이 있으면 그 아래에 가려짐)
+waitSmooth = function()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "IslandLoadingNotice"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 50
+	local label = Instance.new("TextLabel")
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Position = UDim2.new(0.5, 0, 0, 70)
+	label.Size = UDim2.fromOffset(360, 40)
+	label.BackgroundColor3 = Color3.fromRGB(22, 32, 52)
+	label.BackgroundTransparency = 0.2
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 18
+	label.TextColor3 = Color3.fromRGB(255, 220, 90)
+	label.Text = "섬을 불러오는 중… 잠깐 느릴 수 있어요"
+	label.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = label
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local t0 = os.clock()
+	local frames: { number } = {}
+	while true do
+		local dt = RunService.RenderStepped:Wait()
+		table.insert(frames, dt)
+		local sum = 0
+		for _, f in frames do
+			sum += f
+		end
+		while sum > 1 and #frames > 1 do
+			sum -= table.remove(frames, 1) :: number
+		end
+		local elapsed = os.clock() - t0
+		local dots = string.rep(".", math.floor(elapsed * 2) % 4)
+		label.Text = `섬을 불러오는 중{dots} 잠깐 느릴 수 있어요`
+		if elapsed > 12 or (elapsed > 0.8 and sum > 0.9 and #frames / sum >= 25) then
+			break
+		end
+	end
+	print(`[Island] 화면 안정까지 {math.floor((os.clock() - t0) * 10 + 0.5) / 10}초`)
+	label.Text = "준비 완료!"
+	task.delay(0.8, function()
+		gui:Destroy()
+	end)
+end
+
 function IslandController:Init(_controllers) end
 
 function IslandController:Start()
@@ -165,7 +215,6 @@ function IslandController:Start()
 	r:buildAll()
 	local drawMs = math.floor((os.clock() - t1) * 1000 + 0.5)
 	print(`[Island] 섬 만들기 {genMs}ms, 그리기 {drawMs}ms{if fromServer then " (서버 배열 사용)" else ""}`)
-	Players.LocalPlayer:SetAttribute("WorldReady", true) -- 맵 이동 로딩 화면을 걷는다 (hub1-9)
 
 	for i, idx in info.damagedIdx do
 		r:setCrack(idx, info.damagedStage[i])
@@ -177,6 +226,10 @@ function IslandController:Start()
 	end
 	pending = {}
 	IslandController.Ready:Fire(g)
+	-- donate1-7: 섬을 막 그린 뒤 휴대폰은 몇 초 동안 화면이 크게 느려진다 (부품·구름이 처음 그려지는 동안).
+	-- 프레임이 안정될 때까지(최대 12초) 로딩 화면을 그대로 두고, 로딩 화면이 없을 때(Studio 등)는 위에 안내를 띄운다
+	waitSmooth()
+	Players.LocalPlayer:SetAttribute("WorldReady", true) -- 맵 이동 로딩 화면을 걷는다 (hub1-9)
 	showTitle(info.theme)
 end
 
