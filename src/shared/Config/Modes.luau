@@ -5,7 +5,7 @@ return {
 		name = "협동", duration = 15 * 60, pvp = false, naturalRegen = true,
 	},
 	survival = {
-		name = "서바이벌", duration = 15 * 60, pvp = true, naturalRegen = false,
+		name = "서바이벌", duration = 10 * 60, pvp = true, naturalRegen = false, -- donate1-13: 15분 → 10분
 		minPlayers = 4, minLevel = 5,
 		-- 여러 허브 서버의 대기자를 묶는 매칭 (8단계, 게시한 게임에서만. Studio 는 이 서버 안에서만)
 		globalMatch = true, matchPoll = 3, matchStartDelay = 3,
@@ -18,8 +18,8 @@ return {
 		prepTime = 10, -- 시작 후 이 시간 동안은 서로 못 쏨 (초)
 
 		-- 섬 붕괴: collapseStart 초부터 바깥쪽부터 무너지고, collapseEnd 초에 가장 작아짐
-		collapseStart = 9 * 60,
-		collapseEnd = 13 * 60,
+		collapseStart = 7 * 60, -- donate1-13: 마지막 3분은 격납고 잠금 (붕괴 시작 = 격납고 닫힘)
+		collapseEnd = 9 * 60,
 		finalRadius = 0.5, -- 마지막 안전 원 = 섬 반지름 × 이 값
 		finalMinRadius = 130, -- 그래도 이보다 작아지지 않음 (비행기가 원 안에서 돌 수 있게, 스터드)
 		ceiling = 150, -- 서바이벌 높이 제한 (섬 땅 = 0 기준 스터드). 하늘로만 올라가 싸우지 못하게

@@ -1,11 +1,11 @@
 --!strict
 -- 서바이벌 모드 (7단계). 원본: 기획서 4·6장 '두 가지 원정 모드', '서바이벌 화물 손실 규칙'
---   개인전 15분. 시작 10초는 준비(서로 못 쏨), 그다음 PvP.
+--   개인전 10분 (donate1-13). 혼자 남으면 바로 끝. 시작 10초는 준비(서로 못 쏨), 그다음 PvP.
 --   격추되면 화물의 50% 가 낙하산 상자로 떨어진다 (레벨 10 미만·화물 10개 미만은 25%).
 --     처음 3초는 격추한 사람만 주울 수 있고, 30초 뒤 사라진다. 맡긴 블록은 잃지 않는다.
 --   다시 나가기: 5초 (연속으로 격추되면 8초, 10초), 나온 뒤 3초 무적. 마지막 2분은 다시 못 나감(관전).
---   섬 붕괴: 9분부터 안전 원이 줄어들며 바깥 섬 블록이 무너진다(주인 없음, 블록 안 나옴). 격납고가 닫힌다.
---     안전 원 밖에 있으면 1초마다 HP 가 깎인다. 13분에 가장 작아진다.
+--   섬 붕괴: 7분부터 안전 원이 줄어들며 바깥 섬 블록이 무너진다(주인 없음, 블록 안 나옴). 격납고가 닫힌다.
+--     안전 원 밖에 있으면 1초마다 HP 가 깎인다. 9분에 가장 작아진다.
 --   점수 = 채굴(블록 1개 1점) + 처치(100점) + 생존(날고 있는 10초마다 1점, 끝까지 살아 있으면 200점).
 --   끝나면 등수대로 코인을 주고, 15초 뒤 모두 허브로 (결과 화면에 등수·점수).
 -- 모드는 섬에 처음 들어온 사람의 텔레포트 데이터로 정한다 (허브 MatchService 가 넣어 보냄).
@@ -32,6 +32,7 @@ local ExpeditionService: any
 local ProgressService: any
 local DataService: any
 local BeginnerService: any
+local BotService: any
 
 type Score = {
 	score: number,
@@ -75,6 +76,7 @@ local colIndex = 1
 local warned30 = false
 local warnedLast = false
 local pvpAnnounced = false
+local peakContenders = 0 -- 이번 경기에서 동시에 싸운 가장 많은 수 (혼자 남으면 끝내기, donate1-13)
 
 local function now(): number
 	return os.clock()
@@ -649,6 +651,7 @@ function SurvivalService:StartMatch()
 	decided = true
 	startClock = now()
 	warned30, warnedLast, pvpAnnounced = false, false, false
+	peakContenders = 0
 	table.clear(scores)
 	clearBoxes()
 	stormRadius = nil
@@ -826,6 +829,21 @@ local function tick(dt: number)
 		end
 	end
 
+	-- 혼자 남으면 끝 (donate1-13): 관전이 아닌 사람 + 봇이 1 이하가 되면 싸울 상대가 없으니 바로 끝낸다.
+	-- 처음부터 혼자였던 판(Studio 혼자 테스트)은 끝내지 않는다
+	local contenders = if BotService then BotService:GetCount() else 0
+	for player, s in scores do
+		if player.Parent and not s.spectating then
+			contenders += 1
+		end
+	end
+	peakContenders = math.max(peakContenders, contenders)
+	if pvpAnnounced and peakContenders >= 2 and contenders <= 1 then
+		notifyAll("마지막까지 살아남았어요! 싸울 상대가 없어 경기를 마쳐요")
+		endMatch()
+		return
+	end
+
 	if remaining() <= 0 then
 		endMatch()
 	end
@@ -873,6 +891,7 @@ function SurvivalService:Init(services)
 	ProgressService = services.ProgressService
 	DataService = services.DataService
 	BeginnerService = services.BeginnerService
+	BotService = services.BotService
 	ReplicatedStorage:SetAttribute("Mode", "coop")
 	ReplicatedStorage:SetAttribute("PvP", false)
 
