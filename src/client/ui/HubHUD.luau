@@ -216,7 +216,7 @@ function HubHUD.Mount(playerGui: Instance)
 		end)
 	end
 	modeButton("협동", "몹을 함께 물리치고 블록 캐기\n격추돼도 화물 그대로", Color3.fromRGB(70, 150, 230), 14, "coop")
-	modeButton("서바이벌", "개인전 PvP · 레벨 5부터 · 4명\n격추되면 화물 절반이 떨어져요", Color3.fromRGB(220, 80, 70), 226, "survival")
+	modeButton("서바이벌", "10분 개인전 · 순위 XP 최대 2배\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
 	IslandPicker.Mount(playerGui)

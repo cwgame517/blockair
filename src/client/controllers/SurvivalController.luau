@@ -35,6 +35,8 @@ local respawnLost = 0
 local spectating = false
 local spectateWhy: string? = nil
 local flashText: string? = nil
+local killPanel: Frame
+local killLines: { TextLabel } = {}
 local flashUntil = 0
 local boardUntil: number? = nil
 
@@ -98,7 +100,31 @@ local function mount()
 		local _, _, _, y1 = Widgets.topbar()
 		panel.Position = UDim2.new(0.5, 0, 0, (y1 + 8) / Widgets.uiScale())
 	end)
-	timeLabel = Widgets.label(panel, "서바이벌 15:00", UDim2.new(1, -20, 0, 28), UDim2.fromOffset(10, 4), 22)
+	-- 격추 순위 전광판 (donate1-14): 시간 바로 아래. 1위는 크게 금색, 2·3위는 작게
+	killPanel = Instance.new("Frame")
+	killPanel.Size = UDim2.fromOffset(250, 78)
+	killPanel.AnchorPoint = Vector2.new(0.5, 0)
+	killPanel.BackgroundColor3 = Color3.fromRGB(25, 25, 40)
+	killPanel.BackgroundTransparency = 0.2
+	killPanel.Visible = false
+	killPanel.Parent = root
+	Widgets.corner(killPanel, 10)
+	local ks = Instance.new("UIStroke")
+	ks.Color = Widgets.GOLD
+	ks.Thickness = 2
+	ks.Parent = killPanel
+	for i = 1, 3 do
+		local l = Widgets.label(killPanel, "", UDim2.new(1, -16, 0, if i == 1 then 30 else 20), UDim2.fromOffset(8, if i == 1 then 4 else 34 + (i - 2) * 20), if i == 1 then 19 else 14)
+		l.TextXAlignment = Enum.TextXAlignment.Center
+		l.RichText = true
+		l.TextColor3 = if i == 1 then Widgets.GOLD else Color3.fromRGB(225, 230, 240)
+		killLines[i] = l
+	end
+	Widgets.onLayout(function()
+		local _, _, _, y1 = Widgets.topbar()
+		killPanel.Position = UDim2.new(0.5, 0, 0, (y1 + 8) / Widgets.uiScale() + 64)
+	end)
+	timeLabel = Widgets.label(panel, "서바이벌 10:00", UDim2.new(1, -20, 0, 28), UDim2.fromOffset(10, 4), 22)
 	timeLabel.TextColor3 = Color3.fromRGB(255, 220, 200)
 	phaseLabel = Widgets.label(panel, "", UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 32), 14)
 	phaseLabel.TextColor3 = Color3.fromRGB(255, 190, 170)
@@ -203,14 +229,43 @@ local function showBoard(list: any, seconds: number)
 	spectating = false
 end
 
+local function showKillTop(list: any, changed: any)
+	if type(list) ~= "table" then
+		return
+	end
+	killPanel.Visible = #list > 0
+	for i = 1, 3 do
+		local e = list[i]
+		local line = killLines[i]
+		if not e then
+			line.Text = ""
+		elseif i == 1 then
+			line.Text = `🏆 격추 1위  <b>{e.name}</b>  {e.kills}`
+		else
+			line.Text = `{i}위  {e.name}  {e.kills}`
+		end
+		if e and e.userId == player.UserId and i > 1 then
+			line.Text = `<font color="#FFD75A">{line.Text}</font>`
+		end
+	end
+	if changed and list[1] then
+		flashText = if list[1].userId == player.UserId then "🏆 내가 격추 1위!" else `🏆 새 격추 1위: {list[1].name}`
+		flashUntil = os.clock() + 2
+	end
+end
+
 local function onEvent(kind: string, a: any, b: any)
 	if kind == "start" then
+		flashText = "서바이벌! 순위가 높을수록 XP 최대 2배\n격추 1위에 도전하세요"
+		flashUntil = os.clock() + 4
 		board.Visible = false
 		boardUntil = nil
 		respawnUntil = nil
 		spectating = false
 	elseif kind == "kill" then
 		addFeed(tostring(a), tostring(b))
+	elseif kind == "killTop" then
+		showKillTop(a, b)
 	elseif kind == "respawn" then
 		respawnUntil = os.clock() + (a :: number)
 		respawnLost = b or 0

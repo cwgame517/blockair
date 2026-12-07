@@ -316,6 +316,27 @@ local function canRespawn(): boolean
 	return active and remaining() > S.noRespawnLast
 end
 
+-- 격추 순위 전광판 (donate1-14): 격추 많은 3명을 모두에게. 1위가 바뀌면 화면 가운데에 알림
+local lastLeader: string? = nil
+local function pushKillTop()
+	local list = {}
+	for p, sc in scores do
+		if p.Parent and sc.kills > 0 then
+			table.insert(list, { name = p.DisplayName, userId = p.UserId, kills = sc.kills })
+		end
+	end
+	table.sort(list, function(x, y)
+		return x.kills > y.kills
+	end)
+	while #list > 3 do
+		table.remove(list)
+	end
+	local leader = list[1] and list[1].name or nil
+	local changed = leader ~= nil and leader ~= lastLeader
+	lastLeader = leader
+	Net.event("Survival"):FireAllClients("killTop", list, changed)
+end
+
 local function onShotDown(player: Player, attacker: any, pos: Vector3?)
 	if not active then
 		return
@@ -349,6 +370,7 @@ local function onShotDown(player: Player, attacker: any, pos: Vector3?)
 		local xp = killXp(attacker, "u" .. player.UserId)
 		notify(attacker, `{player.DisplayName} 격추! +{S.scoreKill}점{xpText(xp)}`)
 	end
+	pushKillTop()
 	Net.event("Survival"):FireAllClients("kill", nameOf(attacker), player.DisplayName)
 
 	if canRespawn() then
@@ -674,8 +696,10 @@ function SurvivalService:StartMatch()
 		-- 지금 날고 있으면 그대로 두고 HP 만 PvP 기준으로 (내렸다 태우면 좌석에 못 앉아 비행기가 사라졌음)
 		PlaneService:RefreshMode(player)
 	end
+	lastLeader = nil
 	Net.event("Survival"):FireAllClients("start", S.duration, S.prepTime)
-	notifyAll(`서바이벌 시작! {S.prepTime}초 뒤 전투가 시작돼요`)
+	Net.event("Survival"):FireAllClients("killTop", {}, false)
+	notifyAll(`서바이벌 시작! 순위가 높을수록 XP 최대 2배, 격추 1위에 도전하세요. {S.prepTime}초 뒤 전투 시작`)
 	print("[Survival] 경기 시작")
 end
 
@@ -759,6 +783,7 @@ function SurvivalService:OnBotDown(name: string, pos: Vector3, cargo: { [number]
 		local xp = killXp(owner, "bot:" .. name)
 		notify(owner, `{name} 격추! +{S.scoreKill}점{xpText(xp)}  (상자 블록 {count})`)
 	end
+	pushKillTop()
 	Net.event("Survival"):FireAllClients("kill", nameOf(attacker), name)
 end
 
