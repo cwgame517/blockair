@@ -22,7 +22,7 @@ function DonationController:Init(controllers)
 	FlightController = controllers.FlightController
 end
 
--- 기념 탑 칠하기 (donate1-6): 기념 탑 가까이 걸어가면 아래에 [🎨 칠하기] 단추. 켜면 색 12개가 나오고,
+-- 완성 건물 칠하기 (donate1-6 → donate1-8 자리 5칸): 완성 건물 가까이 걸어가면 아래에 [🎨 칠하기] 단추. 켜면 색 12개가 나오고,
 -- 탑 칸을 누르면(끌면 계속) 그 색으로 칠해진다. 서버가 거리·간격을 검사하고 모든 서버에 나눠 준다
 local D = Config.Donation
 local paintGui: ScreenGui
@@ -300,33 +300,43 @@ local function mount(playerGui: Instance)
 	bgui.Parent = playerGui
 end
 
-local function memorialFolder(): Instance?
+-- 완성한 건물(하얀 기념 건물)들. 자리 5칸 중 여러 개가 있을 수 있다
+local function memorials(): { Model }
+	local out: { Model } = {}
 	local f = workspace:FindFirstChild("Donation")
-	return f and f:FindFirstChild("Memorial")
+	if f then
+		for _, m in f:GetChildren() do
+			if m:IsA("Model") and m:GetAttribute("Memorial") then
+				table.insert(out, m)
+			end
+		end
+	end
+	return out
 end
 
 local function setPaintOn(on: boolean)
 	paintOn = on
 	swatchRow.Visible = on
-	paintToggle.Text = if on then "🎨 칠하기 끄기" else "🎨 기념 탑 칠하기"
+	paintToggle.Text = if on then "🎨 칠하기 끄기" else "🎨 완성 건물 칠하기"
 	paintToggle.BackgroundColor3 = if on then Widgets.ORANGE else Widgets.PURPLE
 end
 
 local function paintAt(screen: Vector2)
-	local m = memorialFolder()
-	if not m or os.clock() - lastSent < D.PAINT_COOLDOWN then
+	local ms = memorials()
+	if #ms == 0 or os.clock() - lastSent < D.PAINT_COOLDOWN then
 		return
 	end
 	local cam = workspace.CurrentCamera
 	local ray = cam:ViewportPointToRay(screen.X, screen.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { m }
+	params.FilterDescendantsInstances = ms
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 400, params)
 	local idx = hit and hit.Instance:GetAttribute("I")
-	if typeof(idx) == "number" then
+	local stage = hit and hit.Instance:GetAttribute("S")
+	if typeof(idx) == "number" and typeof(stage) == "number" then
 		lastSent = os.clock()
-		Net.event("PaintTower"):FireServer(idx, paintColor)
+		Net.event("PaintTower"):FireServer(stage, idx, paintColor)
 	end
 end
 
@@ -337,7 +347,7 @@ local function mountPaint(playerGui: Instance)
 	paintGui.DisplayOrder = 4
 	paintGui.Enabled = false
 	local root = Widgets.scaleRoot(paintGui)
-	paintToggle = Widgets.button(root, "🎨 기념 탑 칠하기", Widgets.PURPLE, UDim2.fromOffset(190, 44), UDim2.new(0.5, -95, 1, -150), 17)
+	paintToggle = Widgets.button(root, "🎨 완성 건물 칠하기", Widgets.PURPLE, UDim2.fromOffset(190, 44), UDim2.new(0.5, -95, 1, -150), 17)
 	paintToggle.Activated:Connect(function()
 		setPaintOn(not paintOn)
 	end)
@@ -399,9 +409,18 @@ local function mountPaint(playerGui: Instance)
 			local char = Players.LocalPlayer.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local near = false
-			if hrp and memorialFolder() and not (FlightController and FlightController:IsFlying()) then
-				local d = hrp.Position - D.MEMORIAL_ORIGIN
-				near = Vector2.new(d.X, d.Z).Magnitude < D.PAINT_RANGE - 20
+			if hrp and not (FlightController and FlightController:IsFlying()) then
+				for _, m in memorials() do
+					local st = m:GetAttribute("Stage")
+					local lot = typeof(st) == "number" and D.LOTS[D.lotOf(st)]
+					if lot then
+						local d = hrp.Position - lot
+						if Vector2.new(d.X, d.Z).Magnitude < D.PAINT_RANGE - 20 then
+							near = true
+							break
+						end
+					end
+				end
 			end
 			if paintGui.Enabled ~= near then
 				paintGui.Enabled = near

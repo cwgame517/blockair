@@ -50,21 +50,24 @@ local model: Model? = nil
 local voxels: { BasePart } = {}
 local builtStage = 0
 local filled = 0
-local signGui: { title: TextLabel, progress: TextLabel, pool: TextLabel, list: TextLabel }? = nil
 local farLabel: TextLabel? = nil
 local barFill: Frame? = nil
 
--- 기념 탑 (donate1-6): 바로 전에 완성한 탑. 하양 + 모두가 칠한 색
-local memModel: Model? = nil
-local memVoxels: { BasePart } = {}
-local memStage = -1 -- 지금 세워 둔 기념 탑의 단계 (0 = 아직 완성한 탑 없음)
-local paints: { [number]: number } = {} -- [칸 번호] = 색 번호 (Donation.PAINT_COLORS)
-local pendingPaint: { [number]: number } = {} -- 아직 공용 저장소에 안 쓴 색칠
-local paintFlushing = false
+-- 완성 건물 (donate1-6 기념 탑 → donate1-8 자리 5칸): 자리마다 하양 + 모두가 칠한 색
+type Mem = {
+	stage: number,
+	model: Model,
+	voxels: { BasePart },
+	paints: { [number]: number }, -- [칸 번호] = 색 번호 (Donation.PAINT_COLORS)
+	pending: { [number]: number }, -- 아직 공용 저장소에 안 쓴 색칠
+	flushing: boolean,
+}
+local mems: { [number]: Mem } = {} -- [자리 번호]
+type Board = { title: TextLabel, body: TextLabel, foot: TextLabel }
+local boards: { [number]: Board } = {} -- [자리 번호] 팻말
 local lastPaint: { [Player]: number } = {}
-local memPaintMem: { [number]: { [string]: number } } = {} -- 저장소가 없을 때 (Studio)
-local bannerGui: { title: TextLabel, names: TextLabel, foot: TextLabel }? = nil
-local lastTopNames: { string } = {} -- 저장소가 없을 때 (Studio): 끝난 단계의 순위 이름
+local memPaintMem: { [number]: { [string]: number } } = {} -- 저장소가 없을 때 (Studio): [단계]
+local topNamesByStage: { [number]: { string } } = {} -- 저장소가 없을 때 (Studio): 끝난 단계의 순위 이름
 local paintColors: { Color3 } = {}
 for _, hex in D.PAINT_COLORS do
 	table.insert(paintColors, Color3.fromHex(hex))
@@ -270,7 +273,197 @@ local function castle(): { Cell }
 	return out
 end
 
-local SHAPES: { [string]: () -> { Cell } } = { lighthouse = lighthouse, plane = planeStatue, castle = castle }
+-- 겹치는 칸은 한 번만 넣는 칸 모음
+local function shapeBuilder(): ({ Cell }, (x: number, y: number, z: number, accent: boolean) -> ())
+	local out: { Cell } = {}
+	local set: { [string]: boolean } = {}
+	local function add(x: number, y: number, z: number, accent: boolean)
+		local k = `{x},{y},{z}`
+		if not set[k] then
+			set[k] = true
+			table.insert(out, { x = x, y = y, z = z, accent = accent })
+		end
+	end
+	return out, add
+end
+
+-- 관제탑: 넓은 받침 + 가는 기둥 + 유리 관제실 + 안테나
+local function controlTower(): { Cell }
+	local out, add = shapeBuilder()
+	for y = 0, 3 do
+		for x = -5, 5 do
+			for z = -5, 5 do
+				if y == 3 or math.abs(x) == 5 or math.abs(z) == 5 then
+					add(x, y, z, y == 3)
+				end
+			end
+		end
+	end
+	for y = 4, 16 do
+		for x = -2, 2 do
+			for z = -2, 2 do
+				if math.abs(x) == 2 or math.abs(z) == 2 then
+					add(x, y, z, false)
+				end
+			end
+		end
+	end
+	for x = -4, 4 do
+		for z = -4, 4 do
+			add(x, 17, z, false) -- 관제실 바닥
+			add(x, 21, z, false) -- 지붕
+		end
+	end
+	for y = 18, 20 do
+		for x = -4, 4 do
+			for z = -4, 4 do
+				if math.abs(x) == 4 or math.abs(z) == 4 then
+					add(x, y, z, true) -- 유리 창
+				end
+			end
+		end
+	end
+	for y = 22, 25 do
+		add(0, y, 0, y == 25)
+	end
+	return out
+end
+
+-- 공항 터미널: 길고 낮은 건물 + 유리 띠 + 둥근 지붕 + 탑승교
+local function terminal(): { Cell }
+	local out, add = shapeBuilder()
+	local X, Z = 12, 5
+	for y = 0, 6 do
+		for x = -X, X do
+			for z = -Z, Z do
+				if math.abs(x) == X or math.abs(z) == Z then
+					local glass = y >= 2 and y <= 4 and math.abs(x) < X
+					add(x, y, z, glass)
+				end
+			end
+		end
+	end
+	-- 둥근 지붕 (z 방향으로 볼록)
+	for x = -X, X do
+		for z = -Z, Z do
+			local h = 7 + math.floor(2 * (1 - (z / Z) ^ 2) + 0.5)
+			add(x, h, z, false)
+		end
+	end
+	-- 탑승교 두 개 (뒤쪽 +z 로 뻗음)
+	for _, bx in { -7, 7 } do
+		for z = Z + 1, Z + 6 do
+			for y = 3, 4 do
+				add(bx, y, z, true)
+				add(bx + 1, y, z, true)
+			end
+		end
+	end
+	-- 지붕 위 이름 기둥
+	for y = 10, 12 do
+		add(0, y, -Z + 1, true)
+	end
+	return out
+end
+
+-- 시계탑: 네모 탑 + 네 면 시계 + 뾰족 지붕
+local function clockTower(): { Cell }
+	local out, add = shapeBuilder()
+	local R = 4
+	for y = 0, 18 do
+		local r = if y <= 2 then R + 1 else R
+		for x = -r, r do
+			for z = -r, r do
+				if math.abs(x) == r or math.abs(z) == r then
+					local face = y >= 13 and y <= 16 and r == R and (math.abs(x) <= 1 or math.abs(z) <= 1)
+					add(x, y, z, face)
+				end
+			end
+		end
+	end
+	for y = 19, 23 do
+		local r = 23 - y
+		for x = -r, r do
+			for z = -r, r do
+				if math.abs(x) == r or math.abs(z) == r then
+					add(x, y, z, true)
+				end
+			end
+		end
+	end
+	add(0, 24, 0, true)
+	return out
+end
+
+-- 격납고: 반원 지붕 + 뒷벽 + 앞 문틀
+local function hangar(): { Cell }
+	local out, add = shapeBuilder()
+	local R, L = 9, 10
+	for z = -L, L do
+		for x = -R, R do
+			for y = 0, R do
+				local d = math.sqrt(x * x + y * y)
+				local shell = d <= R + 0.4 and d > R - 0.8
+				local back = z == L and d <= R + 0.4
+				local frame = z == -L and shell
+				if shell or back then
+					add(x, y, z, frame or (shell and z % 5 == 0))
+				end
+			end
+		end
+	end
+	-- 앞 문 위 간판
+	for x = -3, 3 do
+		add(x, R + 1, -L, true)
+	end
+	return out
+end
+
+-- 하늘 호텔: 높은 건물 + 줄 창 + 꼭대기 간판
+local function hotel(): { Cell }
+	local out, add = shapeBuilder()
+	local X, Z, H = 5, 4, 22
+	for y = 0, H do
+		for x = -X, X do
+			for z = -Z, Z do
+				if math.abs(x) == X or math.abs(z) == Z then
+					local corner = math.abs(x) == X and math.abs(z) == Z
+					local window = not corner and y >= 2 and y % 3 ~= 0
+					add(x, y, z, window)
+				end
+			end
+		end
+	end
+	for x = -X, X do
+		for z = -Z, Z do
+			add(x, H + 1, z, false)
+		end
+	end
+	-- 입구 차양
+	for x = -2, 2 do
+		for z = -Z - 2, -Z - 1 do
+			add(x, 3, z, true)
+		end
+	end
+	-- 꼭대기 간판
+	for x = -3, 3 do
+		for y = H + 2, H + 4 do
+			add(x, y, 0, true)
+		end
+	end
+	return out
+end
+
+local SHAPES: { [string]: () -> { Cell } } = {
+	controlTower = controlTower,
+	lighthouse = lighthouse,
+	terminal = terminal,
+	plane = planeStatue,
+	clockTower = clockTower,
+	hangar = hangar,
+	hotel = hotel,
+	castle = castle,
+}
 
 -- 아래부터, 같은 높이는 시계 방향으로 차오르게 정렬
 local function sortCells(cells: { Cell })
@@ -319,23 +512,23 @@ local function updateFill()
 	end
 	local pct = math.floor(ratio * 1000) / 10
 	if farLabel then
-		farLabel.Text = `기부 탑 {gstate.stage}단계 · {def.name}  {pct}%`
+		farLabel.Text = `짓는 중 · {def.name}  {pct}%`
 	end
 	if barFill then
 		barFill.Size = UDim2.fromScale(ratio, 1)
 	end
-	if signGui then
-		signGui.title.Text = `기부 탑 {gstate.stage}단계 · {def.name}`
-		signGui.progress.Text = `{comma(livePoints())} / {comma(def.target)} 점  ({pct}%)`
-		signGui.pool.Text = `다 차면 보상 {comma(def.pool)} 코인을 기부한 모두가 나눠요`
-		local lines = { "기부 순위" }
+	local b = boards[D.lotOf(gstate.stage)]
+	if b then
+		b.title.Text = `지금 짓는 건물 · {def.name}  {pct}%`
+		local lines = { `{comma(livePoints())} / {comma(def.target)} 점`, `다 지으면 {comma(def.pool)} 코인을 기부한 모두가 나눠요`, "", "기부 순위" }
 		for i, t in top do
 			table.insert(lines, `{i}. {t.name}  {comma(t.points)}점`)
 		end
 		if #top == 0 then
 			table.insert(lines, "아직 아무도 없어요. 첫 번째가 되어 보세요!")
 		end
-		signGui.list.Text = table.concat(lines, "\n")
+		b.body.Text = table.concat(lines, "\n")
+		b.foot.Text = "기부함은 활주로 옆 노란 상자예요. 블록을 넣고 이 건물에 이름을 남겨요!"
 	end
 end
 
@@ -434,16 +627,23 @@ local function buildShape(stage: number)
 	filled = 0
 	local def = D.stage(stage)
 	local cells = cellsOf(stage)
+	local lot = D.lotOf(stage)
+	local origin = D.LOTS[lot]
+	local old = mems[lot] -- 이 자리의 가장 오래된 완성 건물은 사라진다
+	if old then
+		old.model:Destroy()
+		mems[lot] = nil
+	end
 	local m = Instance.new("Model")
 	m.Name = "DonationTower"
 	for i, c in cells do
-		local p = voxelPart(D.BUILD_ORIGIN, c, i)
+		local p = voxelPart(origin, c, i)
 		p:SetAttribute("Fill", if c.accent then def.accent else def.color)
 		paintVoxel(p, false)
 		p.Parent = m
 		voxels[i] = p
 	end
-	local t, fill = topLabel(m, D.BUILD_ORIGIN, maxY(cells), true)
+	local t, fill = topLabel(m, origin, maxY(cells), true)
 	farLabel = t
 	barFill = fill
 	m.Parent = folder
@@ -452,51 +652,68 @@ local function buildShape(stage: number)
 	updateFill()
 end
 
--- 기념 탑 ------------------------------------------------------------------------------------------
-local refreshBanner: () -> () -- 아래에서 채움 (이름 읽기가 뒤에 있어서)
-local loadPaint: () -> ()
+-- 완성 건물 ---------------------------------------------------------------------------------------
+local refreshBoards: () -> () -- 아래에서 채움 (이름 읽기가 뒤에 있어서)
+local loadPaint: (mem: Mem) -> ()
 
 local function paintColor(ci: number?): Color3
 	return if ci and paintColors[ci] then paintColors[ci] else D.MEMORIAL_COLOR
 end
 
-local function applyPaint(idx: number, ci: number?)
-	local p = memVoxels[idx]
+local function applyPaint(mem: Mem, idx: number, ci: number?)
+	local p = mem.voxels[idx]
 	if p then
 		p.Color = paintColor(ci)
 	end
 end
 
--- 바로 전에 완성한 탑을 하얗게 세운다 (stage 0 = 아직 없음: 빈 받침 + 현수막 안내)
+local function memByStage(stage: number): Mem?
+	local m = mems[D.lotOf(stage)]
+	return if m and m.stage == stage then m else nil
+end
+
+-- 완성한 건물을 그 자리에 하얗게 세운다
 local function buildMemorial(stage: number)
-	if memModel then
-		memModel:Destroy()
-		memModel = nil
+	local lot = D.lotOf(stage)
+	local old = mems[lot]
+	if old then
+		old.model:Destroy()
+		mems[lot] = nil
 	end
-	table.clear(memVoxels)
-	table.clear(paints)
-	table.clear(pendingPaint)
-	memStage = stage
-	if stage >= 1 then
-		local def = D.stage(stage)
-		local cells = cellsOf(stage)
-		local m = Instance.new("Model")
-		m.Name = "Memorial"
-		for i, c in cells do
-			local p = voxelPart(D.MEMORIAL_ORIGIN, c, i)
-			p.Color = D.MEMORIAL_COLOR
-			p.Material = Enum.Material.SmoothPlastic
-			p.Parent = m
-			memVoxels[i] = p
+	local def = D.stage(stage)
+	local cells = cellsOf(stage)
+	local origin = D.LOTS[lot]
+	local m = Instance.new("Model")
+	m.Name = "Memorial"
+	m:SetAttribute("Memorial", true)
+	m:SetAttribute("Stage", stage)
+	local mem: Mem = { stage = stage, model = m, voxels = {}, paints = {}, pending = {}, flushing = false }
+	for i, c in cells do
+		local p = voxelPart(origin, c, i)
+		p.Color = D.MEMORIAL_COLOR
+		p.Material = Enum.Material.SmoothPlastic
+		p:SetAttribute("S", stage)
+		p.Parent = m
+		mem.voxels[i] = p
+	end
+	local t = topLabel(m, origin, maxY(cells), false)
+	t.Text = `{def.name} · 함께 완성!`
+	t.TextColor3 = Color3.new(1, 1, 1)
+	m.Parent = folder
+	mems[lot] = mem
+	task.spawn(loadPaint, mem)
+end
+
+-- 지금 단계에 맞춰 자리 5칸을 맞춘다: 짓는 건물 1 + 바로 전 완성 건물들
+local function syncMemorials(stage: number)
+	local lots = #D.LOTS
+	for k = stage - 1, math.max(stage - (lots - 1), 1), -1 do
+		if not memByStage(k) then
+			buildMemorial(k)
 		end
-		local t = topLabel(m, D.MEMORIAL_ORIGIN, maxY(cells), false)
-		t.Text = `기념 탑 · {def.name} 완성!`
-		t.TextColor3 = Color3.new(1, 1, 1)
-		m.Parent = folder
-		memModel = m
-		task.spawn(loadPaint)
 	end
-	task.spawn(refreshBanner)
+	-- 범위를 벗어난 완성 건물(짓는 자리와 겹치는 것 포함)은 buildShape 가 치운다
+	task.spawn(refreshBoards)
 end
 
 -- 단계가 끝났을 때 꼭대기에서 반짝이 (모두에게 보임)
@@ -507,7 +724,7 @@ local function celebrateFx()
 	p.CanQuery = false
 	p.Transparency = 1
 	p.Size = Vector3.one
-	p.Position = D.BUILD_ORIGIN + Vector3.new(0, 30 * D.VOXEL, 0)
+	p.Position = D.LOTS[D.lotOf(math.max((gstate and gstate.stage or 2) - 1, 1))] + Vector3.new(0, 30 * D.VOXEL, 0)
 	p.Parent = workspace
 	local e = Instance.new("ParticleEmitter")
 	e.Color = ColorSequence.new(Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 120, 200))
@@ -567,95 +784,57 @@ local function makeKioskAndSign()
 	tag.Text = "블록 기부함"
 	tag.Parent = tagGui
 
-	-- 순위 팻말 (구조물 쪽을 보고 서서 오른쪽 앞)
-	local board = Instance.new("Part")
-	board.Name = "DonationSign"
-	board.Size = Vector3.new(18, 12, 0.6)
-	board.CFrame = CFrame.lookAt(D.SIGN + Vector3.new(0, 8, 0), D.SIGN + Vector3.new(30, 8, 0))
-	board.Anchored = true
-	board.Color = Color3.fromRGB(30, 38, 60)
-	board.Material = Enum.Material.SmoothPlastic
-	board.Parent = folder
-	for _, dx in { -7, 7 } do
-		local post = Instance.new("Part")
-		post.Size = Vector3.new(0.8, 4, 0.8)
-		post.CFrame = board.CFrame * CFrame.new(dx, -8, 0)
-		post.Anchored = true
-		post.Color = Color3.fromRGB(90, 90, 100)
-		post.Parent = folder
+	-- 자리마다 팻말 (donate1-8): 동쪽 활주로 쪽을 본다. 짓는 중 = 진행도·순위, 완성 = 만든 사람 이름
+	for lot, origin in D.LOTS do
+		local at = origin + D.SIGN_OFFSET
+		local board = Instance.new("Part")
+		board.Name = `LotSign{lot}`
+		board.Size = Vector3.new(26, 15, 0.5)
+		board.CFrame = CFrame.lookAt(at + Vector3.new(0, 10, 0), at + Vector3.new(30, 10, 0))
+		board.Anchored = true
+		board.Color = Color3.fromRGB(150, 30, 40)
+		board.Material = Enum.Material.Fabric
+		board.Parent = folder
+		for _, dx in { -13.3, 13.3 } do
+			local pole = Instance.new("Part")
+			pole.Size = Vector3.new(0.8, 19, 0.8)
+			pole.CFrame = board.CFrame * CFrame.new(dx, -1.5, 0)
+			pole.Anchored = true
+			pole.Color = Color3.fromRGB(220, 190, 90)
+			pole.Material = Enum.Material.Metal
+			pole.Parent = folder
+		end
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Front
+		sg.CanvasSize = Vector2.new(780, 450)
+		sg.LightInfluence = 0
+		sg.Parent = board
+		local function lab(y: number, h: number, size: number, color: Color3, scaled: boolean): TextLabel
+			local l = Instance.new("TextLabel")
+			l.Position = UDim2.fromOffset(24, y)
+			l.Size = UDim2.new(1, -48, 0, h)
+			l.BackgroundTransparency = 1
+			l.Font = Enum.Font.GothamBold
+			l.TextSize = size
+			l.TextColor3 = color
+			l.TextWrapped = true
+			l.TextYAlignment = Enum.TextYAlignment.Top
+			if scaled then
+				l.TextScaled = true
+				local fit = Instance.new("UITextSizeConstraint")
+				fit.MaxTextSize = size
+				fit.MinTextSize = 11
+				fit.Parent = l
+			end
+			l.Parent = sg
+			return l
+		end
+		boards[lot] = {
+			title = lab(14, 50, 34, Color3.fromRGB(255, 225, 120), true),
+			body = lab(70, 300, 24, Color3.new(1, 1, 1), true),
+			foot = lab(378, 64, 20, Color3.fromRGB(255, 235, 200), true),
+		}
 	end
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Front
-	sg.CanvasSize = Vector2.new(600, 400)
-	sg.LightInfluence = 0
-	sg.Parent = board
-	local function lab(y: number, h: number, size: number, color: Color3): TextLabel
-		local l = Instance.new("TextLabel")
-		l.Position = UDim2.fromOffset(20, y)
-		l.Size = UDim2.new(1, -40, 0, h)
-		l.BackgroundTransparency = 1
-		l.Font = Enum.Font.GothamBold
-		l.TextSize = size
-		l.TextColor3 = color
-		l.TextWrapped = true
-		l.TextYAlignment = Enum.TextYAlignment.Top
-		l.Parent = sg
-		return l
-	end
-	-- 기념 탑 현수막 (donate1-6): 기둥 두 개 사이에 걸린 큰 천
-	local cloth = Instance.new("Part")
-	cloth.Name = "MemorialBanner"
-	cloth.Size = Vector3.new(44, 24, 0.4)
-	cloth.CFrame = CFrame.lookAt(D.BANNER + Vector3.new(0, 18, 0), D.BANNER + Vector3.new(30, 18, 0))
-	cloth.Anchored = true
-	cloth.Color = Color3.fromRGB(150, 30, 40)
-	cloth.Material = Enum.Material.Fabric
-	cloth.Parent = folder
-	for _, dz in { -23, 23 } do
-		local pole = Instance.new("Part")
-		pole.Size = Vector3.new(1.2, 32, 1.2)
-		pole.CFrame = cloth.CFrame * CFrame.new(dz, -2, 0)
-		pole.Anchored = true
-		pole.Color = Color3.fromRGB(220, 190, 90)
-		pole.Material = Enum.Material.Metal
-		pole.Parent = folder
-	end
-	local bg = Instance.new("SurfaceGui")
-	bg.Face = Enum.NormalId.Front
-	bg.CanvasSize = Vector2.new(880, 480)
-	bg.LightInfluence = 0
-	bg.Parent = cloth
-	local function blab(y: number, h: number, size: number, color: Color3): TextLabel
-		local l = Instance.new("TextLabel")
-		l.Position = UDim2.fromOffset(30, y)
-		l.Size = UDim2.new(1, -60, 0, h)
-		l.BackgroundTransparency = 1
-		l.Font = Enum.Font.GothamBold
-		l.TextSize = size
-		l.TextColor3 = color
-		l.TextWrapped = true
-		l.Parent = bg
-		return l
-	end
-	local namesLabel = blab(84, 300, 24, Color3.new(1, 1, 1))
-	namesLabel.TextYAlignment = Enum.TextYAlignment.Top
-	local fit = Instance.new("UITextSizeConstraint")
-	fit.MaxTextSize = 30
-	fit.MinTextSize = 12
-	fit.Parent = namesLabel
-	namesLabel.TextScaled = true
-	bannerGui = {
-		title = blab(16, 56, 36, Color3.fromRGB(255, 225, 120)),
-		names = namesLabel,
-		foot = blab(396, 70, 22, Color3.fromRGB(255, 235, 200)),
-	}
-
-	signGui = {
-		title = lab(14, 44, 34, Color3.fromRGB(255, 220, 90)),
-		progress = lab(62, 32, 26, Color3.new(1, 1, 1)),
-		pool = lab(98, 30, 20, Color3.fromRGB(180, 200, 230)),
-		list = lab(140, 250, 24, Color3.new(1, 1, 1)),
-	}
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -726,10 +905,11 @@ local function applyState(s: State)
 		local doneName = D.stage(prev).name
 		local nextName = D.stage(s.stage).name
 		print(`[Donation] {prev}단계 {doneName} 완성! → {s.stage}단계 {nextName}`)
-		lastTopNames = {}
+		local done = {}
 		for _, t in top do
-			table.insert(lastTopNames, t.name)
+			table.insert(done, t.name)
 		end
+		topNamesByStage[prev] = done
 		table.clear(top)
 		celebrateFx()
 		for _, p in Players:GetPlayers() do
@@ -745,9 +925,7 @@ local function applyState(s: State)
 	else
 		updateFill()
 	end
-	if memStage ~= s.stage - 1 then
-		buildMemorial(s.stage - 1) -- 짓던 탑이 다 차면 그 탑이 새 기념 탑 (전 기념 탑은 사라짐)
-	end
+	syncMemorials(s.stage) -- 짓던 건물이 다 차면 그 자리에 완성 건물로 남고, 가장 오래된 완성 건물 자리에 새 건물
 	pushAll()
 end
 
@@ -921,97 +1099,104 @@ local function refreshTop()
 	end
 end
 
--- 기념 탑 현수막: 만든 사람들 이름 (기부 점수 순 BANNER_NAMES 명) + 다음 탑 안내
-refreshBanner = function()
-	local b = bannerGui
-	if not b or not gstate then
-		return
+-- 끝난 단계의 기부자 이름 (기부 점수 순 BANNER_NAMES 명)
+local function donorNames(stage: number): { string }
+	if not store then
+		return table.clone(topNamesByStage[stage] or {})
 	end
-	local stage = memStage
-	local nextName = D.stage(gstate.stage).name
-	if stage < 1 then
-		b.title.Text = "첫 번째 기부 탑을 함께 지어요!"
-		b.names.Text = "탑이 완성되면 여기에 만든 사람들의 이름이 크게 걸려요."
-		b.foot.Text = `지금 옆에서 「{nextName}」을 짓고 있어요. 블록을 기부하고 이름을 남겨 주세요!`
-		return
-	end
-	local h = gstate.history[tostring(stage)]
 	local list: { string } = {}
-	if store then
-		local ok, page = pcall(function()
-			return DataStoreService:GetOrderedDataStore(`DonationTop_s{stage}`):GetSortedAsync(false, D.BANNER_NAMES):GetCurrentPage()
-		end)
-		if ok then
-			local ids = {}
-			for _, item in page do
-				table.insert(ids, tonumber(item.key) or 0)
-			end
-			fillNames(ids)
-			for _, item in page do
-				table.insert(list, names[tonumber(item.key) or 0] or item.key)
-			end
+	local ok, page = pcall(function()
+		return DataStoreService:GetOrderedDataStore(`DonationTop_s{stage}`):GetSortedAsync(false, D.BANNER_NAMES):GetCurrentPage()
+	end)
+	if ok then
+		local ids = {}
+		for _, item in page do
+			table.insert(ids, tonumber(item.key) or 0)
 		end
-	else
-		list = table.clone(lastTopNames)
+		fillNames(ids)
+		for _, item in page do
+			table.insert(list, names[tonumber(item.key) or 0] or item.key)
+		end
 	end
-	if memStage ~= stage then
+	return list
+end
+
+-- 자리 팻말 다시 쓰기: 짓는 자리는 updateFill 이, 완성 건물 자리는 여기서 이름을, 빈 자리는 안내
+refreshBoards = function()
+	if not gstate then
 		return
 	end
-	local count = math.max(h and h.donors or 0, #list)
-	b.title.Text = `「{D.stage(stage).name}」을 함께 만든 {comma(count)}명, 고맙습니다!`
-	local more = if count > #list then `\n외 {comma(count - #list)}명` else ""
-	b.names.Text = (if #list > 0 then table.concat(list, "   ") else "") .. more
-	b.foot.Text = `다음 탑 「{nextName}」이 옆에서 지어지고 있어요. 다 지으면 이 탑은 새 탑에게 자리를 내줘요. 많이 기대해 주세요!`
+	local stage = gstate.stage
+	local nextName = D.stage(stage).name
+	for lot, b in boards do
+		if lot == D.lotOf(stage) then
+			continue
+		end
+		local mem = mems[lot]
+		if not mem then
+			b.title.Text = "빈 건물 자리"
+			b.body.Text = "기부로 건물을 하나씩 완성하면 이 자리에도 새 건물이 들어서요.\n공항을 다 함께 꾸며 봐요!"
+			b.foot.Text = `지금 짓는 건물: 「{nextName}」`
+			continue
+		end
+		local memStage = mem.stage
+		local list = donorNames(memStage)
+		if mems[lot] ~= mem then
+			continue
+		end
+		local h = gstate.history[tostring(memStage)]
+		local count = math.max(h and h.donors or 0, #list)
+		b.title.Text = `함께 만든 「{D.stage(memStage).name}」 · {comma(count)}명, 고맙습니다!`
+		local more = if count > #list then `\n외 {comma(count - #list)}명` else ""
+		b.body.Text = (if #list > 0 then table.concat(list, "   ") else "") .. more
+		b.foot.Text = `지금 짓는 건물: 「{nextName}」. 새 건물은 가장 오래된 건물 자리에 들어서요. 많이 기대해 주세요!`
+	end
+	updateFill()
 end
 
 local function paintKey(stage: number): string
 	return `paint_s{stage}`
 end
 
-local function applyAllPaint(t: { [string]: number })
+local function applyAllPaint(mem: Mem, t: { [string]: number })
 	for k, ci in t do
 		local idx = tonumber(k)
-		if idx and pendingPaint[idx] == nil then
-			paints[idx] = ci
-			applyPaint(idx, ci)
+		if idx and mem.pending[idx] == nil then
+			mem.paints[idx] = ci
+			applyPaint(mem, idx, ci)
 		end
 	end
 end
 
-loadPaint = function()
-	local stage = memStage
-	if stage < 1 then
-		return
-	end
+loadPaint = function(mem: Mem)
 	local t: { [string]: number } = {}
 	if store then
 		local ok, v = pcall(function()
-			return (store :: DataStore):GetAsync(paintKey(stage))
+			return (store :: DataStore):GetAsync(paintKey(mem.stage))
 		end)
 		if ok and type(v) == "table" then
 			t = v
 		end
 	else
-		t = memPaintMem[stage] or {}
+		t = memPaintMem[mem.stage] or {}
 	end
-	if memStage == stage then
-		applyAllPaint(t)
+	if mems[D.lotOf(mem.stage)] == mem then
+		applyAllPaint(mem, t)
 	end
 end
 
--- 이 서버에서 칠한 것을 공용에 더하고, 다른 서버가 칠한 것을 받아 온다
-local function flushPaint()
-	local stage = memStage
-	if paintFlushing or stage < 1 then
+-- 이 서버에서 칠한 것을 공용에 더하고, 다른 서버가 칠한 것을 받아 온다 (완성 건물마다)
+local function flushPaintOne(mem: Mem)
+	if mem.flushing then
 		return
 	end
-	if next(pendingPaint) == nil then
-		loadPaint()
+	if next(mem.pending) == nil then
+		loadPaint(mem)
 		return
 	end
-	paintFlushing = true
-	local send = pendingPaint
-	pendingPaint = {}
+	mem.flushing = true
+	local send = mem.pending
+	mem.pending = {}
 	local merged: { [string]: number }? = nil
 	local function merge(old: any): { [string]: number }
 		local t = if type(old) == "table" then old else {}
@@ -1022,32 +1207,42 @@ local function flushPaint()
 	end
 	if store then
 		local ok, err = pcall(function()
-			merged = (store :: DataStore):UpdateAsync(paintKey(stage), merge)
+			merged = (store :: DataStore):UpdateAsync(paintKey(mem.stage), merge)
 		end)
 		if not ok then
 			warn(`[Donation] 색칠 저장 실패 (다음에 다시): {err}`)
 			for idx, ci in send do
-				if pendingPaint[idx] == nil then
-					pendingPaint[idx] = ci
+				if mem.pending[idx] == nil then
+					mem.pending[idx] = ci
 				end
 			end
 		end
 	else
-		memPaintMem[stage] = merge(memPaintMem[stage])
-		merged = memPaintMem[stage]
+		memPaintMem[mem.stage] = merge(memPaintMem[mem.stage])
+		merged = memPaintMem[mem.stage]
 	end
-	paintFlushing = false
-	if merged and memStage == stage then
-		applyAllPaint(merged :: { [string]: number })
+	mem.flushing = false
+	if merged and mems[D.lotOf(mem.stage)] == mem then
+		applyAllPaint(mem, merged :: { [string]: number })
 	end
 end
 
-local function onPaint(player: Player, idx: any, ci: any)
-	if typeof(idx) ~= "number" or typeof(ci) ~= "number" then
+local function flushPaint()
+	for _, mem in table.clone(mems) do
+		flushPaintOne(mem)
+	end
+end
+
+local function onPaint(player: Player, stage: any, idx: any, ci: any)
+	if typeof(stage) ~= "number" or typeof(idx) ~= "number" or typeof(ci) ~= "number" then
+		return
+	end
+	local mem = memByStage(math.floor(stage))
+	if not mem then
 		return
 	end
 	idx, ci = math.floor(idx), math.floor(ci)
-	local p = memVoxels[idx]
+	local p = mem.voxels[idx]
 	if not p or not paintColors[ci] then
 		return
 	end
@@ -1061,33 +1256,43 @@ local function onPaint(player: Player, idx: any, ci: any)
 		return
 	end
 	lastPaint[player] = now
-	if paints[idx] == ci then
+	if mem.paints[idx] == ci then
 		return
 	end
-	paints[idx] = ci
-	pendingPaint[idx] = ci
-	applyPaint(idx, ci)
+	mem.paints[idx] = ci
+	mem.pending[idx] = ci
+	applyPaint(mem, idx, ci)
 end
 
--- 게임 주인 /clearpaint: 기념 탑 색칠을 모두 지움 (보기 안 좋은 그림이 생겼을 때)
-local function clearPaint()
-	local stage = memStage
-	if stage < 1 then
+-- 게임 주인 /clearpaint: 가장 가까운 완성 건물의 색칠을 모두 지움 (보기 안 좋은 그림이 생겼을 때)
+local function clearPaint(player: Player)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local best: Mem? = nil
+	local bestD = math.huge
+	for lot, mem in mems do
+		local d = if root then (root.Position - D.LOTS[lot]).Magnitude else 0
+		if d < bestD then
+			best, bestD = mem, d
+		end
+	end
+	local mem = best
+	if not mem then
 		return
 	end
-	table.clear(pendingPaint)
-	table.clear(paints)
-	for i in memVoxels do
-		applyPaint(i, nil)
+	table.clear(mem.pending)
+	table.clear(mem.paints)
+	for i in mem.voxels do
+		applyPaint(mem, i, nil)
 	end
 	if store then
 		pcall(function()
-			(store :: DataStore):SetAsync(paintKey(stage), {})
+			(store :: DataStore):SetAsync(paintKey(mem.stage), {})
 		end)
 	else
-		memPaintMem[stage] = {}
+		memPaintMem[mem.stage] = {}
 	end
-	print(`[Donation] 기념 탑 {stage}단계 색칠을 모두 지웠어요`)
+	print(`[Donation] 「{D.stage(mem.stage).name}」({mem.stage}단계) 색칠을 모두 지웠어요`)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1277,7 +1482,7 @@ function DonationService:Start()
 	local function hookChat(player: Player)
 		player.Chatted:Connect(function(msg)
 			if msg == "/clearpaint" and (RunService:IsStudio() or player.UserId == game.CreatorId) then
-				task.spawn(clearPaint)
+				task.spawn(clearPaint, player)
 			end
 		end)
 	end
@@ -1323,7 +1528,7 @@ function DonationService:Start()
 		while true do
 			task.wait(D.TOP_REFRESH)
 			refreshTop()
-			refreshBanner()
+			refreshBoards()
 		end
 	end)
 end
