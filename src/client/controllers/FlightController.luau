@@ -40,6 +40,7 @@ type Session = {
 }
 
 local session: Session? = nil
+local selfHideReset: (() -> ())? = nil -- 내 비행기 숨기기를 되돌림 (내릴 때)
 local requestPending = false
 
 function FlightController:IsFlying(): boolean
@@ -181,6 +182,10 @@ local function stop()
 	end
 	session = nil
 	s.conn:Disconnect()
+	if selfHideReset then
+		selfHideReset() -- 내리면 다시 보이게
+		selfHideReset = nil
+	end
 	InputController:SetFlying(false)
 	CameraController:Release()
 	FlightHUD.Hide()
@@ -353,9 +358,40 @@ local function start(plane: Model)
 	FlightHUD.Show()
 	local hoverBlend = 0 -- 제자리 비행일 때 카메라가 아래를 내려다보도록 (0~1, 부드럽게)
 	local lastT = os.clock()
+	-- 내 비행기 숨기기 (donate1-2): 내 화면에서만 LocalTransparencyModifier 로 투명하게. 아바타는 그대로 보인다
+	local selfParts: { BasePart } = {}
+	for _, d in plane:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(selfParts, d)
+		end
+	end
+	local hidden = false
+	local fade = 0 -- 0 = 보임, 1 = 완전 투명
+	local function setFade(v: number)
+		for _, p in selfParts do
+			p.LocalTransparencyModifier = v
+		end
+	end
+	selfHideReset = function()
+		setFade(0)
+	end
 	CameraController:FollowPlane(function()
 		if not root.Parent then
 			return nil, Vector3.zero, 0
+		end
+		if Flight.SELF_HIDE then
+			local v = root.AssemblyLinearVelocity.Magnitude
+			if hidden and v < Flight.SELF_SHOW_SPEED then
+				hidden = false
+			elseif not hidden and v > Flight.SELF_HIDE_SPEED then
+				hidden = true
+			end
+			local goalFade = if hidden then 1 else 0
+			if fade ~= goalFade then
+				local step = (os.clock() - lastT) / math.max(Flight.SELF_FADE, 0.01)
+				fade = if goalFade > fade then math.min(goalFade, fade + step) else math.max(goalFade, fade - step)
+				setFade(fade)
+			end
 		end
 		local aim = FlightModel.aimDirection(state)
 		local range = stats.maxSpeed - stats.minSpeed
