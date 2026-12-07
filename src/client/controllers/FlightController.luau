@@ -366,7 +366,7 @@ local function start(plane: Model)
 		end
 	end
 	local hidden = false
-	local fade = 0 -- 0 = 보임, 1 = 완전 투명
+	local fade = 0 -- 0 = 보임, SELF_HIDE_ALPHA = 날 때 반투명
 	local function setFade(v: number)
 		for _, p in selfParts do
 			p.LocalTransparencyModifier = v
@@ -386,9 +386,9 @@ local function start(plane: Model)
 			elseif not hidden and v > Flight.SELF_HIDE_SPEED then
 				hidden = true
 			end
-			local goalFade = if hidden then 1 else 0
+			local goalFade = if hidden then Flight.SELF_HIDE_ALPHA else 0
 			if fade ~= goalFade then
-				local step = (os.clock() - lastT) / math.max(Flight.SELF_FADE, 0.01)
+				local step = Flight.SELF_HIDE_ALPHA * (os.clock() - lastT) / math.max(Flight.SELF_FADE, 0.01)
 				fade = if goalFade > fade then math.min(goalFade, fade + step) else math.max(goalFade, fade - step)
 				setFade(fade)
 			end
