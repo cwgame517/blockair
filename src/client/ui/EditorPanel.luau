@@ -16,6 +16,7 @@ local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
 local Strata = require(ReplicatedStorage.Shared.Island.Strata)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Widgets = require(script.Parent.components.Widgets)
+local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 
 local Editor = Config.Editor
 
@@ -133,12 +134,39 @@ local renderAll: () -> ()
 
 -- ── 맨 아래 단축바 ─────────────────────────────────────────
 
+-- 모양 아이콘: 실제 비행기 칸과 같은 조각을 ViewportFrame 에 비스듬히 그린다 (글자 대신)
+local function shapeIcon(parent: GuiObject, id: string, on: boolean)
+	local vp = Instance.new("ViewportFrame")
+	vp.Size = UDim2.new(1, -8, 1, -8)
+	vp.Position = UDim2.fromOffset(4, 4)
+	vp.BackgroundTransparency = 1
+	vp.Active = false
+	vp.Ambient = Color3.fromRGB(150, 150, 160)
+	vp.LightColor = Color3.new(1, 1, 1)
+	vp.LightDirection = Vector3.new(-0.6, -1, 0.5)
+	local color = if on then Color3.fromRGB(255, 205, 70) else Color3.fromRGB(120, 190, 255)
+	for _, piece in PlaneBuilder.PIECES[id] or {} do
+		local p = Instance.new(if piece.wedge then "WedgePart" else "Part") :: BasePart
+		p.Size = piece.size
+		p.CFrame = CFrame.new(piece.offset)
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.Anchored = true
+		p.Parent = vp
+	end
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	cam.CFrame = CFrame.lookAt(Vector3.new(1.9, 1.6, -2.4), Vector3.new(0, -0.05, 0))
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	vp.Parent = parent
+end
+
 local function renderShapes()
 	for i, def in Config.BlockShapes.list do
-		local b = button(hotbar, def.name, DARK, UDim2.fromOffset(72, 60))
+		local b = button(hotbar, "", DARK, UDim2.fromOffset(64, 60))
 		b.LayoutOrder = i
-		b.TextSize = 13
-		b.TextWrapped = true
+		shapeIcon(b, def.id, def.id == selectedShape)
 		stroke(b, def.id == selectedShape)
 		b.Activated:Connect(function()
 			selectedShape = def.id
