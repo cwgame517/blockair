@@ -8,12 +8,30 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
 local Widgets = require(script.Parent.Parent.ui.components.Widgets)
 
 local DonationController = {}
+local FlightController: any
+
+function DonationController:Init(controllers)
+	FlightController = controllers.FlightController
+end
+
+-- 기념 탑 칠하기 (donate1-6): 기념 탑 가까이 걸어가면 아래에 [🎨 칠하기] 단추. 켜면 색 12개가 나오고,
+-- 탑 칸을 누르면(끌면 계속) 그 색으로 칠해진다. 서버가 거리·간격을 검사하고 모든 서버에 나눠 준다
+local D = Config.Donation
+local paintGui: ScreenGui
+local paintToggle: TextButton
+local swatchRow: Frame
+local paintOn = false
+local paintColor = 2
+local holding = false
+local lastSent = 0
 
 local gui: ScreenGui
 local titleLabel: TextLabel
@@ -282,11 +300,126 @@ local function mount(playerGui: Instance)
 	bgui.Parent = playerGui
 end
 
+local function memorialFolder(): Instance?
+	local f = workspace:FindFirstChild("Donation")
+	return f and f:FindFirstChild("Memorial")
+end
+
+local function setPaintOn(on: boolean)
+	paintOn = on
+	swatchRow.Visible = on
+	paintToggle.Text = if on then "🎨 칠하기 끄기" else "🎨 기념 탑 칠하기"
+	paintToggle.BackgroundColor3 = if on then Widgets.ORANGE else Widgets.PURPLE
+end
+
+local function paintAt(screen: Vector2)
+	local m = memorialFolder()
+	if not m or os.clock() - lastSent < D.PAINT_COOLDOWN then
+		return
+	end
+	local cam = workspace.CurrentCamera
+	local ray = cam:ViewportPointToRay(screen.X, screen.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { m }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 400, params)
+	local idx = hit and hit.Instance:GetAttribute("I")
+	if typeof(idx) == "number" then
+		lastSent = os.clock()
+		Net.event("PaintTower"):FireServer(idx, paintColor)
+	end
+end
+
+local function mountPaint(playerGui: Instance)
+	paintGui = Instance.new("ScreenGui")
+	paintGui.Name = "MemorialPaint"
+	paintGui.ResetOnSpawn = false
+	paintGui.DisplayOrder = 4
+	paintGui.Enabled = false
+	local root = Widgets.scaleRoot(paintGui)
+	paintToggle = Widgets.button(root, "🎨 기념 탑 칠하기", Widgets.PURPLE, UDim2.fromOffset(190, 44), UDim2.new(0.5, -95, 1, -150), 17)
+	paintToggle.Activated:Connect(function()
+		setPaintOn(not paintOn)
+	end)
+	swatchRow = Instance.new("Frame")
+	swatchRow.AnchorPoint = Vector2.new(0.5, 1)
+	swatchRow.Position = UDim2.new(0.5, 0, 1, -158)
+	swatchRow.Size = UDim2.fromOffset(#D.PAINT_COLORS * 38 + 8, 46)
+	swatchRow.BackgroundColor3 = Widgets.PANEL
+	swatchRow.BackgroundTransparency = 0.2
+	swatchRow.Visible = false
+	swatchRow.Parent = root
+	Widgets.corner(swatchRow, 10)
+	local swatches: { TextButton } = {}
+	for i, hex in D.PAINT_COLORS do
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromOffset(32, 32)
+		b.Position = UDim2.fromOffset(8 + (i - 1) * 38, 7)
+		b.BackgroundColor3 = Color3.fromHex(hex)
+		b.Text = ""
+		b.AutoButtonColor = true
+		b.Parent = swatchRow
+		Widgets.corner(b, 8)
+		swatches[i] = b
+		b.Activated:Connect(function()
+			paintColor = i
+			for j, o in swatches do
+				Widgets.highlight(o, j == i, 3)
+			end
+		end)
+	end
+	Widgets.highlight(swatches[paintColor], true, 3)
+	paintGui.Parent = playerGui
+
+	-- 누르기·끌기 (UI 를 누른 것은 빼고). 휴대폰은 한 번 누를 때마다 한 칸
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or not paintOn or not paintGui.Enabled then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			holding = input.UserInputType == Enum.UserInputType.MouseButton1
+			lastSent = 0
+			paintAt(Vector2.new(input.Position.X, input.Position.Y))
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if holding and paintOn and input.UserInputType == Enum.UserInputType.MouseMovement then
+			paintAt(Vector2.new(input.Position.X, input.Position.Y))
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			holding = false
+		end
+	end)
+	-- 기념 탑 가까이 걸어서 왔을 때만 단추를 보인다 (비행 중에는 숨김)
+	task.spawn(function()
+		while true do
+			task.wait(0.3)
+			local char = Players.LocalPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local near = false
+			if hrp and memorialFolder() and not (FlightController and FlightController:IsFlying()) then
+				local d = hrp.Position - D.MEMORIAL_ORIGIN
+				near = Vector2.new(d.X, d.Z).Magnitude < D.PAINT_RANGE - 20
+			end
+			if paintGui.Enabled ~= near then
+				paintGui.Enabled = near
+				if not near then
+					setPaintOn(false)
+					holding = false
+				end
+			end
+		end
+	end)
+end
+
 function DonationController:Start()
 	if getPlaceKind() ~= "hub" then
 		return
 	end
 	mount(Players.LocalPlayer:WaitForChild("PlayerGui"))
+	mountPaint(Players.LocalPlayer:WaitForChild("PlayerGui"))
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
 		if prompt.Name == "DonatePrompt" then
 			if gui.Enabled then

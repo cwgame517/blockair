@@ -30,13 +30,14 @@ local DataService: any
 local ProgressService: any
 local EditorService: any
 
-type History = { total: number, qualified: number, pool: number, name: string }
-type State = { stage: number, points: number, qualified: number, history: { [string]: History } }
+type History = { total: number, qualified: number, pool: number, name: string, donors: number? }
+type State = { stage: number, points: number, qualified: number, donors: number, history: { [string]: History } }
+type Pending = { points: number, qualified: number, donors: number }
 
 local store: DataStore? = nil
 local memState: State? = nil -- 저장소를 못 쓸 때
 local gstate: State? = nil -- 마지막으로 알게 된 공용 진행도
-local pending: { [number]: { points: number, qualified: number } } = {} -- [단계] = 아직 공용에 안 더한 기부
+local pending: { [number]: Pending } = {} -- [단계] = 아직 공용에 안 더한 기부
 local dirtyTop: { [number]: { stage: number, points: number } } = {} -- [UserId] = 순위에 적을 내 점수
 local top: { { name: string, points: number } } = {}
 local names: { [number]: string } = {}
@@ -53,6 +54,22 @@ local signGui: { title: TextLabel, progress: TextLabel, pool: TextLabel, list: T
 local farLabel: TextLabel? = nil
 local barFill: Frame? = nil
 
+-- 기념 탑 (donate1-6): 바로 전에 완성한 탑. 하양 + 모두가 칠한 색
+local memModel: Model? = nil
+local memVoxels: { BasePart } = {}
+local memStage = -1 -- 지금 세워 둔 기념 탑의 단계 (0 = 아직 완성한 탑 없음)
+local paints: { [number]: number } = {} -- [칸 번호] = 색 번호 (Donation.PAINT_COLORS)
+local pendingPaint: { [number]: number } = {} -- 아직 공용 저장소에 안 쓴 색칠
+local paintFlushing = false
+local lastPaint: { [Player]: number } = {}
+local memPaintMem: { [number]: { [string]: number } } = {} -- 저장소가 없을 때 (Studio)
+local bannerGui: { title: TextLabel, names: TextLabel, foot: TextLabel }? = nil
+local lastTopNames: { string } = {} -- 저장소가 없을 때 (Studio): 끝난 단계의 순위 이름
+local paintColors: { Color3 } = {}
+for _, hex in D.PAINT_COLORS do
+	table.insert(paintColors, Color3.fromHex(hex))
+end
+
 local function comma(n: number): string
 	local s = tostring(math.floor(n))
 	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
@@ -60,7 +77,7 @@ local function comma(n: number): string
 end
 
 local function newState(): State
-	return { stage = 1, points = 0, qualified = 0, history = {} }
+	return { stage = 1, points = 0, qualified = 0, donors = 0, history = {} }
 end
 
 local function normalize(old: any): State
@@ -69,6 +86,7 @@ local function normalize(old: any): State
 	end
 	old.points = tonumber(old.points) or 0
 	old.qualified = tonumber(old.qualified) or 0
+	old.donors = tonumber(old.donors) or 0
 	if type(old.history) ~= "table" then
 		old.history = {}
 	end
@@ -321,12 +339,8 @@ local function updateFill()
 	end
 end
 
-local function buildShape(stage: number)
-	if model then
-		model:Destroy()
-	end
-	table.clear(voxels)
-	filled = 0
+-- 모양의 칸 목록 (같은 자리 중복 제거 + 아래부터 정렬). 칸 번호 = 이 목록의 순서 (색칠 기록의 열쇠)
+local function cellsOf(stage: number): { Cell }
 	local def = D.stage(stage)
 	local raw = (SHAPES[def.shape] or lighthouse)()
 	-- 같은 자리에 두 번 들어간 칸은 하나만 (탑과 벽이 겹치는 모서리 등). 뒤에 넣은 것(꾸밈색)이 이긴다
@@ -343,28 +357,12 @@ local function buildShape(stage: number)
 		end
 	end
 	sortCells(cells)
-	local m = Instance.new("Model")
-	m.Name = "DonationTower"
+	return cells
+end
+
+-- 탑 꼭대기 위에 멀리서도 보이는 글자 (+ 진행 막대)
+local function topLabel(m: Model, origin: Vector3, topY: number, withBar: boolean): (TextLabel, Frame?)
 	local V = D.VOXEL
-	for i, c in cells do
-		local p = Instance.new("Part")
-		p.Name = "V"
-		p.Size = Vector3.one * V
-		p.Position = D.ORIGIN + Vector3.new(c.x * V, c.y * V + V / 2, c.z * V)
-		p.Anchored = true
-		p.CastShadow = false
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		p:SetAttribute("Fill", if c.accent then def.accent else def.color)
-		paintVoxel(p, false)
-		p.Parent = m
-		voxels[i] = p
-	end
-	-- 멀리서도 보이는 진행도 표시 (꼭대기 위)
-	local topY = 0
-	for _, c in cells do
-		topY = math.max(topY, c.y)
-	end
 	local anchor = Instance.new("Part")
 	anchor.Name = "Label"
 	anchor.Size = Vector3.one
@@ -372,11 +370,10 @@ local function buildShape(stage: number)
 	anchor.Anchored = true
 	anchor.CanCollide = false
 	anchor.CanQuery = false
-	anchor.Position = D.ORIGIN + Vector3.new(0, (topY + 3) * V, 0)
+	anchor.Position = origin + Vector3.new(0, (topY + 3) * V, 0)
 	anchor.Parent = m
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(300, 54)
-	bb.AlwaysOnTop = false
 	bb.MaxDistance = 1500
 	bb.LightInfluence = 0
 	bb.Parent = anchor
@@ -388,7 +385,9 @@ local function buildShape(stage: number)
 	t.TextColor3 = Color3.fromRGB(255, 220, 90)
 	t.TextStrokeTransparency = 0.2
 	t.Parent = bb
-	farLabel = t
+	if not withBar then
+		return t, nil
+	end
 	local back = Instance.new("Frame")
 	back.Position = UDim2.fromOffset(20, 38)
 	back.Size = UDim2.new(1, -40, 0, 12)
@@ -400,11 +399,104 @@ local function buildShape(stage: number)
 	fill.BackgroundColor3 = Color3.fromRGB(110, 220, 120)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
+	return t, fill
+end
+
+-- 칸 하나 = 부품 하나. 기념 탑은 색칠할 수 있게 칸 번호(I)를 붙인다
+local function voxelPart(origin: Vector3, c: Cell, i: number): Part
+	local V = D.VOXEL
+	local p = Instance.new("Part")
+	p.Name = "V"
+	p.Size = Vector3.one * V
+	p.Position = origin + Vector3.new(c.x * V, c.y * V + V / 2, c.z * V)
+	p.Anchored = true
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p:SetAttribute("I", i)
+	return p
+end
+
+local function maxY(cells: { Cell }): number
+	local topY = 0
+	for _, c in cells do
+		topY = math.max(topY, c.y)
+	end
+	return topY
+end
+
+-- 짓는 탑: 반투명 칸이 점수만큼 아래부터 진짜 색으로
+local function buildShape(stage: number)
+	if model then
+		model:Destroy()
+	end
+	table.clear(voxels)
+	filled = 0
+	local def = D.stage(stage)
+	local cells = cellsOf(stage)
+	local m = Instance.new("Model")
+	m.Name = "DonationTower"
+	for i, c in cells do
+		local p = voxelPart(D.BUILD_ORIGIN, c, i)
+		p:SetAttribute("Fill", if c.accent then def.accent else def.color)
+		paintVoxel(p, false)
+		p.Parent = m
+		voxels[i] = p
+	end
+	local t, fill = topLabel(m, D.BUILD_ORIGIN, maxY(cells), true)
+	farLabel = t
 	barFill = fill
 	m.Parent = folder
 	model = m
 	builtStage = stage
 	updateFill()
+end
+
+-- 기념 탑 ------------------------------------------------------------------------------------------
+local refreshBanner: () -> () -- 아래에서 채움 (이름 읽기가 뒤에 있어서)
+local loadPaint: () -> ()
+
+local function paintColor(ci: number?): Color3
+	return if ci and paintColors[ci] then paintColors[ci] else D.MEMORIAL_COLOR
+end
+
+local function applyPaint(idx: number, ci: number?)
+	local p = memVoxels[idx]
+	if p then
+		p.Color = paintColor(ci)
+	end
+end
+
+-- 바로 전에 완성한 탑을 하얗게 세운다 (stage 0 = 아직 없음: 빈 받침 + 현수막 안내)
+local function buildMemorial(stage: number)
+	if memModel then
+		memModel:Destroy()
+		memModel = nil
+	end
+	table.clear(memVoxels)
+	table.clear(paints)
+	table.clear(pendingPaint)
+	memStage = stage
+	if stage >= 1 then
+		local def = D.stage(stage)
+		local cells = cellsOf(stage)
+		local m = Instance.new("Model")
+		m.Name = "Memorial"
+		for i, c in cells do
+			local p = voxelPart(D.MEMORIAL_ORIGIN, c, i)
+			p.Color = D.MEMORIAL_COLOR
+			p.Material = Enum.Material.SmoothPlastic
+			p.Parent = m
+			memVoxels[i] = p
+		end
+		local t = topLabel(m, D.MEMORIAL_ORIGIN, maxY(cells), false)
+		t.Text = `기념 탑 · {def.name} 완성!`
+		t.TextColor3 = Color3.new(1, 1, 1)
+		m.Parent = folder
+		memModel = m
+		task.spawn(loadPaint)
+	end
+	task.spawn(refreshBanner)
 end
 
 -- 단계가 끝났을 때 꼭대기에서 반짝이 (모두에게 보임)
@@ -415,7 +507,7 @@ local function celebrateFx()
 	p.CanQuery = false
 	p.Transparency = 1
 	p.Size = Vector3.one
-	p.Position = D.ORIGIN + Vector3.new(0, 30 * D.VOXEL, 0)
+	p.Position = D.BUILD_ORIGIN + Vector3.new(0, 30 * D.VOXEL, 0)
 	p.Parent = workspace
 	local e = Instance.new("ParticleEmitter")
 	e.Color = ColorSequence.new(Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 120, 200))
@@ -510,6 +602,54 @@ local function makeKioskAndSign()
 		l.Parent = sg
 		return l
 	end
+	-- 기념 탑 현수막 (donate1-6): 기둥 두 개 사이에 걸린 큰 천
+	local cloth = Instance.new("Part")
+	cloth.Name = "MemorialBanner"
+	cloth.Size = Vector3.new(44, 24, 0.4)
+	cloth.CFrame = CFrame.lookAt(D.BANNER + Vector3.new(0, 18, 0), D.BANNER + Vector3.new(30, 18, 0))
+	cloth.Anchored = true
+	cloth.Color = Color3.fromRGB(150, 30, 40)
+	cloth.Material = Enum.Material.Fabric
+	cloth.Parent = folder
+	for _, dz in { -23, 23 } do
+		local pole = Instance.new("Part")
+		pole.Size = Vector3.new(1.2, 32, 1.2)
+		pole.CFrame = cloth.CFrame * CFrame.new(dz, -2, 0)
+		pole.Anchored = true
+		pole.Color = Color3.fromRGB(220, 190, 90)
+		pole.Material = Enum.Material.Metal
+		pole.Parent = folder
+	end
+	local bg = Instance.new("SurfaceGui")
+	bg.Face = Enum.NormalId.Front
+	bg.CanvasSize = Vector2.new(880, 480)
+	bg.LightInfluence = 0
+	bg.Parent = cloth
+	local function blab(y: number, h: number, size: number, color: Color3): TextLabel
+		local l = Instance.new("TextLabel")
+		l.Position = UDim2.fromOffset(30, y)
+		l.Size = UDim2.new(1, -60, 0, h)
+		l.BackgroundTransparency = 1
+		l.Font = Enum.Font.GothamBold
+		l.TextSize = size
+		l.TextColor3 = color
+		l.TextWrapped = true
+		l.Parent = bg
+		return l
+	end
+	local namesLabel = blab(84, 300, 24, Color3.new(1, 1, 1))
+	namesLabel.TextYAlignment = Enum.TextYAlignment.Top
+	local fit = Instance.new("UITextSizeConstraint")
+	fit.MaxTextSize = 30
+	fit.MinTextSize = 12
+	fit.Parent = namesLabel
+	namesLabel.TextScaled = true
+	bannerGui = {
+		title = blab(16, 56, 36, Color3.fromRGB(255, 225, 120)),
+		names = namesLabel,
+		foot = blab(396, 70, 22, Color3.fromRGB(255, 235, 200)),
+	}
+
 	signGui = {
 		title = lab(14, 44, 34, Color3.fromRGB(255, 220, 90)),
 		progress = lab(62, 32, 26, Color3.new(1, 1, 1)),
@@ -586,6 +726,10 @@ local function applyState(s: State)
 		local doneName = D.stage(prev).name
 		local nextName = D.stage(s.stage).name
 		print(`[Donation] {prev}단계 {doneName} 완성! → {s.stage}단계 {nextName}`)
+		lastTopNames = {}
+		for _, t in top do
+			table.insert(lastTopNames, t.name)
+		end
 		table.clear(top)
 		celebrateFx()
 		for _, p in Players:GetPlayers() do
@@ -601,30 +745,36 @@ local function applyState(s: State)
 	else
 		updateFill()
 	end
+	if memStage ~= s.stage - 1 then
+		buildMemorial(s.stage - 1) -- 짓던 탑이 다 차면 그 탑이 새 기념 탑 (전 기념 탑은 사라짐)
+	end
 	pushAll()
 end
 
 -- 모아 둔 기부를 공용 진행도에 더하는 바꾸기 (UpdateAsync 가 여러 번 불러도 같은 결과가 나게 send 는 안 바꾼다)
-local function transform(old: any, send: { [number]: { points: number, qualified: number } }): State
+local function transform(old: any, send: { [number]: Pending }): State
 	local s = normalize(old)
 	for stageNum, p in send do
 		if stageNum == s.stage then
 			s.points += p.points
 			s.qualified += p.qualified
+			s.donors += p.donors
 		else
 			local h = s.history[tostring(stageNum)]
 			if h then -- 다른 서버가 먼저 끝낸 단계에 늦게 도착한 기부
 				h.total += p.points
 				h.qualified += p.qualified
+				h.donors = (h.donors or 0) + p.donors
 			end
 		end
 	end
 	local def = D.stage(s.stage)
 	if s.points >= def.target then
-		s.history[tostring(s.stage)] = { total = s.points, qualified = s.qualified, pool = def.pool, name = def.name }
+		s.history[tostring(s.stage)] = { total = s.points, qualified = s.qualified, pool = def.pool, name = def.name, donors = s.donors }
 		s.stage += 1
 		s.points = 0
 		s.qualified = 0
+		s.donors = 0
 		for k in s.history do
 			local n = tonumber(k)
 			if n and n < s.stage - HISTORY_KEEP then
@@ -677,9 +827,10 @@ local function flush()
 	else
 		-- 실패: 다음 번에 같이 보낸다
 		for stageNum, p in send do
-			local q = pending[stageNum] or { points = 0, qualified = 0 }
+			local q = pending[stageNum] or { points = 0, qualified = 0, donors = 0 }
 			q.points += p.points
 			q.qualified += p.qualified
+			q.donors += p.donors
 			pending[stageNum] = q
 		end
 	end
@@ -768,6 +919,175 @@ local function refreshTop()
 		top = list
 		updateFill()
 	end
+end
+
+-- 기념 탑 현수막: 만든 사람들 이름 (기부 점수 순 BANNER_NAMES 명) + 다음 탑 안내
+refreshBanner = function()
+	local b = bannerGui
+	if not b or not gstate then
+		return
+	end
+	local stage = memStage
+	local nextName = D.stage(gstate.stage).name
+	if stage < 1 then
+		b.title.Text = "첫 번째 기부 탑을 함께 지어요!"
+		b.names.Text = "탑이 완성되면 여기에 만든 사람들의 이름이 크게 걸려요."
+		b.foot.Text = `지금 옆에서 「{nextName}」을 짓고 있어요. 블록을 기부하고 이름을 남겨 주세요!`
+		return
+	end
+	local h = gstate.history[tostring(stage)]
+	local list: { string } = {}
+	if store then
+		local ok, page = pcall(function()
+			return DataStoreService:GetOrderedDataStore(`DonationTop_s{stage}`):GetSortedAsync(false, D.BANNER_NAMES):GetCurrentPage()
+		end)
+		if ok then
+			local ids = {}
+			for _, item in page do
+				table.insert(ids, tonumber(item.key) or 0)
+			end
+			fillNames(ids)
+			for _, item in page do
+				table.insert(list, names[tonumber(item.key) or 0] or item.key)
+			end
+		end
+	else
+		list = table.clone(lastTopNames)
+	end
+	if memStage ~= stage then
+		return
+	end
+	local count = math.max(h and h.donors or 0, #list)
+	b.title.Text = `「{D.stage(stage).name}」을 함께 만든 {comma(count)}명, 고맙습니다!`
+	local more = if count > #list then `\n외 {comma(count - #list)}명` else ""
+	b.names.Text = (if #list > 0 then table.concat(list, "   ") else "") .. more
+	b.foot.Text = `다음 탑 「{nextName}」이 옆에서 지어지고 있어요. 다 지으면 이 탑은 새 탑에게 자리를 내줘요. 많이 기대해 주세요!`
+end
+
+local function paintKey(stage: number): string
+	return `paint_s{stage}`
+end
+
+local function applyAllPaint(t: { [string]: number })
+	for k, ci in t do
+		local idx = tonumber(k)
+		if idx and pendingPaint[idx] == nil then
+			paints[idx] = ci
+			applyPaint(idx, ci)
+		end
+	end
+end
+
+loadPaint = function()
+	local stage = memStage
+	if stage < 1 then
+		return
+	end
+	local t: { [string]: number } = {}
+	if store then
+		local ok, v = pcall(function()
+			return (store :: DataStore):GetAsync(paintKey(stage))
+		end)
+		if ok and type(v) == "table" then
+			t = v
+		end
+	else
+		t = memPaintMem[stage] or {}
+	end
+	if memStage == stage then
+		applyAllPaint(t)
+	end
+end
+
+-- 이 서버에서 칠한 것을 공용에 더하고, 다른 서버가 칠한 것을 받아 온다
+local function flushPaint()
+	local stage = memStage
+	if paintFlushing or stage < 1 then
+		return
+	end
+	if next(pendingPaint) == nil then
+		loadPaint()
+		return
+	end
+	paintFlushing = true
+	local send = pendingPaint
+	pendingPaint = {}
+	local merged: { [string]: number }? = nil
+	local function merge(old: any): { [string]: number }
+		local t = if type(old) == "table" then old else {}
+		for idx, ci in send do
+			t[tostring(idx)] = ci
+		end
+		return t
+	end
+	if store then
+		local ok, err = pcall(function()
+			merged = (store :: DataStore):UpdateAsync(paintKey(stage), merge)
+		end)
+		if not ok then
+			warn(`[Donation] 색칠 저장 실패 (다음에 다시): {err}`)
+			for idx, ci in send do
+				if pendingPaint[idx] == nil then
+					pendingPaint[idx] = ci
+				end
+			end
+		end
+	else
+		memPaintMem[stage] = merge(memPaintMem[stage])
+		merged = memPaintMem[stage]
+	end
+	paintFlushing = false
+	if merged and memStage == stage then
+		applyAllPaint(merged :: { [string]: number })
+	end
+end
+
+local function onPaint(player: Player, idx: any, ci: any)
+	if typeof(idx) ~= "number" or typeof(ci) ~= "number" then
+		return
+	end
+	idx, ci = math.floor(idx), math.floor(ci)
+	local p = memVoxels[idx]
+	if not p or not paintColors[ci] then
+		return
+	end
+	local now = os.clock()
+	if now - (lastPaint[player] or 0) < D.PAINT_COOLDOWN - 0.03 then
+		return
+	end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or (root.Position - p.Position).Magnitude > D.PAINT_RANGE then
+		return
+	end
+	lastPaint[player] = now
+	if paints[idx] == ci then
+		return
+	end
+	paints[idx] = ci
+	pendingPaint[idx] = ci
+	applyPaint(idx, ci)
+end
+
+-- 게임 주인 /clearpaint: 기념 탑 색칠을 모두 지움 (보기 안 좋은 그림이 생겼을 때)
+local function clearPaint()
+	local stage = memStage
+	if stage < 1 then
+		return
+	end
+	table.clear(pendingPaint)
+	table.clear(paints)
+	for i in memVoxels do
+		applyPaint(i, nil)
+	end
+	if store then
+		pcall(function()
+			(store :: DataStore):SetAsync(paintKey(stage), {})
+		end)
+	else
+		memPaintMem[stage] = {}
+	end
+	print(`[Donation] 기념 탑 {stage}단계 색칠을 모두 지웠어요`)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -859,10 +1179,14 @@ local function donate(player: Player, arg: any): any
 		return { ok = false, msg = "기부할 블록이 없어요", state = snapshot(player) }
 	end
 	local before = d.blocks
+	local firstTime = d.points <= 0
 	d.blocks += gaveBlocks
 	d.points += gavePoints
-	local p = pending[stage] or { points = 0, qualified = 0 }
+	local p = pending[stage] or { points = 0, qualified = 0, donors = 0 }
 	p.points += gavePoints
+	if firstTime then
+		p.donors += 1
+	end
 	if before < D.MIN_BLOCKS and d.blocks >= D.MIN_BLOCKS then
 		p.qualified += 1
 	end
@@ -892,10 +1216,14 @@ function DonationService:DevDonate(player: Player, n: number?)
 	local amount = n or (D.stage(stage).target - livePoints())
 	amount = math.max(1, math.floor(amount))
 	local before = d.blocks
+	local firstTime = d.points <= 0
 	d.points += amount
 	d.blocks += math.max(D.MIN_BLOCKS, 1)
-	local p = pending[stage] or { points = 0, qualified = 0 }
+	local p = pending[stage] or { points = 0, qualified = 0, donors = 0 }
 	p.points += amount
+	if firstTime then
+		p.donors += 1
+	end
 	if before < D.MIN_BLOCKS and d.blocks >= D.MIN_BLOCKS then
 		p.qualified += 1
 	end
@@ -945,6 +1273,18 @@ function DonationService:Start()
 		return snapshot(player)
 	end
 	Net.func("Donate").OnServerInvoke = donate
+	Net.event("PaintTower").OnServerEvent:Connect(onPaint)
+	local function hookChat(player: Player)
+		player.Chatted:Connect(function(msg)
+			if msg == "/clearpaint" and (RunService:IsStudio() or player.UserId == game.CreatorId) then
+				task.spawn(clearPaint)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(hookChat)
+	for _, p in Players:GetPlayers() do
+		hookChat(p)
+	end
 	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
 		while player.Parent and not gstate do
 			task.wait(1)
@@ -961,9 +1301,11 @@ function DonationService:Start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		lastRequest[player] = nil
+		lastPaint[player] = nil
 	end)
 	game:BindToClose(function()
 		flush()
+		flushPaint()
 	end)
 
 	task.spawn(function()
@@ -974,12 +1316,14 @@ function DonationService:Start()
 			else
 				read()
 			end
+			flushPaint() -- 기념 탑 색칠 주고받기
 		end
 	end)
 	task.spawn(function()
 		while true do
 			task.wait(D.TOP_REFRESH)
 			refreshTop()
+			refreshBanner()
 		end
 	end)
 end

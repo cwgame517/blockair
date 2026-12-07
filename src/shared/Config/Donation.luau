@@ -27,11 +27,26 @@ Donation.TOP_REFRESH = 60 -- 기부 순위 팻말 다시 읽기
 Donation.TOP_N = 5 -- 팻말에 올리는 이름 수
 Donation.REQUEST_COOLDOWN = 0.3
 
--- 구조물 자리: 공항 섬 서쪽 (활주로 x -90 보다 더 서쪽, 섬 끝 x -220)
-Donation.ORIGIN = Vector3.new(-165, 0, -40) -- 구조물 바닥 가운데 (섬 바닥 높이 0). 가장 넓은 모양(비행기 날개)이 x -201..-129
-Donation.VOXEL = 3 -- 구조물 블록 한 칸 크기 (스터드)
-Donation.KIOSK = Vector3.new(-118, 0, -10) -- 기부함 (E = 기부 창)
-Donation.SIGN = Vector3.new(-118, 0, -72) -- 기부 순위 팻말 (동쪽 활주로 쪽을 봄)
+-- 탑 2개 (donate1-6): 공항 섬 서쪽 (활주로 x -90 보다 더 서쪽, 섬 끝 x -220)
+--   짓는 탑: 지금 모두가 블록을 모으는 탑. 다 차면 기념 탑이 되고, 그 자리에 다음 모양이 새로 생긴다
+--   기념 탑: 바로 전에 완성한 탑. 하얗게 서 있고 누구나 색을 칠할 수 있다(모든 서버 공용).
+--            옆 현수막에 만든 사람들 이름. 다음 탑이 완성되면 사라지고 새 기념 탑으로 바뀐다
+Donation.BUILD_ORIGIN = Vector3.new(-165, 0, -110) -- 짓는 탑 바닥 가운데. 가장 넓은 모양(비행기 날개)이 x -201..-129
+Donation.MEMORIAL_ORIGIN = Vector3.new(-165, 0, 60) -- 기념 탑 바닥 가운데
+Donation.VOXEL = 3 -- 탑 블록 한 칸 크기 (스터드)
+Donation.KIOSK = Vector3.new(-118, 0, -80) -- 기부함 (E = 기부 창)
+Donation.SIGN = Vector3.new(-118, 0, -140) -- 기부 순위 팻말 (동쪽 활주로 쪽을 봄)
+Donation.BANNER = Vector3.new(-114, 0, 60) -- 기념 탑 현수막 (만든 사람들 이름)
+Donation.BANNER_NAMES = 40 -- 현수막에 올리는 이름 수 (기부 점수 순, 나머지는 "외 n명")
+
+-- 기념 탑 색칠 (낙서 대신 색만: 글자는 로블록스 필터를 거쳐야 해서 쓰지 않는다)
+Donation.MEMORIAL_COLOR = Color3.fromRGB(245, 245, 240) -- 완성된 탑의 처음 색 (하양)
+Donation.PAINT_COLORS = {
+	"#F5F5F0", "#2B2B30", "#E04848", "#F28C28", "#F2C230", "#7BC043",
+	"#2E9E5B", "#3DC6D9", "#3D7FD9", "#6A4FD9", "#D94FB0", "#8B5A2B",
+}
+Donation.PAINT_COOLDOWN = 0.15 -- 한 사람이 칸 하나를 칠하는 간격 (초)
+Donation.PAINT_RANGE = 110 -- 캐릭터(또는 비행기)가 이 거리 안에 있어야 칠할 수 있음 (스터드)
 Donation.STORE = "Donation_v1"
 
 function Donation.points(tier: number): number
