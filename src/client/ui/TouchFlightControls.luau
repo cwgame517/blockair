@@ -127,8 +127,10 @@ function TouchFlightControls.Mount(playerGui: Instance)
 	local exit = Instance.new("TextButton")
 	exit.Name = "Exit"
 	exit.Size = UDim2.fromOffset(110, 40)
-	exit.AnchorPoint = Vector2.new(0.5, 0)
-	exit.Position = UDim2.new(0.5, 0, 0, 190) -- 위쪽 레벨·화물·HP 표시 아래
+	-- donate1-12: 위 가운데는 안내 상자와 겹쳐서 왼쪽 「? 조작법」 단추 바로 아래로
+	exit.Size = UDim2.fromOffset(96, 40)
+	exit.AnchorPoint = Vector2.new(0, 0)
+	exit.Position = UDim2.new(0, 10, 0.5, -70)
 	exit.BackgroundColor3 = Color3.fromRGB(200, 70, 70)
 	exit.Font = Widgets.FONT
 	exit.TextSize = 18
