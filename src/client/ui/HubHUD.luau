@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 
 local Widgets = require(script.Parent.components.Widgets)
 local IslandPicker = require(script.Parent.IslandPicker)
+local RoomList = require(script.Parent.RoomList)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local HubHUD = {}
@@ -136,8 +137,9 @@ function HubHUD.Mount(playerGui: Instance)
 	end)
 	named.sortie = button(buttons, "출격", Widgets.ORANGE, 4)
 	named.sortie.Activated:Connect(function()
-		if IslandPicker.IsOpen() then
+		if IslandPicker.IsOpen() or RoomList.IsOpen() then
 			IslandPicker.Close()
+			RoomList.Close()
 			return
 		end
 		modePanel.Visible = not modePanel.Visible
@@ -202,11 +204,14 @@ function HubHUD.Mount(playerGui: Instance)
 		b.Activated:Connect(function()
 			modePanel.Visible = false
 			-- 협동 (레벨 3부터): 섬 그림 카드로 갈 섬을 고른다. 첫 섬(레벨 2 이하)은 바로 출발
+			-- donate1-18: 먼저 열린 협동 섬 목록 → 「새 섬 만들기」면 섬 고르기 카드
 			if mode == "coop" and not Config.Beginner.needs(myLevel, myBeginner) then
-				IslandPicker.Open(myLevel, function(theme: string)
-					if sortieCallback then
-						sortieCallback("coop", theme)
-					end
+				RoomList.Open(myLevel, function()
+					IslandPicker.Open(myLevel, function(theme: string)
+						if sortieCallback then
+							sortieCallback("coop", theme)
+						end
+					end)
 				end)
 				return
 			end
@@ -215,11 +220,12 @@ function HubHUD.Mount(playerGui: Instance)
 			end
 		end)
 	end
-	modeButton("협동", "몹을 함께 물리치고 블록 캐기\n격추돼도 화물 그대로", Color3.fromRGB(70, 150, 230), 14, "coop")
+	modeButton("협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기", Color3.fromRGB(70, 150, 230), 14, "coop")
 	modeButton("서바이벌", "10분 개인전 · 순위 XP 최대 2배\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
 	IslandPicker.Mount(playerGui)
+	RoomList.Mount(playerGui)
 	HubHUD.HookHighlight()
 end
 
@@ -284,6 +290,7 @@ local function refreshButtons()
 	if not buttons.Visible then
 		modePanel.Visible = false
 		IslandPicker.Close()
+		RoomList.Close()
 	end
 end
 
@@ -313,7 +320,7 @@ local function comma(n: number): string
 	return (out:gsub("^,", ""))
 end
 
-local COOP_TEXT = { "협동", "몹을 함께 물리치고 블록 캐기\n격추돼도 화물 그대로" }
+local COOP_TEXT = { "협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기" }
 local FIRST_TEXT = { "첫 섬", "혼자 연습하는 섬 · 친구는 같이 가요\n첫 섬을 마치면 협동 섬이 열려요" }
 
 function HubHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number, beginner: number? })

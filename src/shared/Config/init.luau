@@ -14,6 +14,7 @@ return {
 	Modes = require(script.Modes),
 	Islands = require(script.Islands),
 	Themes = require(script.Themes),
+	Rooms = require(script.Rooms),
 	BlockLooks = require(script.BlockLooks),
 	Mining = require(script.Mining),
 	Places = require(script.Places),

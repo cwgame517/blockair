@@ -42,6 +42,11 @@ function MissionService:Target(): number
 	return targetOverride or (perPlayer * math.max(peak, 1))
 end
 
+-- 방 목록용 (donate1-18): 지금 단계와 진행도
+function MissionService:Info(): { phase: string, total: number, target: number }
+	return { phase = phase, total = total, target = MissionService:Target() }
+end
+
 local function need(): number
 	return math.max(1, math.ceil(MissionService:Target() * M.MIN_SHARE))
 end

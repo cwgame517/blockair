@@ -47,6 +47,7 @@ local EVENTS = {
 	"Donation", -- 서버 → 클라 (허브, donate1): 기부 구조물 ("state", 요약) | ("stage", 끝난 단계 이름, 다음 단계 이름) | ("reward", 코인, 단계 이름)
 	"PaintTower", -- 클라 → 서버 (허브, donate1-6): 완성 건물 칸 칠하기 (단계, 칸 번호, 색 번호)
 	"BeginnerReply", -- 클라 → 서버 (허브): 첫 섬 초대 대답 (초대한 UserId, 같이 가기 true/false)
+	"JoinRoom", -- 클라 → 서버 (허브, donate1-18): 목록의 협동 섬에 들어가기 (방 id)
 }
 
 local FUNCTIONS = {
@@ -63,6 +64,7 @@ local FUNCTIONS = {
 	"EditPlane", -- 클라 → 서버 (허브): 비행기 고치기 { op = "cell"|"fill"|"add"|"remove"|"shape"|"paintCell"|"frame"|"catalog"|"community"|"submit"|"auto"|"clear"|"color"|"weapon"|"parts"|"slot", ... } → { ok, msg, warn, state }
 	"GetDonation", -- 클라 → 서버 (허브, donate1): 기부 창 상태 { stage, name, points, target, pool, mine, myBlocks, estimate, top, blocks }
 	"Donate", -- 클라 → 서버 (허브, donate1): 블록 기부 (블록 번호 | "common"(흔한 블록 모두) | "all") → { ok, blocks, points, state }
+	"ListRooms", -- 클라 → 서버 (허브, donate1-18): 열린 협동 섬 목록 → { rooms = { id, theme, players, max, host, pct }, studio }
 	"GetCommunity", -- 클라 → 서버 (허브): 유저 비행기 목록 { list = { id, name, ownerName, design, cells, className, price, owned, mine }, submitWait(초) }
 }
 

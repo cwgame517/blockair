@@ -33,6 +33,7 @@ local MatchService = {}
 
 local TravelService: any
 local DataService: any
+local RoomService: any
 local last: { [Player]: number } = {}
 local queue: { Player } = {}
 local queuedAt: { [Player]: number } = {}
@@ -468,7 +469,10 @@ local function onSortie(player: Player, mode: any, theme: any)
 			local t = checkTheme(player, data, theme)
 			if t then
 				rememberStudioMode({ player }, "coop")
-				TravelService:Send(player, "island", { mode = "coop", theme = t })
+				-- donate1-18: 새 협동 섬은 방 목록에 올려 다른 사람도 들어올 수 있게. 안 되면 예전처럼 혼자 섬
+				if not (RoomService and RoomService:Create(player, t)) then
+					TravelService:Send(player, "island", { mode = "coop", theme = t })
+				end
 			end
 		end
 	end
@@ -491,6 +495,7 @@ end
 function MatchService:Init(services)
 	TravelService = services.TravelService
 	DataService = services.DataService
+	RoomService = services.RoomService
 end
 
 function MatchService:Start()
