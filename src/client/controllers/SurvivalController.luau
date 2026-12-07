@@ -158,6 +158,19 @@ local function mount()
 	board.AnchorPoint = Vector2.new(0.5, 0.5)
 	board.Position = UDim2.fromScale(0.5, 0.5)
 	board.Size = UDim2.new(1, -32, 0, 400)
+	do -- donate1-16: 휴대폰 가로 화면 높이에 맞춰 줄임
+		local fit = Instance.new("UIScale")
+		fit.Parent = board
+		local function refit()
+			local cam = workspace.CurrentCamera
+			local h = if cam then cam.ViewportSize.Y else 800
+			fit.Scale = math.clamp((h - 60) / 400, 0.55, 1)
+		end
+		refit()
+		if workspace.CurrentCamera then
+			workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refit)
+		end
+	end
 	board.BackgroundColor3 = Widgets.PANEL
 	board.Visible = false
 	board.Parent = gui

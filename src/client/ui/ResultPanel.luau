@@ -32,6 +32,18 @@ function ResultPanel.Mount(playerGui: Instance)
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = Vector2.new(400, 380)
 	limit.Parent = win
+	-- donate1-16: 휴대폰 가로 화면(높이 약 390)에서 위아래가 잘려서, 화면 높이에 맞춰 줄인다
+	local fit = Instance.new("UIScale")
+	fit.Parent = win
+	local function refit()
+		local cam = workspace.CurrentCamera
+		local h = if cam then cam.ViewportSize.Y else 800
+		fit.Scale = math.clamp((h - 60) / 380, 0.55, 1)
+	end
+	refit()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refit)
+	end
 
 	local title = Widgets.label(win, "원정 결과", UDim2.new(1, 0, 0, 44), UDim2.fromOffset(0, 10), 26)
 	title.TextXAlignment = Enum.TextXAlignment.Center
