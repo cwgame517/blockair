@@ -164,8 +164,10 @@ function IslandHUD.Mount(playerGui: Instance)
 	-- 위 가운데 둘째 줄: 격납고 수리 막대 (3초 동안 차오름). 왼쪽 위 줄 아래라 휴대폰에서도 안 겹침
 	repairPanel = Instance.new("Frame")
 	repairPanel.Size = UDim2.fromOffset(220, 46)
-	repairPanel.AnchorPoint = Vector2.new(0.5, 0)
-	repairPanel.Position = UDim2.new(0.5, 0, 0, 60)
+	-- donate1-9: 위쪽은 공동 목표·상태 줄로 붐벼서 놓치기 쉬움 → 격납고 안내 글 바로 위(아래 가운데)에
+	repairPanel.AnchorPoint = Vector2.new(0.5, 1)
+	repairPanel.Position = UDim2.new(0.5, 0, 1, -244)
+	repairPanel.ZIndex = 10
 	repairPanel.BackgroundColor3 = Widgets.PANEL
 	Widgets.style(repairPanel)
 	repairPanel.BackgroundTransparency = 0.15
@@ -394,14 +396,13 @@ function IslandHUD.Mount(playerGui: Instance)
 	gui.Parent = playerGui
 end
 
--- 위 가운데 둘째 줄 배치: [공동 목표] → [보스 HP·수리] → 알림
+-- 위 가운데 둘째 줄 배치: [공동 목표] → [보스 HP] → 알림 (수리 막대는 아래 가운데)
 function IslandHUD.PlaceTop()
 	local y = topBelow
 	missionPanel.Position = UDim2.new(0.5, 0, 0, y)
 	if missionPanel.Visible then
 		y += MISSION_H
 	end
-	repairPanel.Position = UDim2.new(0.5, 0, 0, y)
 	bossPanel.Position = UDim2.new(0.5, 0, 0, y)
 	toast.Position = UDim2.new(0.5, -240, 0, y + 54)
 end

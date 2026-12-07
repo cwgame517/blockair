@@ -20,6 +20,7 @@ local buttons: Frame
 local flyCallback: (() -> ())? = nil
 local sortieCallback: ((string, string?) -> ())? = nil
 local myLevel = 1
+local myBeginner = 0 -- 첫 섬 목표를 끝낸 수
 local modePanel: Frame
 local hangarCallback: (() -> ())? = nil
 local rankCallback: (() -> ())? = nil
@@ -201,7 +202,7 @@ function HubHUD.Mount(playerGui: Instance)
 		b.Activated:Connect(function()
 			modePanel.Visible = false
 			-- 협동 (레벨 3부터): 섬 그림 카드로 갈 섬을 고른다. 첫 섬(레벨 2 이하)은 바로 출발
-			if mode == "coop" and myLevel > Config.Beginner.MAX_LEVEL then
+			if mode == "coop" and not Config.Beginner.needs(myLevel, myBeginner) then
 				IslandPicker.Open(myLevel, function(theme: string)
 					if sortieCallback then
 						sortieCallback("coop", theme)
@@ -313,15 +314,18 @@ local function comma(n: number): string
 end
 
 local COOP_TEXT = { "협동", "몹을 함께 물리치고 블록 캐기\n격추돼도 화물 그대로" }
-local FIRST_TEXT = { "첫 섬", "혼자 연습하는 섬 · 친구는 같이 가요\n레벨 3부터 협동 섬이 열려요" }
+local FIRST_TEXT = { "첫 섬", "혼자 연습하는 섬 · 친구는 같이 가요\n첫 섬을 마치면 협동 섬이 열려요" }
 
-function HubHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number })
+function HubHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number, beginner: number? })
 	levelLabel.Text = `Lv {stats.level}`
 	myLevel = stats.level
+	if stats.beginner then
+		myBeginner = stats.beginner
+	end
 	-- 첫 섬 (fix10): 레벨이 낮으면 협동 버튼이 「첫 섬」
 	local coop = modeLabels.coop
 	if coop then
-		local text = if stats.level <= Config.Beginner.MAX_LEVEL then FIRST_TEXT else COOP_TEXT
+		local text = if Config.Beginner.needs(myLevel, myBeginner) then FIRST_TEXT else COOP_TEXT
 		coop[1].Text = text[1]
 		coop[2].Text = text[2]
 	end

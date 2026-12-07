@@ -176,7 +176,7 @@ local function themeFor(player: Player): string
 		DataService:Wait(player)
 		local d = DataService:Get(player)
 		want = d and d.settings and d.settings.studioTheme
-		beginner = d ~= nil and Config.Beginner.STUDIO_AUTO and d.level <= Config.Beginner.MAX_LEVEL
+		beginner = d ~= nil and Config.Beginner.STUDIO_AUTO and Config.Beginner.needs(d.level, d.beginner)
 	else
 		local ok, join = pcall(function()
 			return player:GetJoinData()

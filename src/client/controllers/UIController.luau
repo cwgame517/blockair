@@ -100,7 +100,8 @@ function UIController:Start()
 		-- 협동 공동 목표 (donate1): 점수판·달성 축하. 서바이벌·첫 섬에는 신호가 오지 않는다
 		Net.event("Mission").OnClientEvent:Connect(function(what: string, a: any, b: any)
 			if what == "state" then
-				hud.SetMission(a)
+				-- 첫 섬·서바이벌로 정해진 뒤 늦게 온 점수판은 무시 (donate1-9)
+				hud.SetMission(if ReplicatedStorage:GetAttribute("Mode") == "coop" then a else nil)
 			elseif what == "done" then
 				if (a or 0) > 0 then
 					hud.Celebrate("공동 목표 달성!", `보상 +{a} 코인! 곧 섬 수호자가 나타나요`, 6)

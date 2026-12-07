@@ -851,7 +851,7 @@ local function decideMode(player: Player)
 		-- Studio: 레벨이 낮으면 허브처럼 첫 섬으로 (fix10)
 		DataService:Wait(player)
 		local d = DataService:Get(player)
-		if d and d.level <= Config.Beginner.MAX_LEVEL then
+		if d and Config.Beginner.needs(d.level, d.beginner) then
 			mode = "beginner"
 		end
 	end

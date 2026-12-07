@@ -445,7 +445,7 @@ local function onSortie(player: Player, mode: any, theme: any)
 		if not data then
 			return
 		end
-		if data.level <= Bg.MAX_LEVEL then
+		if Bg.needs(data.level, data.beginner) then
 			sendBeginner(player)
 		else
 			local t = checkTheme(player, data, theme)
