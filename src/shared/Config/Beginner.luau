@@ -79,4 +79,15 @@ function Beginner.needs(level: number?, done: number?): boolean
 	return (level or 1) <= Beginner.MAX_LEVEL and (done or 0) < #Beginner.GOALS
 end
 
+-- Studio 원정 섬: 허브에서 마지막으로 고른 모드(settings.studioMode)가 있으면 그것, 없으면 레벨로
+function Beginner.studioWants(d: any): boolean
+	local m = type(d.settings) == "table" and d.settings.studioMode
+	if m == "beginner" then
+		return true
+	elseif m == "coop" then
+		return false
+	end
+	return Beginner.needs(d.level, d.beginner)
+end
+
 return Beginner

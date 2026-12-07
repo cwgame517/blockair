@@ -309,6 +309,21 @@ local function invitedBy(friend: Player): Player?
 	return nil
 end
 
+-- Studio (donate1-17): 이동이 안 되니 허브에서 고른 모드를 기억해 두었다가 원정 섬 플레이스를 Play 하면 그 모드로.
+-- 친구와 같이 첫 섬을 눌렀으면 친구도 "beginner" 를 기억 → 섬 Studio 에서 누가 먼저 들어와도 첫 섬
+local function rememberStudioMode(group: { Player }, mode: string)
+	if not RunService:IsStudio() then
+		return
+	end
+	for _, p in group do
+		local d = DataService:Get(p)
+		if d then
+			d.settings = d.settings or {}
+			d.settings.studioMode = mode
+		end
+	end
+end
+
 local function sendBeginner(player: Player)
 	local friends = {}
 	for _, p in Players:GetPlayers() do
@@ -317,6 +332,7 @@ local function sendBeginner(player: Player)
 		end
 	end
 	if #friends == 0 then
+		rememberStudioMode({ player }, "beginner")
 		TravelService:Send(player, "island", { mode = "beginner" })
 		return
 	end
@@ -369,6 +385,7 @@ local function sendBeginner(player: Player)
 				end
 			end)
 		end
+		rememberStudioMode(group, "beginner")
 		TravelService:SendGroup(group, "island", { mode = "beginner" })
 	end)
 end
@@ -450,6 +467,7 @@ local function onSortie(player: Player, mode: any, theme: any)
 		else
 			local t = checkTheme(player, data, theme)
 			if t then
+				rememberStudioMode({ player }, "coop")
 				TravelService:Send(player, "island", { mode = "coop", theme = t })
 			end
 		end
