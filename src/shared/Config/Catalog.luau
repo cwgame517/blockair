@@ -45,7 +45,7 @@ return {
 			colors = { body = "#2E9E5B", nose = "#F2F2F2", wing = "#8B5A2B", tail = "#2E9E5B" },
 		},
 		{
-			id = "star_liner", group = "classic", name = "스타라이너", frameId = "xlarge_basic", coins = 0, robux = 199, passId = 2104097333, smooth = true,
+			id = "star_liner", group = "classic", name = "스타라이너", frameId = "xlarge_basic", coins = 0, robux = 299, passId = 2104097333, smooth = true,
 			story = "블록 윙즈 공방이 가장 공들여 만든 대형 비행기. 별빛 아래 하늘 섬들을 잇는 꿈의 비행기예요.",
 			parts = { nose = "B", wing = "B", tail = "C" },
 			colors = { body = "#6A4FD9", nose = "#F2F2F2", wing = "#D94FB0", tail = "#F2F2F2" },
