@@ -90,6 +90,7 @@ local BeginnerService
 local FunnelService
 local DonationService
 local MissionService
+local SettingsService: any
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -205,6 +206,20 @@ local function onChat(player: Player, message: string)
 		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 		local at = root.Position + (if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)) * 70
 		print(`[Dev] 몹 {kind} {if MobService:SpawnNear(kind, at) then "나옴" else "실패(아래에 섬이 없음)"}`)
+		return
+	end
+	-- 화면 언어 (sound1): /lang ko | en | auto
+	local langArg = string.match(message, "^/lang%s*(%a*)")
+	if langArg then
+		local v = if langArg == "ko" or langArg == "en" then langArg else "auto"
+		SettingsService:Push(player, "lang", v)
+		print(`[Dev] 화면 언어 {v} (auto = Roblox 언어 설정, Studio 에서는 한국어)`)
+		return
+	end
+	-- 소리 시험 (sound1): /sound 이름 [3d] | /sound list | /sound music 이름|off|auto
+	local soundArg = string.match(message, "^/sound%s*(.*)$")
+	if soundArg then
+		SettingsService:Push(player, "sound", soundArg)
 		return
 	end
 	local cmd, arg = string.match(message, "^/(%a+)%s*(%-?%d*)")
@@ -471,6 +486,7 @@ function DevService:Init(services)
 	DonationService = services.DonationService -- 허브에만 있음
 	HallService = services.HallService -- 허브에만 있음
 	MissionService = services.MissionService -- 섬에만 있음
+	SettingsService = services.SettingsService
 end
 
 function DevService:Start()

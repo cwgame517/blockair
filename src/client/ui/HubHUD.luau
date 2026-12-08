@@ -26,6 +26,7 @@ local modePanel: Frame
 local hangarCallback: (() -> ())? = nil
 local rankCallback: (() -> ())? = nil
 local shopCallback: (() -> ())? = nil
+local settingsCallback: (() -> ())? = nil
 local named: { [string]: GuiButton } = {} -- 안내가 반짝이게 할 버튼 ("fly" | "sortie" | "coop" ...)
 local sideButtons: Frame
 local editorCallback: (() -> ())? = nil
@@ -147,7 +148,7 @@ function HubHUD.Mount(playerGui: Instance)
 
 	-- 왼쪽 가운데: 랭킹·상점 (8단계)
 	sideButtons = Instance.new("Frame")
-	sideButtons.Size = UDim2.fromOffset(96, 112)
+	sideButtons.Size = UDim2.fromOffset(96, 172)
 	sideButtons.AnchorPoint = Vector2.new(0, 0.5)
 	sideButtons.Position = UDim2.new(0, 10, 0.5, 0)
 	sideButtons.BackgroundTransparency = 1
@@ -167,6 +168,14 @@ function HubHUD.Mount(playerGui: Instance)
 	named.shop.Activated:Connect(function()
 		if shopCallback then
 			shopCallback()
+		end
+	end)
+	-- 설정 (sound1): 화면 언어·소리 크기
+	named.settings = Widgets.button(sideButtons, "⚙ 설정", Widgets.GRAY, UDim2.fromOffset(96, 50), nil, 18)
+	named.settings.LayoutOrder = 3
+	named.settings.Activated:Connect(function()
+		if settingsCallback then
+			settingsCallback()
 		end
 	end)
 
@@ -261,6 +270,10 @@ end
 
 function HubHUD.OnShop(fn: () -> ())
 	shopCallback = fn
+end
+
+function HubHUD.OnSettings(fn: () -> ())
+	settingsCallback = fn
 end
 
 -- 안내(8단계): 이 버튼을 반짝이게 (nil 이면 멈춤). "sortie" 는 모드 창이 열려 있으면 "협동" 을 가리킨다

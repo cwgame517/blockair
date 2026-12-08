@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Sfx = require(script.Parent.Parent.util.Sfx)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 local PlaneStats = require(ReplicatedStorage.Shared.PlaneStats)
@@ -107,6 +108,9 @@ local function send(op: any): any?
 		Panel.Toast(r.msg, r.warn)
 	end
 	setState(r.state)
+	if r.ok then
+		Sfx.play("place") -- (sound1)
+	end
 	return if r.ok then r.state else nil
 end
 
