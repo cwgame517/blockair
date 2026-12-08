@@ -232,6 +232,28 @@ local function makeStatue(spot: Spot, w: Winner?)
 	end
 	m.Parent = folder
 	spot.statue = m
+	-- hall1-2: 팔다리는 관절로 붙어 있어 workspace 에 들어간 뒤에야 제자리로 간다 (전에는 발이 받침에 묻힘).
+	--   한 프레임 기다렸다가 보이는 부품의 맨 아래를 다시 재서 받침 위로 올린다
+	task.defer(function()
+		task.wait()
+		if spot.statue ~= m or not m.Parent then
+			return
+		end
+		local bottom = math.huge
+		for _, d in m:GetDescendants() do
+			if d:IsA("BasePart") and d.Transparency < 1 then
+				local cf, size = d.CFrame, d.Size
+				local extent = math.abs((cf.RightVector * size.X / 2).Y) + math.abs((cf.UpVector * size.Y / 2).Y) + math.abs((cf.LookVector * size.Z / 2).Y)
+				bottom = math.min(bottom, cf.Position.Y - extent)
+			end
+		end
+		if bottom < math.huge then
+			local lift = spot.cf.Position.Y + H.LIFT - bottom
+			if math.abs(lift) > 0.02 then
+				m:PivotTo(m:GetPivot() + Vector3.new(0, lift, 0))
+			end
+		end
+	end)
 end
 
 ------------------------------------------------------------------ 광장·받침·팻말
