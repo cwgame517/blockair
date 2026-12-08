@@ -48,6 +48,10 @@ local function storeOf(key: string, week: number?): OrderedDataStore?
 		return nil
 	end
 	local name = if b.weekly then `Rank_{key}_w{week or weekId()}` else `Rank_{key}_v1`
+	-- hall1-4: Studio 기록은 따로 (테스트 계정 Player1·2… 가 실제 랭킹·명예의 전당에 올라가지 않게)
+	if RunService:IsStudio() then
+		name ..= "_studio"
+	end
 	if not stores[name] then
 		local ok, s = pcall(function()
 			return DataStoreService:GetOrderedDataStore(name)
@@ -100,6 +104,9 @@ end
 -- 한 판 결과 기록 (섬 ExpeditionService 가 한 판에 한 번 부름)
 function LeaderboardService:Record(player: Player, blocks: number, survivalScore: number, kills: number?)
 	local id = player.UserId
+	if RunService:IsStudio() then
+		print(`[Leaderboard] {player.Name} 한 판 기록: 맡긴 블록 {blocks} · 서바이벌 점수 {survivalScore} · 격추 {kills or 0}{if storeOf("kills") == nil then " (DataStore 를 못 써서 저장 안 됨: 이 플레이스의 API 서비스 접근 확인)" else ""}`)
+	end
 	task.spawn(function()
 		increment("blocks", id, blocks)
 		increment("survival", id, survivalScore)
@@ -184,7 +191,9 @@ end
 fillNames = function(ids: { number })
 	local need = {}
 	for _, id in ids do
-		if not names[id] then
+		if id <= 0 then
+			names[id] = `Player{-id}` -- Studio 여러 명 테스트 계정 (UserId -1, -2 …)
+		elseif not names[id] then
 			table.insert(need, id)
 		end
 	end

@@ -388,6 +388,16 @@ local function refresh()
 			local last = LeaderboardService:TopOf(key, -1, 1)
 			local now = LeaderboardService:TopOf(key, 0, 1)
 			current = now and now[1]
+			if RunService:IsStudio() then
+				local function txt(e: any): string
+					return if e then `{e.name}({e.value})` else "없음"
+				end
+				local line = `[Hall] {spot.def.title}: 지난주 1위 {txt(last and last[1])} · 이번 주 1위 {txt(current)}{if last == nil and now == nil then " (순위를 못 읽음: API 서비스 접근 확인)" else ""}`
+				if (spot :: any).lastLog ~= line then
+					(spot :: any).lastLog = line
+					print(line)
+				end
+			end
 			if last and last[1] then
 				winner = { userId = last[1].userId, name = last[1].name, value = last[1].value, live = false }
 			elseif current then
