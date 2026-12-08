@@ -30,6 +30,7 @@ local MiningService: any
 local ProgressService: any
 local ExpeditionService: any
 local TutorialService: any
+local FunnelService: any
 
 type State = {
 	goal: number, -- 지금 목표 번호 (GOALS 를 넘으면 끝)
@@ -206,6 +207,7 @@ local function advance(player: Player, s: State)
 	if data then
 		data.beginner = math.max(data.beginner or 0, s.goal)
 	end
+	FunnelService:BeginnerGoal(player, s.goal, #GOALS)
 	if g.kind == "mine" then
 		s.beacon = nil
 	end
@@ -492,6 +494,7 @@ function BeginnerService:Init(services)
 	ProgressService = services.ProgressService
 	ExpeditionService = services.ExpeditionService
 	TutorialService = services.TutorialService
+	FunnelService = services.FunnelService
 end
 
 function BeginnerService:Start()

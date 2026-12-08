@@ -38,6 +38,9 @@
 --   /party 3      (섬) 함께 뛰는 인원을 3명으로 친다 (협동 보너스·희귀 블록 덤 혼자 시험). 0 이면 원래대로
 --   ── 에디터·허브 묶음 ──
 --   /like         (허브) 내 비행기에 좋아요 하나 (이름표 ❤·코인 시험. 10개면 ⭐)
+--   ── 소프트 런칭 ──
+--   /funnel       유저 측정 퍼널에서 지금 몇 단계인지 출력. /funnel 0 = 처음 온 사람처럼 다시 세기
+--                 (Studio 는 분석으로 보내지 않고 출력 창에 [Funnel] 줄만 찍는다)
 --   ── 에디터 새 구조 ──
 --   /pass         (허브) 자유 패스(블록 더하기·빼기) 켜기/끄기   /shapepass 모형틀 패스   /palettepass 팔레트 패스   /allpass 셋 다
 --   ── 오토 봇 (테스트용 자동 조종) ──
@@ -84,6 +87,7 @@ local HallService
 local PerfService
 local ExpeditionService
 local BeginnerService
+local FunnelService
 local DonationService
 local MissionService
 
@@ -318,6 +322,8 @@ local function onChat(player: Player, message: string)
 			SurvivalService:EndNow()
 			print("[Dev] 경기 끝")
 		end
+	elseif cmd == "funnel" then
+		FunnelService:Dev(player, arg ~= "" and n <= 0)
 	elseif cmd == "beginner" then
 		if not BeginnerService then
 			print("[Dev] /beginner 는 원정 섬에서만 됩니다")
@@ -461,6 +467,7 @@ function DevService:Init(services)
 	PerfService = services.PerfService
 	ExpeditionService = services.ExpeditionService -- 섬에만 있음
 	BeginnerService = services.BeginnerService -- 섬에만 있음
+	FunnelService = services.FunnelService
 	DonationService = services.DonationService -- 허브에만 있음
 	HallService = services.HallService -- 허브에만 있음
 	MissionService = services.MissionService -- 섬에만 있음

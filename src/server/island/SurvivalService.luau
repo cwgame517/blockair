@@ -1046,6 +1046,7 @@ local function decideMode(player: Player)
 		BeginnerService:Begin()
 	end
 	print(`[Survival] 이 섬의 모드: {mode}`)
+	ReplicatedStorage:SetAttribute("ModeDecided", true) -- 유저 측정(FunnelService)이 섬 도착을 이때부터 센다
 end
 
 function SurvivalService:Init(services)

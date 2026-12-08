@@ -27,6 +27,7 @@ local TravelService: any
 local CargoService: any
 local ProgressService: any
 local LeaderboardService: any
+local FunnelService: any
 local lastHome: { [Player]: number } = {}
 local warnedAt: { [Player]: number } = {}
 
@@ -195,6 +196,7 @@ function ExpeditionService:Init(services)
 	CargoService = services.CargoService
 	ProgressService = services.ProgressService
 	LeaderboardService = services.LeaderboardService
+	FunnelService = services.FunnelService
 end
 
 function ExpeditionService:Start()
@@ -244,6 +246,11 @@ end
 -- 원정 끝내고 허브로 (허브로 버튼, 서바이벌 경기 끝). 결과를 적고 이동한다
 function ExpeditionService:FinishRun(player: Player)
 	awardXp(player)
+	local run = runs[player] :: any
+	if run and not run.measured then
+		run.measured = true -- 유저 측정: 1판에 한 번만
+		FunnelService:RunEnd(player, tostring(ReplicatedStorage:GetAttribute("Mode") or "coop"), os.clock() - run.startedAt)
+	end
 	if RunService:IsStudio() then
 		-- Studio 에서는 이동이 안 되니 결과 화면만 미리 보여 준다
 		Net.event("RunResult"):FireClient(player, resultOf(player))
