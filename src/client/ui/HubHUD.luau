@@ -26,6 +26,7 @@ local modePanel: Frame
 local hangarCallback: (() -> ())? = nil
 local rankCallback: (() -> ())? = nil
 local shopCallback: (() -> ())? = nil
+local settingsCallback: (() -> ())? = nil
 local named: { [string]: GuiButton } = {} -- 안내가 반짝이게 할 버튼 ("fly" | "sortie" | "coop" ...)
 local sideButtons: Frame
 local editorCallback: (() -> ())? = nil
@@ -147,7 +148,7 @@ function HubHUD.Mount(playerGui: Instance)
 
 	-- 왼쪽 가운데: 랭킹·상점 (8단계)
 	sideButtons = Instance.new("Frame")
-	sideButtons.Size = UDim2.fromOffset(96, 112)
+	sideButtons.Size = UDim2.fromOffset(96, 172)
 	sideButtons.AnchorPoint = Vector2.new(0, 0.5)
 	sideButtons.Position = UDim2.new(0, 10, 0.5, 0)
 	sideButtons.BackgroundTransparency = 1
@@ -167,6 +168,14 @@ function HubHUD.Mount(playerGui: Instance)
 	named.shop.Activated:Connect(function()
 		if shopCallback then
 			shopCallback()
+		end
+	end)
+	-- 설정 (sound1): 화면 언어·소리 크기
+	named.settings = Widgets.button(sideButtons, "⚙ 설정", Widgets.GRAY, UDim2.fromOffset(96, 50), nil, 18)
+	named.settings.LayoutOrder = 3
+	named.settings.Activated:Connect(function()
+		if settingsCallback then
+			settingsCallback()
 		end
 	end)
 
@@ -215,13 +224,22 @@ function HubHUD.Mount(playerGui: Instance)
 				end)
 				return
 			end
+			-- survival1: 서바이벌도 방 목록 (대기 중·진행 중 방) → 「새 방 만들기」면 새 대기방
+			if mode == "survival" then
+				RoomList.Open(myLevel, function()
+					if sortieCallback then
+						sortieCallback("survival")
+					end
+				end, "survival")
+				return
+			end
 			if sortieCallback then
 				sortieCallback(mode)
 			end
 		end)
 	end
 	modeButton("협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기", Color3.fromRGB(70, 150, 230), 14, "coop")
-	modeButton("서바이벌", "10분 개인전 · 순위 XP 최대 2배\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
+	modeButton("서바이벌", "방을 고르거나 새로 만들기 · 10분 개인전\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
 	IslandPicker.Mount(playerGui)
@@ -252,6 +270,10 @@ end
 
 function HubHUD.OnShop(fn: () -> ())
 	shopCallback = fn
+end
+
+function HubHUD.OnSettings(fn: () -> ())
+	settingsCallback = fn
 end
 
 -- 안내(8단계): 이 버튼을 반짝이게 (nil 이면 멈춤). "sortie" 는 모드 창이 열려 있으면 "협동" 을 가리킨다

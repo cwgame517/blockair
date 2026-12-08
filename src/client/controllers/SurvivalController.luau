@@ -301,6 +301,16 @@ local function update()
 		return
 	end
 	local now = workspace:GetServerTimeNow()
+	if ReplicatedStorage:GetAttribute("SurvivalWaiting") == true then
+		-- 대기방 (survival1): 모이면 시작
+		local need = attr("WaitNeed")
+		timeLabel.Text = `서바이벌 대기 {attr("WaitCount")}/{need}명`
+		local startAt = attr("WaitStartAt")
+		phaseLabel.Text = if startAt > 0 then `{math.max(0, math.ceil(startAt - now))}초 뒤 시작!` else "모이면 시작 · 자유롭게 캐 두세요"
+		bigLabel.Text = ""
+		warnLabel.Text = ""
+		return
+	end
 	local over = ReplicatedStorage:GetAttribute("MatchOver") == true
 	timeLabel.Text = if over then "서바이벌 끝" else `서바이벌 {mmss(attr("MatchEnd") - now)}`
 	if over then

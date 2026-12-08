@@ -89,7 +89,7 @@ function FlightHUD.Mount(playerGui: Instance)
 	hoverPop.Visible = false
 
 	-- 조작법 버튼 (왼쪽 가운데). 누르면 PC·모바일 조작 그림 창 (PC 는 H 키)
-	helpButton = Widgets.button(root, "? 조작법", Widgets.PANEL, UDim2.fromOffset(96, 40), UDim2.new(0, 10, 0.5, -120), 16) -- 허브 랭킹·상점 버튼 위
+	helpButton = Widgets.button(root, "? 조작법", Widgets.PANEL, UDim2.fromOffset(96, 40), UDim2.new(0, 10, 0.5, -150), 16) -- 허브 랭킹·상점·설정 버튼 위 (sound1: 설정 단추만큼 위로)
 	helpButton.BackgroundTransparency = 0.2
 	helpButton.Activated:Connect(function()
 		if helpCallback then

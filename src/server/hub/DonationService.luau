@@ -29,6 +29,7 @@ local DonationService = {}
 local DataService: any
 local ProgressService: any
 local EditorService: any
+local LeaderboardService: any
 
 type History = { total: number, qualified: number, pool: number, name: string, donors: number? }
 type State = { stage: number, points: number, qualified: number, donors: number, history: { [string]: History } }
@@ -1397,6 +1398,9 @@ local function donate(player: Player, arg: any): any
 	end
 	pending[stage] = p
 	dirtyTop[player.UserId] = { stage = stage, points = d.points }
+	if LeaderboardService then
+		LeaderboardService:Add("donate", player.UserId, gavePoints) -- hall1: 주간 기부왕
+	end
 	if EditorService then
 		EditorService:Push(player) -- 에디터 단축바의 블록 개수도 맞춘다
 	end
@@ -1434,12 +1438,16 @@ function DonationService:DevDonate(player: Player, n: number?)
 	end
 	pending[stage] = p
 	dirtyTop[player.UserId] = { stage = stage, points = d.points }
+	if LeaderboardService then
+		LeaderboardService:Add("donate", player.UserId, amount)
+	end
 	updateFill()
 	task.spawn(flush)
 end
 
 function DonationService:Init(services)
 	DataService = services.DataService
+	LeaderboardService = services.LeaderboardService
 	ProgressService = services.ProgressService
 	EditorService = services.EditorService
 	local ok, result = pcall(function()

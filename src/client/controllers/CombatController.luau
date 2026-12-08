@@ -13,6 +13,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Combat = require(ReplicatedStorage.Shared.Combat)
 local Widgets = require(script.Parent.Parent.ui.components.Widgets)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
+local Sfx = require(script.Parent.Parent.util.Sfx)
 
 local Weapons = Config.Weapons :: any
 local Mobs = Config.Mobs
@@ -118,6 +119,13 @@ end
 -- 한 발 그리기 (기관포 궤적 / 레이저 빔)
 local function drawShot(model: Model, weapon: string, target: Vector3)
 	local w = Combat.weapon(weapon)
+	-- 다른 비행기 총소리 (내 것은 tryFire 에서) (sound1)
+	if FlightController == nil or model ~= FlightController:GetPlane() then
+		local root = model.PrimaryPart
+		if root then
+			Sfx.play(weapon, root.Position, { volume = 0.6 })
+		end
+	end
 	for _, m in muzzles(model) do
 		if weapon == "laser" then
 			beam(m, target, w.color, 0.5, 0.12)
@@ -351,6 +359,9 @@ local function tryFire(plane: Model, root: BasePart, now: number, target: Combat
 	end
 	gun.lastShot = now
 	Net.event("WeaponFire"):FireServer(aim)
+	if gun.weapon ~= "missile" then
+		Sfx.play(gun.weapon) -- 미사일 소리는 서버 Missile 소식에서 (sound1)
+	end
 	if w.useTime then
 		gun.heat += 1 / w.fireRate
 		if gun.heat >= w.useTime then

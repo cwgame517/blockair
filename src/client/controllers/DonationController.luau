@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
 local Net = require(ReplicatedStorage.Shared.Net)
+local Sfx = require(script.Parent.Parent.util.Sfx)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
 local Widgets = require(script.Parent.Parent.ui.components.Widgets)
 
@@ -122,6 +123,7 @@ local function call(arg: any)
 		state = result.state
 	end
 	if result.ok then
+		Sfx.play("sell") -- (sound1)
 		toast(`블록 {comma(result.blocks)}개 기부! +{comma(result.points)}점`)
 	elseif result.msg then
 		toast(result.msg, true)

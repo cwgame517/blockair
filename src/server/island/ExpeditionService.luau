@@ -27,12 +27,14 @@ local TravelService: any
 local CargoService: any
 local ProgressService: any
 local LeaderboardService: any
+local FunnelService: any
 local lastHome: { [Player]: number } = {}
 local warnedAt: { [Player]: number } = {}
 
 type Run = {
 	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
 	kills: number, startedAt: number, awarded: boolean, recorded: boolean,
+	rankKills: number, -- hall1: 주간 격추 랭킹에 올릴 유저 격추 수 (같은 상대 3번째부터는 빼고)
 	hitMob: boolean, -- 몹을 한 번이라도 때렸나 (함께 뛰는 사람 판정)
 	party: number, -- 받은 협동 보너스 중 가장 큰 값 (0.2 = +20%, 결과 화면)
 	rare: number, -- 협동 희귀 블록 덤 개수 (결과 화면)
@@ -42,7 +44,7 @@ local runs: { [Player]: Run } = {}
 
 local function newRun(level: number): Run
 	return {
-		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0,
+		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0, rankKills = 0,
 		startedAt = os.clock(), awarded = false, recorded = false, hitMob = false, party = 0, rare = 0,
 	}
 end
@@ -173,7 +175,8 @@ local function writeResult(player: Player)
 	local run = runs[player]
 	if run and result and not run.recorded then
 		run.recorded = true
-		LeaderboardService:Record(player, run.deposited, if result.mode == "survival" then result.score or 0 else 0)
+		local survival = result.mode == "survival"
+		LeaderboardService:Record(player, run.deposited, if survival then result.score or 0 else 0, if survival then run.rankKills else 0)
 	end
 end
 
@@ -193,6 +196,7 @@ function ExpeditionService:Init(services)
 	CargoService = services.CargoService
 	ProgressService = services.ProgressService
 	LeaderboardService = services.LeaderboardService
+	FunnelService = services.FunnelService
 end
 
 function ExpeditionService:Start()
@@ -242,6 +246,11 @@ end
 -- 원정 끝내고 허브로 (허브로 버튼, 서바이벌 경기 끝). 결과를 적고 이동한다
 function ExpeditionService:FinishRun(player: Player)
 	awardXp(player)
+	local run = runs[player] :: any
+	if run and not run.measured then
+		run.measured = true -- 유저 측정: 1판에 한 번만
+		FunnelService:RunEnd(player, tostring(ReplicatedStorage:GetAttribute("Mode") or "coop"), os.clock() - run.startedAt)
+	end
 	if RunService:IsStudio() then
 		-- Studio 에서는 이동이 안 되니 결과 화면만 미리 보여 준다
 		Net.event("RunResult"):FireClient(player, resultOf(player))

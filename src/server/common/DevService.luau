@@ -18,7 +18,7 @@
 --   /nomob        (섬) 몹이 저절로 나오는 것 끄기/켜기 (끌 때 몹 모두 없앰. /mob 으로 하나씩 테스트)
 --   /god          (섬) 무적 켜기/끄기 (몹에게 맞아도 HP 그대로, /hurt 는 됨)
 --   ── 7단계 서바이벌 ──
---   /survival     (섬) 서바이벌 경기를 바로 시작 (이미 하는 중이면 처음부터)
+--   /survival     (섬) 서바이벌 경기를 바로 시작 (이미 하는 중이면 처음부터). /survival wait = 대기방 (survival1)
 --   /bot 3        (섬) PvP 상대 봇 3대 (0 이면 모두 없앰). 봇을 격추하면 화물 상자가 떨어짐
 --   /botfire      (섬) 봇이 쏘는 것 끄기/켜기 (상자 줍기만 시험할 때)
 --   /collapse     (섬) 섬 붕괴 바로 시작 (남은 시간 6분으로)
@@ -38,6 +38,9 @@
 --   /party 3      (섬) 함께 뛰는 인원을 3명으로 친다 (협동 보너스·희귀 블록 덤 혼자 시험). 0 이면 원래대로
 --   ── 에디터·허브 묶음 ──
 --   /like         (허브) 내 비행기에 좋아요 하나 (이름표 ❤·코인 시험. 10개면 ⭐)
+--   ── 소프트 런칭 ──
+--   /funnel       유저 측정 퍼널에서 지금 몇 단계인지 출력. /funnel 0 = 처음 온 사람처럼 다시 세기
+--                 (Studio 는 분석으로 보내지 않고 출력 창에 [Funnel] 줄만 찍는다)
 --   ── 에디터 새 구조 ──
 --   /pass         (허브) 자유 패스(블록 더하기·빼기) 켜기/끄기   /shapepass 모형틀 패스   /palettepass 팔레트 패스   /allpass 셋 다
 --   ── 오토 봇 (테스트용 자동 조종) ──
@@ -56,6 +59,9 @@
 --   /donate 5000  (허브) 내 이름으로 기부 탑에 5000점 (블록 없이, 보상 기준 블록 수도 채움). /donate 만 쓰면 이번 단계를 바로 완성
 --   /mission 50   (협동 섬) 공동 목표를 50블록으로 (혼자 시험). /mission done = 바로 달성, /mission 0 = 원래 목표
 --   /skyitem big  (섬) 내 앞에 하늘 아이템 하나 (range = 폭탄 확대 · big = 대폭발)
+--   ── 명예의 전당 (hall1) ──
+--   /hall demo    (허브) 내 아바타로 동상 3개를 모두 세워 보기 (기부왕 자리는 '이번 주 진행 중' 모양)
+--   /hall off     (허브) 진짜 순위로 돌아가기.  /hall 만 쓰면 순위를 지금 바로 다시 읽기
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -77,11 +83,14 @@ local FuelCrystalService
 local MatchService
 local TutorialService
 local LeaderboardService
+local HallService
 local PerfService
 local ExpeditionService
 local BeginnerService
+local FunnelService
 local DonationService
 local MissionService
+local SettingsService: any
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -160,6 +169,17 @@ local function onChat(player: Player, message: string)
 		print(`[Dev] 하늘 아이템 {kind} (앞 60 스터드)`)
 		return
 	end
+	local hallArg = string.match(message, "^/hall%s*(%a*)%s*$")
+	if hallArg then
+		if not HallService then
+			print("[Dev] /hall 은 허브에서만 됩니다")
+			return
+		end
+		LeaderboardService:Refresh(player)
+		HallService:Dev(player, hallArg)
+		print(`[Dev] 명예의 전당 {if hallArg == "demo" then "내 아바타로 미리 보기" elseif hallArg == "off" then "진짜 순위로" else "다시 읽기"}`)
+		return
+	end
 	local donateArg = string.match(message, "^/donate%s*(%d*)")
 	if donateArg then
 		if not DonationService then
@@ -186,6 +206,20 @@ local function onChat(player: Player, message: string)
 		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 		local at = root.Position + (if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)) * 70
 		print(`[Dev] 몹 {kind} {if MobService:SpawnNear(kind, at) then "나옴" else "실패(아래에 섬이 없음)"}`)
+		return
+	end
+	-- 화면 언어 (sound1): /lang ko | en | auto
+	local langArg = string.match(message, "^/lang%s*(%a*)")
+	if langArg then
+		local v = if langArg == "ko" or langArg == "en" then langArg else "auto"
+		SettingsService:Push(player, "lang", v)
+		print(`[Dev] 화면 언어 {v} (auto = Roblox 언어 설정, Studio 에서는 한국어)`)
+		return
+	end
+	-- 소리 시험 (sound1): /sound 이름 [3d] | /sound list | /sound music 이름|off|auto
+	local soundArg = string.match(message, "^/sound%s*(.*)$")
+	if soundArg then
+		SettingsService:Push(player, "sound", soundArg)
 		return
 	end
 	local cmd, arg = string.match(message, "^/(%a+)%s*(%-?%d*)")
@@ -285,7 +319,10 @@ local function onChat(player: Player, message: string)
 			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
 			return
 		end
-		if cmd == "survival" then
+		if cmd == "survival" and string.find(message, "^/survival%s+wait") then
+			SurvivalService:BeginWaiting()
+			print(`[Dev] 서바이벌 대기방 (모이면 시작, 바로 시작은 /survival)`)
+		elseif cmd == "survival" then
 			SurvivalService:StartMatch()
 			print("[Dev] 서바이벌 경기 시작 (봇 상대는 /bot 3)")
 		elseif not SurvivalService:IsActive() then
@@ -300,6 +337,8 @@ local function onChat(player: Player, message: string)
 			SurvivalService:EndNow()
 			print("[Dev] 경기 끝")
 		end
+	elseif cmd == "funnel" then
+		FunnelService:Dev(player, arg ~= "" and n <= 0)
 	elseif cmd == "beginner" then
 		if not BeginnerService then
 			print("[Dev] /beginner 는 원정 섬에서만 됩니다")
@@ -443,8 +482,11 @@ function DevService:Init(services)
 	PerfService = services.PerfService
 	ExpeditionService = services.ExpeditionService -- 섬에만 있음
 	BeginnerService = services.BeginnerService -- 섬에만 있음
+	FunnelService = services.FunnelService
 	DonationService = services.DonationService -- 허브에만 있음
+	HallService = services.HallService -- 허브에만 있음
 	MissionService = services.MissionService -- 섬에만 있음
+	SettingsService = services.SettingsService
 end
 
 function DevService:Start()

@@ -17,7 +17,7 @@ local IslandRenderer = require(script.Parent.Parent.island.IslandRenderer)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
 
 local IslandController = {}
-IslandController.Ready = Signal.new() -- (grid)
+IslandController.Ready = Signal.new() -- (grid, themeKey)
 
 local grid: any = nil
 local tops: { [number]: number } = {} -- 처음 섬의 기둥별 땅 표면 칸 높이 [x + W*z] (깊이 막대가 씀)
@@ -200,7 +200,9 @@ function IslandController:Start()
 		-- 드물게 계산 결과가 다르면 서버 배열을 통째로 받는다 (사라진 칸까지 반영돼 있음)
 		local data = Net.func("GetIslandData"):InvokeServer()
 		if data then
+			local made: any = g
 			g = IslandGrid.new(data.W, data.H, data.D, data.data)
+			;(g :: any).landmark = made.landmark -- 랜드마크 자리는 그대로 (테마 이펙트가 씀)
 			fromServer = true
 		end
 	end
@@ -225,7 +227,7 @@ function IslandController:Start()
 		applyChanges(r, g, ch[1], ch[2], ch[3])
 	end
 	pending = {}
-	IslandController.Ready:Fire(g)
+	IslandController.Ready:Fire(g, info.theme)
 	-- donate1-7: 섬을 막 그린 뒤 휴대폰은 몇 초 동안 화면이 크게 느려진다 (부품·구름이 처음 그려지는 동안).
 	-- 프레임이 안정될 때까지(최대 12초) 로딩 화면을 그대로 두고, 로딩 화면이 없을 때(Studio 등)는 위에 안내를 띄운다
 	waitSmooth()

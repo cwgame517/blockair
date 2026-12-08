@@ -41,6 +41,7 @@ local EVENTS = {
 	"PerfToggle", -- 서버 → 클라: 성능 표시 켜기/끄기 (Studio /perf)
 	"AutoBot", -- 서버 → 클라: 오토 봇 켜기(true)/끄기(false)/바꾸기(nil) (Studio /autobot)
 	"Survival", -- 서버 → 클라 (섬): 서바이벌 소식 ("start" | "pvp" | "kill", 격추한 이름, 격추된 이름 | "respawn", 초 | "spectate" | "respawned" | "end", 순위표, 허브까지 초)
+	"JoinSurvivalRoom", -- 클라 → 서버 (허브, survival1): 목록의 서바이벌 방에 들어가기 (방 id)
 	"Beginner", -- 서버 → 클라 (첫 섬, fix10): 내 목표 { goal(1~), progress, need, rings = {CFrame}, ringsDone, beacon = Vector3?, turret = Model?, done, xp }
 	"BeginnerInvite", -- 서버 → 친구 (허브): 첫 섬 같이 가기 묻기 (초대한 이름, 초대한 UserId, 초) | ("close", UserId)
 	"Mission", -- 서버 → 클라 (협동 섬, donate1): 공동 목표 ("state", { total, target, mine, need, phase, endsIn }) | ("done", 받은 코인, 기준)
@@ -48,6 +49,7 @@ local EVENTS = {
 	"PaintTower", -- 클라 → 서버 (허브, donate1-6): 완성 건물 칸 칠하기 (단계, 칸 번호, 색 번호)
 	"BeginnerReply", -- 클라 → 서버 (허브): 첫 섬 초대 대답 (초대한 UserId, 같이 가기 true/false)
 	"JoinRoom", -- 클라 → 서버 (허브, donate1-18): 목록의 협동 섬에 들어가기 (방 id)
+	"Settings", -- 클라 → 서버 (sound1): 설정 저장 (key "lang"|"music"|"sfx", 값) | 서버 → 클라: Studio /lang·/sound 명령 (key, 값)
 }
 
 local FUNCTIONS = {
@@ -59,12 +61,14 @@ local FUNCTIONS = {
 	"BuyUpgrade", -- 클라 → 서버 (허브): 강화 한 단계 올리기 (항목 이름) → 결과
 	"GetEditor", -- 클라 → 서버 (허브): 에디터 상태 { design, slot, slots, inventory, level }
 	"GetLeaderboard", -- 클라 → 서버 (허브): 랭킹 (판 이름 "level"|"blocks"|"survival") → { entries, mine, weekEndsIn }
+	"ListSurvivalRooms", -- 클라 → 서버 (허브, survival1): 서바이벌 방 목록 → { rooms = { id, theme, players, max, host, phase "wait"|"run", need, joinLeft, endLeft }, studio }
 	"GetShop", -- 클라 → 서버 (허브): 게임패스 목록과 가졌는지
 	"StudioBuyPass", -- 클라 → 서버 (허브, Studio 전용): 패스 시험 구매 (결제 창 없이 켬)
 	"EditPlane", -- 클라 → 서버 (허브): 비행기 고치기 { op = "cell"|"fill"|"add"|"remove"|"shape"|"paintCell"|"frame"|"catalog"|"community"|"submit"|"auto"|"clear"|"color"|"weapon"|"parts"|"slot", ... } → { ok, msg, warn, state }
 	"GetDonation", -- 클라 → 서버 (허브, donate1): 기부 창 상태 { stage, name, points, target, pool, mine, myBlocks, estimate, top, blocks }
 	"Donate", -- 클라 → 서버 (허브, donate1): 블록 기부 (블록 번호 | "common"(흔한 블록 모두) | "all") → { ok, blocks, points, state }
 	"ListRooms", -- 클라 → 서버 (허브, donate1-18): 열린 협동 섬 목록 → { rooms = { id, theme, players, max, host, pct }, studio }
+	"GetSettings", -- 클라 → 서버 (sound1): 내 설정 { lang, music, sfx }
 	"GetCommunity", -- 클라 → 서버 (허브): 유저 비행기 목록 { list = { id, name, ownerName, design, cells, className, price, owned, mine }, submitWait(초) }
 }
 

@@ -14,6 +14,7 @@ return {
 	Modes = require(script.Modes),
 	Islands = require(script.Islands),
 	Themes = require(script.Themes),
+	ThemeFx = require(script.ThemeFx),
 	Rooms = require(script.Rooms),
 	BlockLooks = require(script.BlockLooks),
 	Mining = require(script.Mining),
@@ -26,6 +27,7 @@ return {
 	Shop = require(script.Shop),
 	Ranking = require(script.Ranking),
 	Tutorial = require(script.Tutorial),
+	Funnel = require(script.Funnel),
 	Sky = require(script.Sky),
 	Strata = require(script.Strata),
 	Showcase = require(script.Showcase),
@@ -37,5 +39,6 @@ return {
 	Donation = require(script.Donation),
 	Mission = require(script.Mission),
 	SkyItems = require(script.SkyItems),
+	Sounds = require(script.Sounds),
 	Build = require(script.Build),
 }

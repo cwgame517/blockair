@@ -2,7 +2,8 @@
 -- 출격 버튼 → 원정 섬으로 보낸다. 모드는 텔레포트 데이터로 섬 서버에 넘긴다 (섬의 SurvivalService 가 읽음).
 --   협동: 고른 섬(테마)으로 바로 혼자 출격 (나만의 새 섬 서버). 섬마다 열리는 레벨이 있다 (Config/Themes).
 --         레벨 2 이하는 첫 섬 (테마 고르기 없음).
---   서바이벌: 레벨 5 이상. 대기열에 들어가고, 대기 중에 다시 누르면 취소.
+--   서바이벌: 레벨 5 이상. survival1 부터는 허브 방 목록 → 「새 방 만들기」로 새 대기방 (RoomService:CreateSurvival).
+--     아래 대기열은 방을 못 만들 때(MemoryStore 문제)만 쓴다. 대기 중에 다시 누르면 취소.
 --     · 게시한 게임 (8단계): 모든 허브 서버의 대기자를 MemoryStore 한 줄에 세운다.
 --       어느 서버든 minPlayers 명이 모인 것을 본 서버 하나가 섬 서버를 예약하고
 --       MessagingService 로 "이 사람들은 이 섬으로" 를 알린다 → 각 허브 서버가 자기 사람을 보낸다.
@@ -441,6 +442,17 @@ local function onSortie(player: Player, mode: any, theme: any)
 			notify(player, `서바이벌은 레벨 {S.minLevel}부터 들어갈 수 있어요`, true)
 			return
 		end
+		-- survival1: 방 목록의 「새 방 만들기」 → 새 서바이벌 대기방 (모이면 시작, 다른 사람은 목록에서 들어옴)
+		if RunService:IsStudio() then
+			-- Studio 는 이동이 안 되니 기억해 두었다가 원정 섬 플레이스를 Play 하면 서바이벌 대기방으로
+			rememberStudioMode({ player }, "survival")
+			notify(player, `(Studio) 원정 섬 플레이스를 Play 하면 서바이벌 대기방으로 시작해요 ({S.minPlayers}명 모이면 시작, /survival 은 바로 시작)`)
+			return
+		end
+		if RoomService and RoomService:CreateSurvival(player, randomTheme()) then
+			return
+		end
+		-- 방을 못 만들면 (MemoryStore 문제) 예전처럼 대기열
 		table.insert(queue, player)
 		queuedAt[player] = os.time()
 		if global then

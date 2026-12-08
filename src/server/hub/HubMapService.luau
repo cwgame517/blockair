@@ -152,6 +152,11 @@ local function build()
 		if math.abs(x - S.CENTER.X) < S.SIZE.X / 2 + 8 and math.abs(z - S.CENTER.Z) < S.SIZE.Z / 2 + 8 then
 			continue
 		end
+		-- 명예의 전당 광장(HallService)도 비운다 (hall1)
+		local HA = Config.Ranking.HALL
+		if math.abs(x - HA.AREA_CENTER.X) < HA.AREA_SIZE.X / 2 + 6 and math.abs(z - HA.AREA_CENTER.Z) < HA.AREA_SIZE.Z / 2 + 6 then
+			continue
+		end
 		tree(Vector3.new(x, 0, z), rng)
 	end
 
