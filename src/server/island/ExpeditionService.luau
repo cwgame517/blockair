@@ -33,6 +33,7 @@ local warnedAt: { [Player]: number } = {}
 type Run = {
 	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
 	kills: number, startedAt: number, awarded: boolean, recorded: boolean,
+	rankKills: number, -- hall1: 주간 격추 랭킹에 올릴 유저 격추 수 (같은 상대 3번째부터는 빼고)
 	hitMob: boolean, -- 몹을 한 번이라도 때렸나 (함께 뛰는 사람 판정)
 	party: number, -- 받은 협동 보너스 중 가장 큰 값 (0.2 = +20%, 결과 화면)
 	rare: number, -- 협동 희귀 블록 덤 개수 (결과 화면)
@@ -42,7 +43,7 @@ local runs: { [Player]: Run } = {}
 
 local function newRun(level: number): Run
 	return {
-		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0,
+		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0, rankKills = 0,
 		startedAt = os.clock(), awarded = false, recorded = false, hitMob = false, party = 0, rare = 0,
 	}
 end
@@ -173,7 +174,8 @@ local function writeResult(player: Player)
 	local run = runs[player]
 	if run and result and not run.recorded then
 		run.recorded = true
-		LeaderboardService:Record(player, run.deposited, if result.mode == "survival" then result.score or 0 else 0)
+		local survival = result.mode == "survival"
+		LeaderboardService:Record(player, run.deposited, if survival then result.score or 0 else 0, if survival then run.rankKills else 0)
 	end
 end
 
