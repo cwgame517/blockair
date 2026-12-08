@@ -728,13 +728,29 @@ local function waitCount(): number
 	return #Players:GetPlayers()
 end
 
+-- 시작 인원: 게임 주인(개인 게임 주인)이 방에 있으면 ownerMinPlayers (시험용), 아니면 minPlayers
+local function isOwner(p: Player): boolean
+	return game.CreatorType == Enum.CreatorType.User and p.UserId == game.CreatorId
+end
+
+local function needPlayers(): number
+	for _, p in Players:GetPlayers() do
+		if isOwner(p) then
+			return math.min(S.ownerMinPlayers or S.minPlayers, S.minPlayers)
+		end
+	end
+	return S.minPlayers
+end
+
 local function waitTick()
 	if not waiting then
 		return
 	end
 	local n = waitCount()
+	local need = needPlayers()
 	ReplicatedStorage:SetAttribute("WaitCount", n)
-	if n >= S.minPlayers then
+	ReplicatedStorage:SetAttribute("WaitNeed", need)
+	if n >= need then
 		if not waitStartAt then
 			waitStartAt = now() + S.startCountdown
 			ReplicatedStorage:SetAttribute("WaitStartAt", serverTime() + S.startCountdown)
@@ -745,7 +761,7 @@ local function waitTick()
 	elseif waitStartAt then
 		waitStartAt = nil
 		ReplicatedStorage:SetAttribute("WaitStartAt", nil)
-		notifyAll(`사람이 빠져서 시작을 멈췄어요 ({n}/{S.minPlayers}명)`, true)
+		notifyAll(`사람이 빠져서 시작을 멈췄어요 ({n}/{need}명)`, true)
 	end
 end
 
@@ -768,7 +784,7 @@ function SurvivalService:BeginWaiting()
 	ReplicatedStorage:SetAttribute("PvP", false)
 	ReplicatedStorage:SetAttribute("MatchOver", false)
 	ReplicatedStorage:SetAttribute("SurvivalWaiting", true)
-	ReplicatedStorage:SetAttribute("WaitNeed", S.minPlayers)
+	ReplicatedStorage:SetAttribute("WaitNeed", needPlayers())
 	ReplicatedStorage:SetAttribute("WaitCount", waitCount())
 	ReplicatedStorage:SetAttribute("WaitStartAt", nil)
 	MobService:SetSurvival()
@@ -776,7 +792,7 @@ function SurvivalService:BeginWaiting()
 	if #columns == 0 then
 		buildColumns()
 	end
-	notifyAll(`서바이벌 대기방이에요. {S.minPlayers}명이 모이면 시작! 그동안 자유롭게 날며 캐 두세요 (아직 못 쏴요)`)
+	notifyAll(`서바이벌 대기방이에요. {needPlayers()}명이 모이면 시작! 그동안 자유롭게 날며 캐 두세요 (아직 못 쏴요)`)
 	print("[Survival] 대기방 시작")
 	task.spawn(function()
 		while waiting do
@@ -793,7 +809,7 @@ end
 -- 허브 방 목록용 상태 (섬 RoomService 가 읽음)
 function SurvivalService:RoomInfo(): { phase: string, need: number, joinLeft: number?, endLeft: number? }
 	if waiting then
-		return { phase = "wait", need = S.minPlayers }
+		return { phase = "wait", need = needPlayers() }
 	end
 	if active then
 		local left = S.joinCutoff - elapsed()
