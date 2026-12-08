@@ -17,6 +17,7 @@ local EditorController: any
 local CombatController: any
 local TutorialController: any
 local ShowroomController: any
+local SettingsController: any
 
 function UIController:Init(controllers)
 	FlightController = controllers.FlightController
@@ -25,6 +26,7 @@ function UIController:Init(controllers)
 	CombatController = controllers.CombatController
 	TutorialController = controllers.TutorialController
 	ShowroomController = controllers.ShowroomController
+	SettingsController = controllers.SettingsController
 end
 
 function UIController:Start()
@@ -201,16 +203,25 @@ function UIController:Start()
 			menu.Close()
 			rank.Close()
 			shop.Close()
+			SettingsController:Close()
 		end
 		hud.OnRank(function()
 			menu.Close()
 			shop.Close()
+			SettingsController:Close()
 			rank.Toggle()
 		end)
 		hud.OnShop(function()
 			menu.Close()
 			rank.Close()
+			SettingsController:Close()
 			shop.Toggle()
+		end)
+		hud.OnSettings(function()
+			menu.Close()
+			rank.Close()
+			shop.Close()
+			SettingsController:Toggle()
 		end)
 		local start = require(ui:WaitForChild("StartScreen") :: ModuleScript) :: any
 		start.Mount(playerGui)

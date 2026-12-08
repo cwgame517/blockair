@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
 local Widgets = require(script.Parent.components.Widgets)
+local Sfx = require(script.Parent.Parent.util.Sfx)
 
 local Upgrades = Config.Upgrades
 
@@ -106,9 +107,11 @@ local function call(name: string, arg: any)
 		state = result.state
 	end
 	if name == "SellBlocks" and result.ok then
+		Sfx.play("sell") -- (sound1)
 		toast(`블록 {comma(result.sold)}개 팔기 +{comma(result.earned)} 코인`)
 	elseif name == "BuyUpgrade" then
 		if result.ok then
+			Sfx.play("levelUp") -- (sound1)
 			toast(`{Upgrades.ITEMS[result.item].name} {result.step}단계!`)
 		elseif result.why == "coins" then
 			toast("코인이 모자라요", true)

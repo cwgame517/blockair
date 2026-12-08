@@ -37,5 +37,6 @@ return {
 	Donation = require(script.Donation),
 	Mission = require(script.Mission),
 	SkyItems = require(script.SkyItems),
+	Sounds = require(script.Sounds),
 	Build = require(script.Build),
 }
