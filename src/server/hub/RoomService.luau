@@ -259,16 +259,19 @@ function RoomService:CreateSurvival(player: Player, theme: string): boolean
 		return false
 	end
 	local id = HttpService:GenerateGUID(false)
+	-- 게임 주인이 만든 방은 ownerMinPlayers 명이면 시작 (섬 SurvivalService 와 같은 규칙)
+	local owner = game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
+	local need = if owner then math.min(S.ownerMinPlayers or S.minPlayers, S.minPlayers) else S.minPlayers
 	pcall(function()
 		(smap :: MemoryStoreSortedMap):SetAsync(id, {
 			code = code, theme = theme, players = 1, max = R.SURVIVAL_MAX, host = player.DisplayName,
-			phase = "wait", need = S.minPlayers,
+			phase = "wait", need = need,
 		}, R.TTL)
 	end)
 	if caches[smap :: any] then
 		caches[smap :: any].at = -math.huge
 	end
-	notify(player, `서바이벌 대기방을 만들었어요. {S.minPlayers}명이 모이면 시작해요`)
+	notify(player, `서바이벌 대기방을 만들었어요. {need}명이 모이면 시작해요{if owner then " (게임 주인 시험)" else ""}`)
 	TravelService:SendGroup({ player }, "island", { mode = "survival", theme = theme, roomId = id, roomCode = code }, code)
 	return true
 end
