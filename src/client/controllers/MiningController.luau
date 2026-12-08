@@ -117,7 +117,59 @@ local function showBomb(start: Vector3, vel: Vector3)
 	end)
 end
 
-local function showExplosion(pos: Vector3, radiusStuds: number)
+-- big = 하늘 아이템 대폭발 (donate1): 분홍 충격파 고리 + 빛 구슬이 커지며 사라짐
+local function bigBlast(pos: Vector3, radiusStuds: number)
+	local color = Config.SkyItems.KINDS.big.color
+	local ball = Instance.new("Part")
+	ball.Shape = Enum.PartType.Ball
+	ball.Anchored = true
+	ball.CanCollide = false
+	ball.CanQuery = false
+	ball.CanTouch = false
+	ball.CastShadow = false
+	ball.Material = Enum.Material.Neon
+	ball.Color = color
+	ball.Transparency = 0.2
+	ball.Size = Vector3.one * 2
+	ball.Position = pos
+	ball.Parent = workspace
+	local ring = ball:Clone()
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.6, 2, 2)
+	ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Color = Color3.new(1, 1, 1)
+	ring.Parent = workspace
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 60
+	light.Brightness = 6
+	light.Parent = ball
+	local d = radiusStuds * 2
+	TweenService:Create(ball, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.one * d * 1.1, Transparency = 1 }):Play()
+	TweenService:Create(ring, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.6, d * 2.2, d * 2.2), Transparency = 1 }):Play()
+	task.delay(0.9, function()
+		ball:Destroy()
+		ring:Destroy()
+	end)
+	-- 카메라를 잠깐 흔든다 (가까울 때만)
+	local cam = workspace.CurrentCamera
+	if cam and (cam.CFrame.Position - pos).Magnitude < 260 then
+		local t0 = os.clock()
+		local name = "BigBlastShake"
+		RunService:UnbindFromRenderStep(name)
+		RunService:BindToRenderStep(name, Enum.RenderPriority.Camera.Value + 2, function()
+			local t = os.clock() - t0
+			if t > 0.4 then
+				RunService:UnbindFromRenderStep(name)
+				return
+			end
+			local k = (0.4 - t) * 1.2
+			cam.CFrame = cam.CFrame * CFrame.Angles(math.rad(math.random(-10, 10) * k * 0.1), math.rad(math.random(-10, 10) * k * 0.1), 0)
+		end)
+	end
+end
+
+local function showExplosion(pos: Vector3, radiusStuds: number, big: boolean?)
 	local e = Instance.new("Explosion")
 	e.Position = pos
 	e.BlastRadius = radiusStuds
@@ -125,6 +177,9 @@ local function showExplosion(pos: Vector3, radiusStuds: number)
 	e.DestroyJointRadiusPercent = 0
 	e.ExplosionType = Enum.ExplosionType.NoCraters
 	e.Parent = workspace
+	if big then
+		bigBlast(pos, radiusStuds)
+	end
 end
 
 -- 내가 캔 블록이 비행기로 빨려 들어오는 모습. ok=false 면 빨갛게 변하며 사라짐 (화물칸 가득)

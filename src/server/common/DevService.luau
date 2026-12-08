@@ -11,7 +11,7 @@
 --   /pass         (허브) 자유틀 게임패스를 가진 것처럼 켜기/끄기 (/freepass 와 같음). Studio 에서는 저장되어 다음 실행에도 유지
 --   /allblocks 20 (허브) 36종 블록을 종류마다 20개씩 창고에 넣기 (에디터 테스트)
 --   /fuel 10      (섬) 연료 탱크를 10% 로 (0 이면 바로 활공)
---   /crystal      (섬) 내 앞에 연료 결정 하나 (지나가면 연료 +35%)
+--   /crystal      (섬) 내 앞에 연료 결정 하나 (지나가면 연료 +35%, 연료만)
 --   /mob drone    (섬) 내 앞에 몹 하나 (drone · turret · thief · shield)
 --   /boss         (섬) 섬 수호자 바로 나오게
 --   /killall      (섬) 몹 모두 없애기 (보상 없음)
@@ -52,6 +52,10 @@
 --   ── 원정 섬 고르기 ──
 --   /theme volcano  다음에 Studio 원정 섬을 Play 할 때 나올 섬 (meadow 초원 · snow 설산 · palace 궁전 · volcano 화산).
 --                   허브에서 카드를 골라도 똑같이 기억된다. 섬에서 쓰면 Stop 후 다시 Play 하면 바뀜. /theme 만 쓰면 지금 값
+--   ── 기부 탑 · 공동 목표 · 하늘 아이템 (donate1) ──
+--   /donate 5000  (허브) 내 이름으로 기부 탑에 5000점 (블록 없이, 보상 기준 블록 수도 채움). /donate 만 쓰면 이번 단계를 바로 완성
+--   /mission 50   (협동 섬) 공동 목표를 50블록으로 (혼자 시험). /mission done = 바로 달성, /mission 0 = 원래 목표
+--   /skyitem big  (섬) 내 앞에 하늘 아이템 하나 (range = 폭탄 확대 · big = 대폭발)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -76,6 +80,8 @@ local LeaderboardService
 local PerfService
 local ExpeditionService
 local BeginnerService
+local DonationService
+local MissionService
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -125,6 +131,43 @@ local function onChat(player: Player, message: string)
 		else
 			print(`[Dev] /theme {table.concat(Themes.ORDER, " | ")}`)
 		end
+		return
+	end
+	local missionArg = string.match(message, "^/mission%s*(%w*)")
+	if missionArg then
+		if not MissionService then
+			print("[Dev] /mission 은 원정 섬에서만 됩니다")
+		elseif missionArg == "done" then
+			MissionService:DevComplete()
+			print("[Dev] 공동 목표 바로 달성")
+		else
+			local n = tonumber(missionArg)
+			MissionService:DevTarget(if n and n > 0 then n else nil)
+			print(`[Dev] 공동 목표 {MissionService:Target()} 블록`)
+		end
+		return
+	end
+	local skyArg = string.match(message, "^/skyitem%s*(%a*)")
+	if skyArg then
+		local model = PlaneService:Get(player)
+		local root = model and model.PrimaryPart
+		if not FuelCrystalService or not root then
+			print("[Dev] /skyitem 은 원정 섬에서 날고 있을 때")
+			return
+		end
+		local kind = if skyArg == "big" then "big" else "range"
+		FuelCrystalService:SpawnAt(root.Position + root.CFrame.LookVector * 60, kind)
+		print(`[Dev] 하늘 아이템 {kind} (앞 60 스터드)`)
+		return
+	end
+	local donateArg = string.match(message, "^/donate%s*(%d*)")
+	if donateArg then
+		if not DonationService then
+			print("[Dev] /donate 는 허브에서만 됩니다")
+			return
+		end
+		DonationService:DevDonate(player, tonumber(donateArg))
+		print(`[Dev] 기부 탑 {if donateArg ~= "" then donateArg .. "점" else "이번 단계 완성"}`)
 		return
 	end
 	local mobArg = string.match(message, "^/mob%s*(%a*)")
@@ -400,6 +443,8 @@ function DevService:Init(services)
 	PerfService = services.PerfService
 	ExpeditionService = services.ExpeditionService -- 섬에만 있음
 	BeginnerService = services.BeginnerService -- 섬에만 있음
+	DonationService = services.DonationService -- 허브에만 있음
+	MissionService = services.MissionService -- 섬에만 있음
 end
 
 function DevService:Start()

@@ -628,4 +628,7 @@ function PlaneBuilder.bottomY(design: any): number
 	return low
 end
 
+-- 에디터 모양 단추 아이콘이 같은 조각으로 그림을 그린다 (fix: 모양 아이콘)
+PlaneBuilder.PIECES = PIECES
+
 return PlaneBuilder

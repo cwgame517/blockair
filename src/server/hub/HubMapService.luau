@@ -24,6 +24,7 @@ local function block(name: string, size: Vector3, pos: Vector3, color: Color3, m
 	return p
 end
 
+local ISLAND = 560 -- 공항 섬 한 변 (스터드)
 local SPAWN_POS = Vector3.new(Config.Showcase.HERO.center.X, 0.5, Config.Showcase.CENTER.Z - Config.Showcase.SIZE.Z / 2 - 18)
 local GRASS = Color3.fromRGB(106, 176, 76)
 local DIRT = Color3.fromRGB(122, 88, 60)
@@ -86,7 +87,17 @@ local function build()
 	map.Name = "HubMap"
 
 	-- 공항 섬 (가운데)
-	floatingIsland("AirportIsland", Vector3.zero, 440) -- hub1-9: 전시장이 넓어져 섬도 키움 (층 높이는 360 기준 그대로)
+	floatingIsland("AirportIsland", Vector3.zero, ISLAND) -- hub1-9: 전시장이 넓어져 섬도 키움 (층 높이는 360 기준 그대로). donate1-7: 440 → 560
+
+	-- 섬 둘레 낮은 난간 (donate1-7): 걸어 다니다 섬 밖으로 떨어지지 않게. 비행기는 위로 지나간다
+	local half = ISLAND / 2 - 0.5
+	for _, side in { { Vector3.new(ISLAND, 0, 1), Vector3.new(0, 0, half) }, { Vector3.new(ISLAND, 0, 1), Vector3.new(0, 0, -half) }, { Vector3.new(1, 0, ISLAND), Vector3.new(half, 0, 0) }, { Vector3.new(1, 0, ISLAND), Vector3.new(-half, 0, 0) } } do
+		local rail = block("Rail", side[1] + Vector3.new(0, 1, 0), side[2] + Vector3.new(0, 6.5, 0), Color3.fromRGB(235, 235, 240), Enum.Material.SmoothPlastic)
+		rail.CanQuery = false
+		local wall = block("RailWall", side[1] + Vector3.new(0, 6, 0), side[2] + Vector3.new(0, 3, 0), Color3.fromRGB(235, 235, 240), Enum.Material.Glass)
+		wall.Transparency = 0.7
+		wall.CanQuery = false
+	end
 
 	-- 활주로
 	local runwayX = -90
@@ -101,8 +112,9 @@ local function build()
 		block("Hangar" .. i, Vector3.new(34, 18, 44), base + Vector3.new(0, 9, 0), Color3.fromRGB(200, 205, 212), Enum.Material.Concrete)
 		block("HangarDoor" .. i, Vector3.new(0.6, 14, 34), base + Vector3.new(-17.2, 7, 0), Color3.fromRGB(70, 90, 120), Enum.Material.CorrodedMetal)
 	end
-	block("Tower", Vector3.new(8, 30, 8), Vector3.new(30, 15, -110), Color3.fromRGB(220, 220, 225), Enum.Material.Concrete)
-	block("TowerTop", Vector3.new(14, 8, 14), Vector3.new(30, 34, -110), Color3.fromRGB(150, 200, 230), Enum.Material.Glass).Transparency = 0.3
+	-- 관제탑: 활주로와 격납고 사이 (donate1: 조립 자리가 25개로 늘어 자리를 옮김)
+	block("Tower", Vector3.new(8, 30, 8), Vector3.new(-55, 15, -125), Color3.fromRGB(220, 220, 225), Enum.Material.Concrete)
+	block("TowerTop", Vector3.new(14, 8, 14), Vector3.new(-55, 34, -125), Color3.fromRGB(150, 200, 230), Enum.Material.Glass).Transparency = 0.3
 
 	-- 시작 위치
 	local spawn = Instance.new("SpawnLocation")

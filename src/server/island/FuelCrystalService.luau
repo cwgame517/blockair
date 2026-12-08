@@ -1,8 +1,9 @@
 --!strict
 -- 연료 결정 (7단계, 원정 섬 협동·서바이벌 공통). 수치는 Config/Fuel 의 CRYSTAL_*.
 -- 비행기 높이 하늘에 떠 있는 빛나는 결정. 비행기가 지나가거나(피격 구슬에 닿거나) 채굴 폭탄이 맞으면
--- 아이템 상자처럼 연료가 15% 차고, 덤으로 연료(+25%)·코인·블록·HP 회복 중 하나가 랜덤으로 나온다
--- (연료가 30% 아래면 덤은 반드시 연료). 섬 넓이에 맞춰 몇 개 있고, 먹으면 40초 뒤 다른 곳에 다시 생긴다.
+-- 연료가 찬다 (donate1: 랜덤 덤은 없앰). 섬 넓이에 맞춰 몇 개 있고, 먹으면 40초 뒤 다른 곳에 다시 생긴다.
+-- 하늘 아이템 (donate1, Config/SkyItems): 같은 방식으로 떠 있는 폭탄 확대(파랑)·대폭발(분홍, 드묾).
+--   먹으면 MiningService:Boost 로 잠깐 폭탄 반지름이 커진다.
 -- 섬 붕괴 중(서바이벌)에는 빨간 벽 안에만 생기고, 벽 밖으로 밀려난 결정은 안으로 옮겨진다.
 -- 결정은 고정된 부품이라 서버가 천천히 돌리기만 한다. 먹으면 먹은 사람 화면에 연출(FuelCrystal 신호).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,15 +21,16 @@ local PlaneService: any
 local FuelService: any
 local IslandService: any
 local SurvivalService: any
-local CargoService: any
-local ProgressService: any
-local ExpeditionService: any
+local MiningService: any
 
-type Crystal = { part: BasePart, pos: Vector3, spin: number }
+local SkyItems = Config.SkyItems
+
+type Crystal = { part: BasePart, pos: Vector3, spin: number, kind: string } -- kind "fuel" | "range" | "big"
 
 local folder: Folder
 local crystals: { Crystal } = {}
-local wanted = 0
+local wanted = 0 -- 연료 결정 수
+local wantedItems = 0 -- 하늘 아이템 수
 local rng = Random.new()
 
 -- 결정이 생길 수 있는 반지름 (섬 붕괴 중이면 빨간 벽 안)
@@ -49,12 +51,14 @@ local function randomSpot(): Vector3
 	return Vector3.new(x, ground + rng:NextNumber(Fuel.CRYSTAL_HEIGHT[1], Fuel.CRYSTAL_HEIGHT[2]), z)
 end
 
-local function makePart(pos: Vector3): BasePart
+local function makePart(pos: Vector3, kind: string): BasePart
 	local s = Fuel.CRYSTAL_SIZE
+	local item = SkyItems.KINDS[kind]
 	local p = Instance.new("Part")
-	p.Name = "FuelCrystal"
-	p.Size = Vector3.new(s * 0.7, s * 1.4, s * 0.7)
-	p.Color = Color3.fromRGB(255, 190, 60)
+	p.Name = if item then "SkyItem" else "FuelCrystal"
+	p.Size = if item then Vector3.new(s, s, s) else Vector3.new(s * 0.7, s * 1.4, s * 0.7)
+	p.Shape = if item then Enum.PartType.Ball else Enum.PartType.Block
+	p.Color = if item then item.color else Color3.fromRGB(255, 190, 60)
 	p.Material = Enum.Material.Neon
 	p.Anchored = true
 	p.CanCollide = false
@@ -68,7 +72,7 @@ local function makePart(pos: Vector3): BasePart
 	light.Brightness = 2
 	light.Parent = p
 	local sparkle = Instance.new("ParticleEmitter")
-	sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 230, 140))
+	sparkle.Color = ColorSequence.new(if item then item.color:Lerp(Color3.new(1, 1, 1), 0.4) else Color3.fromRGB(255, 230, 140))
 	sparkle.LightEmission = 1
 	sparkle.Size = NumberSequence.new(0.6, 0)
 	sparkle.Lifetime = NumberRange.new(0.6, 1.2)
@@ -88,33 +92,33 @@ local function makePart(pos: Vector3): BasePart
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBold
 	label.TextScaled = true
-	label.TextColor3 = Color3.fromRGB(255, 200, 80)
+	label.TextColor3 = if item then item.color else Color3.fromRGB(255, 200, 80)
 	label.TextStrokeTransparency = 0.3
-	label.Text = "연료 ?"
+	label.Text = if item then item.label else "연료"
 	label.Parent = tag
 	tag.Parent = p
 	p.Parent = folder
 	return p
 end
 
-function FuelCrystalService:SpawnAt(pos: Vector3)
-	table.insert(crystals, { part = makePart(pos), pos = pos, spin = rng:NextNumber() * math.pi * 2 })
+-- kind 가 없으면 연료 결정. "range" | "big" 이면 하늘 아이템
+function FuelCrystalService:SpawnAt(pos: Vector3, kind: string?)
+	local k = kind or "fuel"
+	table.insert(crystals, { part = makePart(pos, k), pos = pos, spin = rng:NextNumber() * math.pi * 2, kind = k })
 end
 
--- 덤 하나 고르기 (weight 비율)
-local function pickBonus(): any
-	local total = 0
-	for _, b in Fuel.CRYSTAL_BONUS do
-		total += b.weight
-	end
-	local roll = rng:NextNumber() * total
-	for _, b in Fuel.CRYSTAL_BONUS do
-		roll -= b.weight
-		if roll <= 0 then
-			return b
+local function rollItem(): string
+	return if rng:NextNumber() < SkyItems.BIG_CHANCE then "big" else "range"
+end
+
+local function countOf(isItem: boolean): number
+	local n = 0
+	for _, c in crystals do
+		if (c.kind ~= "fuel") == isItem then
+			n += 1
 		end
 	end
-	return Fuel.CRYSTAL_BONUS[1]
+	return n
 end
 
 local function take(c: Crystal, player: Player)
@@ -124,35 +128,23 @@ local function take(c: Crystal, player: Player)
 	end
 	table.remove(crystals, idx)
 	c.part:Destroy()
-	local lowFuel = FuelService:Get(player) < Fuel.CRYSTAL_LOW_FUEL
-	FuelService:AddFuel(player, Fuel.CRYSTAL_BASE_FUEL)
-	local fuelPct = math.floor(Fuel.CRYSTAL_BASE_FUEL * 100 + 0.5)
-	local bonus = if lowFuel then Fuel.CRYSTAL_BONUS[1] else pickBonus()
-	local extra = ""
-	if bonus.kind == "fuel" then
-		FuelService:AddFuel(player, bonus.amount)
-		fuelPct += math.floor(bonus.amount * 100 + 0.5)
-	elseif bonus.kind == "coins" then
-		local coins = rng:NextInteger(bonus.min, bonus.max)
-		ProgressService:AddCoins(player, coins)
-		ExpeditionService:AddStat(player, "coins", coins)
-		extra = `  +{coins} 코인`
-	elseif bonus.kind == "blocks" then
-		local items = {}
-		local list = Config.Blocks.list
-		for i = 1, rng:NextInteger(bonus.min, bonus.max) do
-			table.insert(items, { i, list[rng:NextInteger(1, math.min(#list, 12))].id })
-		end
-		CargoService:AddLoot(player, items, c.pos)
-		extra = `  블록 {#items}개`
-	elseif bonus.kind == "repair" then
-		local healed = PlaneService:Heal(player, bonus.amount)
-		extra = `  HP +{healed}`
+	local item = SkyItems.KINDS[c.kind]
+	if item then
+		MiningService:Boost(player, c.kind)
+		Net.event("FuelCrystal"):FireClient(player, c.pos, c.kind)
+		Net.event("Notify"):FireClient(player, `{item.name}! {item.seconds}초 동안 폭탄 범위 ×{item.mul}`)
+		task.delay(SkyItems.RESPAWN, function()
+			if countOf(true) < wantedItems then
+				FuelCrystalService:SpawnAt(randomSpot(), rollItem())
+			end
+		end)
+		return
 	end
-	Net.event("FuelCrystal"):FireClient(player, c.pos, bonus.kind)
-	Net.event("Notify"):FireClient(player, `연료 결정! 연료 +{fuelPct}%{extra}`)
+	FuelService:AddFuel(player, Fuel.CRYSTAL_FUEL)
+	Net.event("FuelCrystal"):FireClient(player, c.pos, "fuel")
+	Net.event("Notify"):FireClient(player, `연료 결정! 연료 +{math.floor(Fuel.CRYSTAL_FUEL * 100 + 0.5)}%`)
 	task.delay(Fuel.CRYSTAL_RESPAWN, function()
-		if #crystals < wanted then
+		if countOf(false) < wanted then
 			FuelCrystalService:SpawnAt(randomSpot())
 		end
 	end)
@@ -207,9 +199,7 @@ function FuelCrystalService:Init(services)
 	FuelService = services.FuelService
 	IslandService = services.IslandService
 	SurvivalService = services.SurvivalService
-	CargoService = services.CargoService
-	ProgressService = services.ProgressService
-	ExpeditionService = services.ExpeditionService
+	MiningService = services.MiningService
 end
 
 function FuelCrystalService:Start()
@@ -221,7 +211,11 @@ function FuelCrystalService:Start()
 	for _ = 1, wanted do
 		FuelCrystalService:SpawnAt(randomSpot())
 	end
-	print(`[Fuel] 연료 결정 {wanted}개`)
+	wantedItems = math.max(1, math.floor(SkyItems.ITEMS_PER_96 * scale + 0.5))
+	for _ = 1, wantedItems do
+		FuelCrystalService:SpawnAt(randomSpot(), rollItem())
+	end
+	print(`[Fuel] 연료 결정 {wanted}개 · 하늘 아이템 {wantedItems}개`)
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt

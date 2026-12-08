@@ -40,6 +40,7 @@ type Session = {
 }
 
 local session: Session? = nil
+local selfHideReset: (() -> ())? = nil -- 내 비행기 숨기기를 되돌림 (내릴 때)
 local requestPending = false
 
 function FlightController:IsFlying(): boolean
@@ -181,6 +182,10 @@ local function stop()
 	end
 	session = nil
 	s.conn:Disconnect()
+	if selfHideReset then
+		selfHideReset() -- 내리면 다시 보이게
+		selfHideReset = nil
+	end
 	InputController:SetFlying(false)
 	CameraController:Release()
 	FlightHUD.Hide()
@@ -353,9 +358,57 @@ local function start(plane: Model)
 	FlightHUD.Show()
 	local hoverBlend = 0 -- 제자리 비행일 때 카메라가 아래를 내려다보도록 (0~1, 부드럽게)
 	local lastT = os.clock()
+	-- 내 비행기 숨기기 (donate1-2): 내 화면에서만 LocalTransparencyModifier 로 투명하게. 아바타는 그대로 보인다
+	local selfParts: { BasePart } = {}
+	-- 블록 칸 수 (작은 비행기는 숨기지 않음). 모양 블록은 칸 하나가 조각 여러 개라 칸 이름으로 센다. 빈 칸(Void)은 빼고
+	local cells: { [any]: boolean } = {}
+	for _, d in plane:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(selfParts, d)
+			local key = d:GetAttribute("Cell")
+			if key ~= nil then
+				if d:GetAttribute("Void") then
+					cells[key] = false
+				elseif cells[key] == nil then
+					cells[key] = true
+				end
+			end
+		end
+	end
+	local blockCount = 0
+	for _, on in cells do
+		if on then
+			blockCount += 1
+		end
+	end
+	local selfHide = Flight.SELF_HIDE and blockCount >= Flight.SELF_HIDE_MIN_BLOCKS
+	local hidden = false
+	local fade = 0 -- 0 = 보임, SELF_HIDE_ALPHA = 날 때 반투명
+	local function setFade(v: number)
+		for _, p in selfParts do
+			p.LocalTransparencyModifier = v
+		end
+	end
+	selfHideReset = function()
+		setFade(0)
+	end
 	CameraController:FollowPlane(function()
 		if not root.Parent then
 			return nil, Vector3.zero, 0
+		end
+		if selfHide then
+			local v = root.AssemblyLinearVelocity.Magnitude
+			if hidden and v < Flight.SELF_SHOW_SPEED then
+				hidden = false
+			elseif not hidden and v > Flight.SELF_HIDE_SPEED then
+				hidden = true
+			end
+			local goalFade = if hidden then Flight.SELF_HIDE_ALPHA else 0
+			if fade ~= goalFade then
+				local step = Flight.SELF_HIDE_ALPHA * (os.clock() - lastT) / math.max(Flight.SELF_FADE, 0.01)
+				fade = if goalFade > fade then math.min(goalFade, fade + step) else math.max(goalFade, fade - step)
+				setFade(fade)
+			end
 		end
 		local aim = FlightModel.aimDirection(state)
 		local range = stats.maxSpeed - stats.minSpeed

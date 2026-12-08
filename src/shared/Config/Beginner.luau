@@ -5,7 +5,7 @@
 --   · 섬 위의 목표를 따라가면 조작을 저절로 익힌다: 고리 통과 → 멈추기 → 캐기 → 맡기기 → 연습 드론 격추 (hub1-8: 터렛은 너무 어려워 드론으로).
 --   · 멀리서 AI 비행기 몇 대가 날며 블록을 캔다 (혼자인 느낌이 덜 들게). AI 는 공격하지도, 맞지도 않는다.
 -- 목표를 해낼 때마다 XP 를 주고, 다 하면 레벨 2 를 넘는다. 레벨 3 이 되면 일반 협동 섬이 열린다.
-return {
+local Beginner = {
 	MAX_LEVEL = 2, -- 이 레벨까지는 협동 = 첫 섬
 	STUDIO_AUTO = true, -- Studio 섬 테스트: 내 레벨이 MAX_LEVEL 이하면 첫 섬으로 시작 (/beginner 로 직접 켜고 끔)
 
@@ -62,7 +62,7 @@ return {
 	DRONE_HP_MUL = 0.5, -- 체력 배율
 	DRONE_SPEED_MUL = 0.5, -- 빠르기 배율 (천천히 돌아서 맞히기 쉽게)
 	DRONE_ACCURACY = 0.25, -- 명중률 (순찰 드론 0.45)
-	DRONE_AHEAD = 70, -- 내 비행기 앞 이만큼에 나온다 (스터드)
+	DRONE_AHEAD = 115, -- 내 자리에서 섬 가운데 쪽으로 이만큼에 나온다 (스터드, 격납고 안전 구역 90 밖)
 
 	-- 멀리 나는 AI 비행기
 	AI_PLANES = 3,
@@ -72,3 +72,22 @@ return {
 	AI_BOMB_EVERY = 1.2, -- 멈춰 있는 동안 폭탄 간격 (초)
 	AI_MIN_DIST = 110, -- 사람 비행기에서 이만큼은 떨어져 캔다 (스터드). 방해하지 않게
 }
+
+-- 첫 섬으로 보낼까: 레벨이 낮고, 첫 섬 목표를 아직 다 끝내지 않았을 때만 (donate1-9 버그 수정:
+-- 첫 섬을 다 깼는데 레벨 2 에 머물면 다시 첫 섬으로 가서 AI 비행기·공동 목표 점수판이 남았음)
+function Beginner.needs(level: number?, done: number?): boolean
+	return (level or 1) <= Beginner.MAX_LEVEL and (done or 0) < #Beginner.GOALS
+end
+
+-- Studio 원정 섬: 허브에서 마지막으로 고른 모드(settings.studioMode)가 있으면 그것, 없으면 레벨로
+function Beginner.studioWants(d: any): boolean
+	local m = type(d.settings) == "table" and d.settings.studioMode
+	if m == "beginner" then
+		return true
+	elseif m == "coop" then
+		return false
+	end
+	return Beginner.needs(d.level, d.beginner)
+end
+
+return Beginner

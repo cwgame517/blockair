@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 
 local Widgets = require(script.Parent.components.Widgets)
 local IslandPicker = require(script.Parent.IslandPicker)
+local RoomList = require(script.Parent.RoomList)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local HubHUD = {}
@@ -20,6 +21,7 @@ local buttons: Frame
 local flyCallback: (() -> ())? = nil
 local sortieCallback: ((string, string?) -> ())? = nil
 local myLevel = 1
+local myBeginner = 0 -- 첫 섬 목표를 끝낸 수
 local modePanel: Frame
 local hangarCallback: (() -> ())? = nil
 local rankCallback: (() -> ())? = nil
@@ -135,8 +137,9 @@ function HubHUD.Mount(playerGui: Instance)
 	end)
 	named.sortie = button(buttons, "출격", Widgets.ORANGE, 4)
 	named.sortie.Activated:Connect(function()
-		if IslandPicker.IsOpen() then
+		if IslandPicker.IsOpen() or RoomList.IsOpen() then
 			IslandPicker.Close()
+			RoomList.Close()
 			return
 		end
 		modePanel.Visible = not modePanel.Visible
@@ -201,11 +204,14 @@ function HubHUD.Mount(playerGui: Instance)
 		b.Activated:Connect(function()
 			modePanel.Visible = false
 			-- 협동 (레벨 3부터): 섬 그림 카드로 갈 섬을 고른다. 첫 섬(레벨 2 이하)은 바로 출발
-			if mode == "coop" and myLevel > Config.Beginner.MAX_LEVEL then
-				IslandPicker.Open(myLevel, function(theme: string)
-					if sortieCallback then
-						sortieCallback("coop", theme)
-					end
+			-- donate1-18: 먼저 열린 협동 섬 목록 → 「새 섬 만들기」면 섬 고르기 카드
+			if mode == "coop" and not Config.Beginner.needs(myLevel, myBeginner) then
+				RoomList.Open(myLevel, function()
+					IslandPicker.Open(myLevel, function(theme: string)
+						if sortieCallback then
+							sortieCallback("coop", theme)
+						end
+					end)
 				end)
 				return
 			end
@@ -214,11 +220,12 @@ function HubHUD.Mount(playerGui: Instance)
 			end
 		end)
 	end
-	modeButton("협동", "몹을 함께 물리치고 블록 캐기\n격추돼도 화물 그대로", Color3.fromRGB(70, 150, 230), 14, "coop")
-	modeButton("서바이벌", "개인전 PvP · 레벨 5부터 · 4명\n격추되면 화물 절반이 떨어져요", Color3.fromRGB(220, 80, 70), 226, "survival")
+	modeButton("협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기", Color3.fromRGB(70, 150, 230), 14, "coop")
+	modeButton("서바이벌", "10분 개인전 · 순위 XP 최대 2배\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
 	IslandPicker.Mount(playerGui)
+	RoomList.Mount(playerGui)
 	HubHUD.HookHighlight()
 end
 
@@ -283,6 +290,7 @@ local function refreshButtons()
 	if not buttons.Visible then
 		modePanel.Visible = false
 		IslandPicker.Close()
+		RoomList.Close()
 	end
 end
 
@@ -312,16 +320,19 @@ local function comma(n: number): string
 	return (out:gsub("^,", ""))
 end
 
-local COOP_TEXT = { "협동", "몹을 함께 물리치고 블록 캐기\n격추돼도 화물 그대로" }
-local FIRST_TEXT = { "첫 섬", "혼자 연습하는 섬 · 친구는 같이 가요\n레벨 3부터 협동 섬이 열려요" }
+local COOP_TEXT = { "협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기" }
+local FIRST_TEXT = { "첫 섬", "혼자 연습하는 섬 · 친구는 같이 가요\n첫 섬을 마치면 협동 섬이 열려요" }
 
-function HubHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number })
+function HubHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number, beginner: number? })
 	levelLabel.Text = `Lv {stats.level}`
 	myLevel = stats.level
+	if stats.beginner then
+		myBeginner = stats.beginner
+	end
 	-- 첫 섬 (fix10): 레벨이 낮으면 협동 버튼이 「첫 섬」
 	local coop = modeLabels.coop
 	if coop then
-		local text = if stats.level <= Config.Beginner.MAX_LEVEL then FIRST_TEXT else COOP_TEXT
+		local text = if Config.Beginner.needs(myLevel, myBeginner) then FIRST_TEXT else COOP_TEXT
 		coop[1].Text = text[1]
 		coop[2].Text = text[2]
 	end

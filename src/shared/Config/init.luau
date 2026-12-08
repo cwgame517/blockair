@@ -14,6 +14,7 @@ return {
 	Modes = require(script.Modes),
 	Islands = require(script.Islands),
 	Themes = require(script.Themes),
+	Rooms = require(script.Rooms),
 	BlockLooks = require(script.BlockLooks),
 	Mining = require(script.Mining),
 	Places = require(script.Places),
@@ -33,5 +34,8 @@ return {
 	Community = require(script.Community),
 	AutoBot = require(script.AutoBot),
 	Beginner = require(script.Beginner),
+	Donation = require(script.Donation),
+	Mission = require(script.Mission),
+	SkyItems = require(script.SkyItems),
 	Build = require(script.Build),
 }

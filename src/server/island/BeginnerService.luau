@@ -153,14 +153,18 @@ local function setupGoal(player: Player, s: State)
 		s.beacon = groundSpot(angleOf(player), 0.35)
 	end
 	if g.kind == "drone" and not (s.turret and s.turret.Parent) then
-		-- 내 비행기 앞 공중에 연습 드론 (s.turret 칸 이름은 예전 그대로: 목표 몹 모델)
-		local model = PlaneService:Get(player)
-		local root = model and model.PrimaryPart
-		local look = if root then Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z) else Vector3.zero
-		local spot = if root and look.Magnitude > 0.1
-			then root.Position + look.Unit * B.DRONE_AHEAD + Vector3.new(0, 6, 0)
-			else (groundSpot(angleOf(player) + math.rad(50), 0.3) or Vector3.zero) + Vector3.new(0, 30, 0)
-		s.turret = MobService:SpawnDroneAt(spot, player)
+		-- 연습 드론 (donate1-11): 격납고에서 섬 가운데 쪽 공중에, 나를 바라보며 기다린다.
+		-- 예전엔 비행기 앞에 나왔는데 격납고에서는 비행기가 바깥을 보고 있어 드론이 등 뒤라 찾기 어려웠음
+		local root = planeRoot(player)
+		local spot: Vector3
+		if root then
+			local toCenter = Vector3.new(-root.Position.X, 0, -root.Position.Z)
+			local dir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+			spot = root.Position + dir * B.DRONE_AHEAD + Vector3.new(0, 8, 0)
+		else
+			spot = (groundSpot(angleOf(player) + math.rad(50), 0.3) or Vector3.zero) + Vector3.new(0, 30, 0)
+		end
+		s.turret = MobService:SpawnDroneAt(spot, player, spot)
 	end
 end
 

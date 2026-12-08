@@ -1,0 +1,95 @@
+--!strict
+-- 협동 섬 방 목록 (donate1-18, 섬). 허브가 넘긴 방 번호(roomId, roomCode)가 있으면
+-- REFRESH 초마다 인원·공동 목표 진행도를 MemoryStore 에 다시 적어 허브 목록에 보이게 한다.
+-- 공동 목표가 끝나 보스 처치 뒤 마무리(ending)에 들어가면, 또는 아무도 없으면 목록에서 지운다.
+local MemoryStoreService = game:GetService("MemoryStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local R = Config.Rooms
+
+local RoomService = {}
+
+local MissionService: any
+local map: MemoryStoreSortedMap? = nil
+local roomId: string? = nil
+local roomCode: string? = nil
+local theme = "meadow"
+local host = "?"
+local closed = false
+
+local function readJoin(player: Player)
+	if roomId or RunService:IsStudio() then
+		return
+	end
+	local ok, join = pcall(function()
+		return player:GetJoinData()
+	end)
+	local data = ok and join and join.TeleportData
+	if type(data) == "table" and data.mode == "coop" and type(data.roomId) == "string" and type(data.roomCode) == "string" then
+		roomId = data.roomId
+		roomCode = data.roomCode
+		theme = if Config.Themes.valid(data.theme) then data.theme else theme
+		host = player.DisplayName
+	end
+end
+
+local function remove()
+	if closed or not map or not roomId then
+		return
+	end
+	closed = true
+	pcall(function()
+		(map :: MemoryStoreSortedMap):RemoveAsync(roomId :: string)
+	end)
+end
+
+local function write()
+	if closed or not map or not roomId then
+		return
+	end
+	local n = #Players:GetPlayers()
+	local info = MissionService and MissionService:Info() or { phase = "run", total = 0, target = 1 }
+	if n == 0 or info.phase == "ending" or info.phase == "over" or ReplicatedStorage:GetAttribute("Mode") ~= "coop" then
+		remove()
+		return
+	end
+	local pct = math.clamp(math.floor(info.total / math.max(info.target, 1) * 100), 0, 100)
+	pcall(function()
+		(map :: MemoryStoreSortedMap):SetAsync(roomId :: string, {
+			code = roomCode, theme = theme, players = n, max = R.MAX_PLAYERS, host = host, pct = pct,
+		}, R.TTL)
+	end)
+end
+
+function RoomService:Init(services)
+	MissionService = services.MissionService
+end
+
+function RoomService:Start()
+	if RunService:IsStudio() then
+		return
+	end
+	local ok, m = pcall(function()
+		return MemoryStoreService:GetSortedMap(R.MAP)
+	end)
+	if ok then
+		map = m
+	end
+	Players.PlayerAdded:Connect(readJoin)
+	for _, p in Players:GetPlayers() do
+		readJoin(p)
+	end
+	task.spawn(function()
+		while not closed do
+			task.wait(R.REFRESH)
+			write()
+		end
+	end)
+	game:BindToClose(remove)
+end
+
+return RoomService
