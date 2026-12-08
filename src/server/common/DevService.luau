@@ -56,6 +56,9 @@
 --   /donate 5000  (허브) 내 이름으로 기부 탑에 5000점 (블록 없이, 보상 기준 블록 수도 채움). /donate 만 쓰면 이번 단계를 바로 완성
 --   /mission 50   (협동 섬) 공동 목표를 50블록으로 (혼자 시험). /mission done = 바로 달성, /mission 0 = 원래 목표
 --   /skyitem big  (섬) 내 앞에 하늘 아이템 하나 (range = 폭탄 확대 · big = 대폭발)
+--   ── 명예의 전당 (hall1) ──
+--   /hall demo    (허브) 내 아바타로 동상 3개를 모두 세워 보기 (기부왕 자리는 '이번 주 진행 중' 모양)
+--   /hall off     (허브) 진짜 순위로 돌아가기.  /hall 만 쓰면 순위를 지금 바로 다시 읽기
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -77,6 +80,7 @@ local FuelCrystalService
 local MatchService
 local TutorialService
 local LeaderboardService
+local HallService
 local PerfService
 local ExpeditionService
 local BeginnerService
@@ -158,6 +162,17 @@ local function onChat(player: Player, message: string)
 		local kind = if skyArg == "big" then "big" else "range"
 		FuelCrystalService:SpawnAt(root.Position + root.CFrame.LookVector * 60, kind)
 		print(`[Dev] 하늘 아이템 {kind} (앞 60 스터드)`)
+		return
+	end
+	local hallArg = string.match(message, "^/hall%s*(%a*)%s*$")
+	if hallArg then
+		if not HallService then
+			print("[Dev] /hall 은 허브에서만 됩니다")
+			return
+		end
+		LeaderboardService:Refresh(player)
+		HallService:Dev(player, hallArg)
+		print(`[Dev] 명예의 전당 {if hallArg == "demo" then "내 아바타로 미리 보기" elseif hallArg == "off" then "진짜 순위로" else "다시 읽기"}`)
 		return
 	end
 	local donateArg = string.match(message, "^/donate%s*(%d*)")
@@ -444,6 +459,7 @@ function DevService:Init(services)
 	ExpeditionService = services.ExpeditionService -- 섬에만 있음
 	BeginnerService = services.BeginnerService -- 섬에만 있음
 	DonationService = services.DonationService -- 허브에만 있음
+	HallService = services.HallService -- 허브에만 있음
 	MissionService = services.MissionService -- 섬에만 있음
 end
 

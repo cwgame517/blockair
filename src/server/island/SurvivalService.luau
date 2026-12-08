@@ -368,6 +368,9 @@ local function onShotDown(player: Player, attacker: any, pos: Vector3?)
 		addScore(attacker, S.scoreKill)
 		ExpeditionService:AddStat(attacker, "kills", 1)
 		local xp = killXp(attacker, "u" .. player.UserId)
+		if xp > 0 then
+			ExpeditionService:AddStat(attacker, "rankKills", 1) -- hall1: 주간 격추 랭킹 (같은 상대 반복은 안 셈)
+		end
 		notify(attacker, `{player.DisplayName} 격추! +{S.scoreKill}점{xpText(xp)}`)
 	end
 	pushKillTop()

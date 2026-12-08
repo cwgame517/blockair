@@ -1,5 +1,6 @@
 --!strict
--- 랭킹 창 (8단계, 허브): 탭 3개(레벨 · 주간 채굴 · 주간 서바이벌), 1~10등과 내 기록.
+-- 랭킹 창 (8단계, 허브): 탭(레벨 · 주간 채굴 · 주간 서바이벌 · 주간 격추), 1~10등과 내 기록.
+--   tab = false 인 판(주간 기부)은 탭을 만들지 않는다 (명예의 전당에서만 씀)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,7 +14,13 @@ local gui: ScreenGui
 local list: ScrollingFrame
 local footer: TextLabel
 local tabs: { [string]: TextButton } = {}
-local current = Config.Ranking.BOARDS[1].key
+local BOARDS = {}
+for _, b in Config.Ranking.BOARDS do
+	if (b :: any).tab ~= false then
+		table.insert(BOARDS, b)
+	end
+end
+local current = BOARDS[1].key
 local loading = 0
 
 local function comma(n: number): string
@@ -130,8 +137,8 @@ function RankPanel.Mount(playerGui: Instance)
 	layout.Padding = UDim.new(0, 8)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = tabRow
-	for i, b in Config.Ranking.BOARDS do
-		local t = Widgets.button(tabRow, b.name, Widgets.GRAY, UDim2.new(1 / #Config.Ranking.BOARDS, -6, 1, 0), nil, 16)
+	for i, b in BOARDS do
+		local t = Widgets.button(tabRow, b.name, Widgets.GRAY, UDim2.new(1 / #BOARDS, -6, 1, 0), nil, 15)
 		t.LayoutOrder = i
 		t.Activated:Connect(function()
 			load(b.key)

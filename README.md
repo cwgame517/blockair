@@ -415,5 +415,6 @@ Studio 의 '테스트 구매'는 로블록스에 소유로 남지 않아서 다�
 ### 테스트 명령 (Studio, 채팅창)
 
 - `/donate 5000` (허브) 기부 탑에 5000점, `/donate` 이번 단계 바로 완성
+- `/hall demo` (허브) 명예의 전당 동상 3개를 내 아바타로 미리 보기, `/hall off` 진짜 순위로, `/hall` 순위 바로 다시 읽기
 - `/mission 50` (협동 섬) 공동 목표를 50블록으로, `/mission done` 바로 달성, `/mission 0` 원래대로
 - `/skyitem range` · `/skyitem big` (섬) 앞에 하늘 아이템
