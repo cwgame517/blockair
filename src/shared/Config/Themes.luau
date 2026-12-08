@@ -12,6 +12,7 @@
 --   image     카드 그림 이미지 (rbxassetid://…). 비어 있으면 섬을 작게 만들어 3D 로 보여 준다
 --   layers    깊이(표면에서 몇 칸 아래)별 바탕 블록. 위에서부터 맞는 첫 줄
 --   ores      광맥 (지름 96 섬 기준 개수, 깊이, 뭉치 크기)
+--   fx        테마 이펙트 (Config/ThemeFx 의 key: 눈 내림·화산 연기·궁전 반짝임). 없으면 이펙트 없음
 local Themes = {}
 
 Themes.ORDER = { "meadow", "snow", "palace", "volcano" }
@@ -28,6 +29,13 @@ Themes.BLOCKS = {
 	{ id = 186, key = "basalt", name = "현무암", color = Color3.fromRGB(58, 52, 58), material = Enum.Material.Basalt, drop = "granite" },
 	{ id = 187, key = "lavarock", name = "용암석", color = Color3.fromRGB(205, 72, 30), material = Enum.Material.CrackedLava, drop = "stone2" },
 	{ id = 188, key = "snowleaf", name = "눈 덮인 잎", color = Color3.fromRGB(222, 238, 232), material = Enum.Material.Snow, drop = "tree" },
+	-- 랜드마크 전용 (landmark1): 동화 궁전 (tools/landmarks/palace.py), 화산 분화구 (tools/landmarks/volcano.py)
+	{ id = 189, key = "palace_wall", name = "궁전 벽", color = Color3.fromRGB(252, 246, 236), material = Enum.Material.SmoothPlastic, drop = "marble" },
+	{ id = 190, key = "palace_roof", name = "분홍 지붕", color = Color3.fromRGB(242, 120, 172), material = Enum.Material.SmoothPlastic, drop = "brick" },
+	{ id = 191, key = "palace_roof2", name = "파랑 지붕", color = Color3.fromRGB(98, 140, 232), material = Enum.Material.SmoothPlastic, drop = "brick" },
+	{ id = 192, key = "palace_gold", name = "금 장식", color = Color3.fromRGB(250, 204, 72), material = Enum.Material.Foil, drop = "concrete" },
+	{ id = 193, key = "palace_window", name = "궁전 창", color = Color3.fromRGB(150, 205, 250), material = Enum.Material.Glass, drop = "glass" },
+	{ id = 194, key = "magma", name = "마그마", color = Color3.fromRGB(255, 110, 25), material = Enum.Material.Neon, drop = "stone2" },
 }
 
 Themes.list = {
@@ -67,6 +75,7 @@ Themes.list = {
 		stars = 2,
 		stage = 2,
 		landmark = "SnowMountain",
+		fx = "snow",
 		color = Color3.fromRGB(120, 190, 240),
 		skyTop = Color3.fromRGB(150, 195, 235),
 		skyBottom = Color3.fromRGB(235, 245, 255),
@@ -97,6 +106,7 @@ Themes.list = {
 		stars = 3,
 		stage = 3,
 		landmark = "Palace",
+		fx = "palace",
 		color = Color3.fromRGB(240, 140, 190),
 		skyTop = Color3.fromRGB(200, 170, 240),
 		skyBottom = Color3.fromRGB(255, 225, 240),
@@ -127,6 +137,7 @@ Themes.list = {
 		stars = 4,
 		stage = 4,
 		landmark = "Volcano",
+		fx = "volcano",
 		color = Color3.fromRGB(240, 110, 60),
 		skyTop = Color3.fromRGB(120, 70, 80),
 		skyBottom = Color3.fromRGB(250, 160, 110),
