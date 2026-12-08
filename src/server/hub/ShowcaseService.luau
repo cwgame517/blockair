@@ -262,6 +262,28 @@ end
 
 -- 박물관식 설명 팻말: 비스듬히 누운 판에 이름 · 이야기 · 값. 돌려줌: 받침(사기 단추를 붙임)
 type Plaque = { title: string, story: string?, foot: string?, accent: Color3?, wide: boolean? }
+-- 사기·색 따라 하기 자리 (hall1-3): 바닥 야광 고리 + 짧은 빛 기둥. 안내(ProximityPrompt)는 이 위에 뜬다
+local function promptMarker(pos: Vector3, parent: Instance): BasePart
+	local glow = Color3.fromRGB(255, 215, 80)
+	local ring = part("PromptRing", Vector3.new(0.12, 3.4, 3.4), CFrame.new(pos + Vector3.new(0, FLOOR_TOP + 0.07, 0)) * CFrame.Angles(0, 0, math.rad(90)), glow, Enum.Material.Neon, parent)
+	ring.Shape = Enum.PartType.Cylinder
+	ring.CanCollide = false
+	ring.CanQuery = false
+	local inner = part("PromptRingIn", Vector3.new(0.14, 2.6, 2.6), ring.CFrame, Color3.fromRGB(18, 22, 34), Enum.Material.SmoothPlastic, parent)
+	inner.Shape = Enum.PartType.Cylinder
+	inner.CanCollide = false
+	inner.CanQuery = false
+	local post = part("PromptPost", Vector3.new(0.5, 1.6, 0.5), CFrame.new(pos + Vector3.new(0, FLOOR_TOP + 0.8, 0)), glow, Enum.Material.Neon, parent)
+	post.CanCollide = false
+	post.CanQuery = false
+	local light = Instance.new("PointLight")
+	light.Color = glow
+	light.Range = 6
+	light.Brightness = 1.2
+	light.Parent = post
+	return post
+end
+
 local function plaque(pos: Vector3, info: Plaque, parent: Instance): BasePart
 	local w = if info.wide then 9 else 6
 	local h = if info.wide then 4.8 else 3.4
@@ -437,7 +459,10 @@ local function buildStage(st: Stage, index: number, folder: Instance)
 	holder:SetAttribute("Center", st.center)
 	holder:SetAttribute("Radius", edge)
 
-	local stand = plaque(Vector3.new(cx, 0, cz - edge - (if big then 4 else 3)), st.info, holder)
+	local plaquePos = Vector3.new(cx, 0, cz - edge - (if big then 4 else 3))
+	plaque(plaquePos, st.info, holder)
+	-- hall1-3: E·F 안내가 팻말 글씨를 가리지 않게 팻말 오른쪽 바닥의 야광 표시에 붙인다
+	local stand = promptMarker(plaquePos + Vector3.new(-((if st.info.wide then 9 else 6) / 2 + 2.4), 0, -0.6), holder)
 	if st.buy then
 		local buy = Instance.new("ProximityPrompt")
 		buy.Name = "BuyPrompt"
