@@ -26,6 +26,7 @@ return {
 	Shop = require(script.Shop),
 	Ranking = require(script.Ranking),
 	Tutorial = require(script.Tutorial),
+	Funnel = require(script.Funnel),
 	Sky = require(script.Sky),
 	Strata = require(script.Strata),
 	Showcase = require(script.Showcase),

@@ -13,6 +13,7 @@ local DONE = Config.Tutorial.DONE
 local TutorialService = {}
 
 local DataService: any
+local FunnelService: any
 
 local function onStep(player: Player, step: any)
 	local data = DataService:Get(player)
@@ -23,6 +24,7 @@ local function onStep(player: Player, step: any)
 	if step > (data.tutorial or 0) then
 		data.tutorial = step
 	end
+	FunnelService:Tutorial(player, step)
 end
 
 -- 첫 출격 조작 안내: 해 본 것 비트(1 방향, 2 속도, 4 공격·폭탄)를 저장 데이터 settings.controlHints 에 더한다
@@ -63,6 +65,7 @@ end
 
 function TutorialService:Init(services)
 	DataService = services.DataService
+	FunnelService = services.FunnelService
 end
 
 function TutorialService:Start()
