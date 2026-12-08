@@ -39,10 +39,10 @@ return {
 		"BigTree", -- 큰나무 초원맵 큰나무 (절반 크기. 원래 크기는 "BigTreeFull")
 		"OrangeTree", -- 절벽맵 주황 나무
 		"Pyramid", -- 큰집맵 보라 피라미드
-		"Palace", -- 궁전 (화산.bytes 안에 있던 흰 궁전의 본관)
+		"Palace", -- 동화 궁전 (landmark1: tools/landmarks/palace.py 로 새로 그림)
 		"CityTower", -- 도시맵 초록 유리 건물
 		"SnowMountain", -- 설산맵 눈 덮인 산
-		"Volcano", -- 화산맵(Map_97) 붉은 화산
+		"Volcano", -- 화산맵(Map_97) 붉은 화산 + 분화구·마그마 (tools/landmarks/volcano.py)
 	},
 
 	-- 개인 블록 등급 (성장 묶음 fix2): 같은 광맥을 캐도 캔 사람 레벨에 맞는 등급이 나온다.
