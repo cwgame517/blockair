@@ -772,3 +772,71 @@ T자 꼬리	T-Tail
 한국어	한국어
 화면 언어 · Language	Language
 효과음	Sound FX
+ (진행 중 · 점수 0부터)	 (in progress · score from 0)
+(Studio) 방 목록은 게시한 게임에서만 보여요.\n「새 방 만들기」로 시험해 주세요.	(Studio) The room list only shows in the published game.\nTry "New Room" instead.
+(Studio) 원정 섬 플레이스를 Play 하면 서바이벌 대기방으로 시작해요 ({1}명 모이면 시작, /survival 은 바로 시작)	(Studio) Play the island place to start in the Survival lobby (starts at {1} players, /survival starts now)
+8초 비행	8s flight
+[Hall] {1}: 지난주 1위 {2} · 이번 주 1위 {3}{4}	[Hall] {1}: last week #1 {2} · this week #1 {3}{4}
+{1} {2} {3} {4} {5} {6}분	{1} {2} {3} {4} {5} {6} min
+{1} {2} {3}일째 (간 단계 {4})	{1} {2} day {3} (stage reached {4})
+{1} 결제창 {2} {3}	{1} checkout {2} {3}
+{1} 단계 {2} {3}	{1} stage {2} {3}
+{1} 서바이벌	{1} Survival
+{1}명이 모였어요! {2}초 뒤 서바이벌 시작	{1} players ready! Survival starts in {2}s
+{1}초 뒤 시작!	Starting in {1}s!
+「새 방 만들기」로 대기방을 열면 {1}명이 모일 때 시작해요!	Open a lobby with "New Room" and it starts when {1} players join!
+「새 방 만들기」로 시험해 주세요.	Try "New Room" instead.
+결제창	Checkout
+구매	Purchase
+궁전 벽	Palace Wall
+궁전 창	Palace Window
+그 방은 이제 들어갈 수 없어요. 목록을 다시 볼게요	That room can't be joined anymore. Refreshing the list
+그 방은 자리가 다 찼어요	That room is full
+금 장식	Gold Trim
+기부왕	Top Donor
+기존	Existing
+대	kills
+대기 중 {1}/{2}명 · 모이면 시작	Waiting {1}/{2} · starts when full
+마그마	Magma
+명예의 전당	Hall of Fame
+모이면 시작 · 자유롭게 캐 두세요	Starts when full · Mine freely meanwhile
+방을 고르거나 새로 만들기 · 10분 개인전	Pick a room or make one · 10-min free-for-all
+방을 고르거나 새로 만들기 · 10분 개인전\n격추 1위 경쟁 · 격추되면 화물 절반	Pick a room or make one · 10-min free-for-all\nRace for top kills · Lose half your cargo when shot down
+분홍 지붕	Pink Roof
+비어 있는 자리	Empty spot
+사람이 빠져서 시작을 멈췄어요 ({1}/{2}명)	A player left, so the start stopped ({1}/{2})
+서바이벌 · 들어갈 방을 고르세요	Survival · Pick a room to join
+서바이벌 격추왕	Survival Ace
+서바이벌 대기 {1}/{2}명	Survival queue {1}/{2}
+서바이벌 대기방을 만들었어요. {1}명이 모이면 시작해요{2}	Survival lobby created. Starts when {1} players join{2}
+서바이벌 대기방이에요. {1}명이 모이면 시작! 그동안 자유롭게 날며 캐 두세요 (아직 못 쏴요)	This is the Survival lobby. Starts at {1} players! Fly and mine freely meanwhile (no shooting yet)
+서바이벌 방에 들어가요{1}	Joining a Survival room{1}
+서바이벌 방을 찾는 중...	Looking for Survival rooms...
+섬 붕괴가 시작돼 들어갈 수 없어요. 허브로 돌아가요	The island is collapsing, so you can't join. Returning to hub
+없음	None
+이 서바이벌은 이미 끝났어요. 허브로 돌아가요	This Survival match has ended. Returning to hub
+이번 주 1위가 다음 주 동상이 돼요	This week's #1 becomes next week's statue
+이번 주 지금 1위: {1} ({2} {3})	This week's #1 right now: {1} ({2} {3})
+이번 주 진행 중 · {1}일 {2}시간 남음	This week in progress · {1}d {2}h left
+이번 주는 아직 기록이 없어요	No records this week yet
+접속	Join
+주간 격추	Weekly Kills
+주간 기부	Weekly Donations
+주간 채굴왕	Weekly Top Miner
+중간 입장	Join in progress
+지금 들어갈 수 있는 서바이벌 방이 없어요.	No Survival rooms to join right now.
+지금 들어갈 수 있는 서바이벌 방이 없어요.\n「새 방 만들기」로 대기방을 열면 {1}명이 모일 때 시작해요!	No Survival rooms to join right now.\nOpen a lobby with "New Room" and it starts when {1} players join!
+지난주 1위 ({1} ~ {2})	Last week's #1 ({1} ~ {2})
+지난주 1위의 동상 · 매주 월요일 오전 9시(한국)에 바뀌어요	Statue of last week's #1 · Changes every Monday at 9 AM (Korea)
+진행 중 · 남은 {1} · {2}/{3}명 · 입장 {4}까지	In progress · {1} left · {2}/{3} players · join until {4}
+진행 중인 서바이벌에 들어왔어요! 남은 {1}분 {2}초 · 점수 0부터, 격납고에서 출격하세요	Joined a Survival match in progress! {1}m {2}s left · Score starts at 0, take off from a hangar
+첫 블록 캐기	Mine first block
+첫 섬 끝	First island done
+첫 섬 도착	Reached first island
+첫 주인공이 되어 보세요!	Be the first star!
+첫 협동 섬	First co-op island
+파랑 지붕	Blue Roof
+협동 1판 끝	Finished 1 co-op run
+＋ 새 방 만들기 ({1}명 모이면 시작)	＋ New Room (starts at {1} players)
+🏆 명예의 전당 {1} {2} 님이 들어왔어요!	🏆 {2} joined the Hall of Fame: {1}!
+🔒 서바이벌은 Lv {1}부터	🔒 Survival from Lv {1}
