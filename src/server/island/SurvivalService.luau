@@ -10,6 +10,10 @@
 --   끝나면 등수대로 코인을 주고, 15초 뒤 모두 허브로 (결과 화면에 등수·점수).
 -- 모드는 섬에 처음 들어온 사람의 텔레포트 데이터로 정한다 (허브 MatchService 가 넣어 보냄).
 -- Studio 에서는 협동으로 시작하고, 채팅 /survival 로 서바이벌 경기를 바로 시작한다.
+-- 방 목록·중간 입장 (survival1): 허브 「새 방 만들기」로 온 섬은 대기방으로 시작한다.
+--   대기 중엔 PvP·점수 없이 자유 비행·채굴, minPlayers 명이 모이면 startCountdown 초 뒤 경기 시작.
+--   경기 시작 후 joinCutoff(5분)까지는 허브 목록에서 중간 입장 (점수 0부터, 격납고 안전 구역에서 출격).
+--   붕괴가 시작된 뒤(격납고 잠금) 들어온 사람은 허브로 돌려보낸다 (목록 갱신이 늦은 드문 경우).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -33,6 +37,7 @@ local ProgressService: any
 local DataService: any
 local BeginnerService: any
 local BotService: any
+local RoomService: any
 
 type Score = {
 	score: number,
@@ -77,6 +82,9 @@ local warned30 = false
 local warnedLast = false
 local pvpAnnounced = false
 local peakContenders = 0 -- 이번 경기에서 동시에 싸운 가장 많은 수 (혼자 남으면 끝내기, donate1-13)
+local waiting = false -- 대기방 (survival1): 사람이 모이길 기다리는 중
+local waitStartAt: number? = nil -- 모여서 카운트다운 중이면 시작할 시각 (os.clock)
+local joinClosedNotified = false
 
 local function now(): number
 	return os.clock()
@@ -671,6 +679,11 @@ function SurvivalService:StartMatch()
 	active = true
 	ended = false
 	decided = true
+	waiting = false
+	waitStartAt = nil
+	joinClosedNotified = false
+	ReplicatedStorage:SetAttribute("SurvivalWaiting", nil)
+	ReplicatedStorage:SetAttribute("WaitStartAt", nil)
 	startClock = now()
 	warned30, warnedLast, pvpAnnounced = false, false, false
 	peakContenders = 0
@@ -701,6 +714,118 @@ function SurvivalService:StartMatch()
 	Net.event("Survival"):FireAllClients("killTop", {}, false)
 	notifyAll(`서바이벌 시작! 순위가 높을수록 XP 최대 2배, 격추 1위에 도전하세요. {S.prepTime}초 뒤 전투 시작`)
 	print("[Survival] 경기 시작")
+	if RoomService then
+		RoomService:Refresh() -- 허브 목록: 대기 → 진행 중
+	end
+end
+
+------------------------------------------------------------------ 대기방 (survival1)
+
+local function waitCount(): number
+	return #Players:GetPlayers()
+end
+
+local function waitTick()
+	if not waiting then
+		return
+	end
+	local n = waitCount()
+	ReplicatedStorage:SetAttribute("WaitCount", n)
+	if n >= S.minPlayers then
+		if not waitStartAt then
+			waitStartAt = now() + S.startCountdown
+			ReplicatedStorage:SetAttribute("WaitStartAt", serverTime() + S.startCountdown)
+			notifyAll(`{n}명이 모였어요! {S.startCountdown}초 뒤 서바이벌 시작`)
+		elseif now() >= waitStartAt then
+			SurvivalService:StartMatch()
+		end
+	elseif waitStartAt then
+		waitStartAt = nil
+		ReplicatedStorage:SetAttribute("WaitStartAt", nil)
+		notifyAll(`사람이 빠져서 시작을 멈췄어요 ({n}/{S.minPlayers}명)`, true)
+	end
+end
+
+-- 대기방으로 시작 (허브 방 목록에서 만든 섬, Studio 에서 고른 서바이벌, /survival wait)
+function SurvivalService:BeginWaiting()
+	if BeginnerService then
+		BeginnerService:Stop()
+	end
+	decided = true
+	active = false
+	ended = false
+	waiting = true
+	waitStartAt = nil
+	table.clear(scores)
+	clearBoxes()
+	stormRadius = nil
+	setStormWall(nil)
+	updateHangars(nil)
+	ReplicatedStorage:SetAttribute("Mode", "survival")
+	ReplicatedStorage:SetAttribute("PvP", false)
+	ReplicatedStorage:SetAttribute("MatchOver", false)
+	ReplicatedStorage:SetAttribute("SurvivalWaiting", true)
+	ReplicatedStorage:SetAttribute("WaitNeed", S.minPlayers)
+	ReplicatedStorage:SetAttribute("WaitCount", waitCount())
+	ReplicatedStorage:SetAttribute("WaitStartAt", nil)
+	MobService:SetSurvival()
+	setCeiling(true)
+	if #columns == 0 then
+		buildColumns()
+	end
+	notifyAll(`서바이벌 대기방이에요. {S.minPlayers}명이 모이면 시작! 그동안 자유롭게 날며 캐 두세요 (아직 못 쏴요)`)
+	print("[Survival] 대기방 시작")
+	task.spawn(function()
+		while waiting do
+			waitTick()
+			task.wait(0.5)
+		end
+	end)
+end
+
+function SurvivalService:IsWaiting(): boolean
+	return waiting
+end
+
+-- 허브 방 목록용 상태 (섬 RoomService 가 읽음)
+function SurvivalService:RoomInfo(): { phase: string, need: number, joinLeft: number?, endLeft: number? }
+	if waiting then
+		return { phase = "wait", need = S.minPlayers }
+	end
+	if active then
+		local left = S.joinCutoff - elapsed()
+		return { phase = if left > 0 then "run" else "closed", need = S.minPlayers, joinLeft = math.max(0, left), endLeft = math.max(0, remaining()) }
+	end
+	return { phase = if ended then "over" else "none", need = S.minPlayers }
+end
+
+-- 경기 중에 새로 들어온 사람 (중간 입장)
+local function onLateJoin(player: Player)
+	if ended then
+		notify(player, "이 서바이벌은 이미 끝났어요. 허브로 돌아가요", true)
+		task.delay(3, function()
+			if player.Parent then
+				ExpeditionService:FinishRun(player)
+			end
+		end)
+		return
+	end
+	if not active or scores[player] then
+		return
+	end
+	if elapsed() >= S.collapseStart then
+		-- 붕괴(격납고 잠금)가 시작된 뒤에는 들어올 수 없다
+		notify(player, "섬 붕괴가 시작돼 들어갈 수 없어요. 허브로 돌아가요", true)
+		task.delay(3, function()
+			if player.Parent then
+				ExpeditionService:FinishRun(player)
+			end
+		end)
+		return
+	end
+	local left = math.max(0, math.floor(remaining()))
+	notify(player, `진행 중인 서바이벌에 들어왔어요! 남은 {left // 60}분 {left % 60}초 · 점수 0부터, 격납고에서 출격하세요`)
+	pushKillTop()
 end
 
 -- 시간 건너뛰기 (Studio /collapse, /time). 남은 시간을 seconds 로
@@ -876,6 +1001,14 @@ end
 
 ------------------------------------------------------------------ 시작
 
+-- Studio: 허브에서 마지막으로 고른 모드 (settings.studioMode)
+local function studioPicked(player: Player): string?
+	DataService:Wait(player)
+	local d = DataService:Get(player)
+	local m = d and type(d.settings) == "table" and d.settings.studioMode
+	return if type(m) == "string" then m else nil
+end
+
 local function decideMode(player: Player)
 	if decided then
 		return
@@ -883,6 +1016,7 @@ local function decideMode(player: Player)
 	decided = true
 	IslandService:WaitReady() -- 섬 테마가 정해져 섬이 다 만들어진 뒤에 시작 (원정 섬 고르기)
 	local mode = Config.Modes.STUDIO_DEFAULT
+	local room = RunService:IsStudio() -- survival1: 방 목록으로 온 서바이벌은 대기방 (Studio 는 늘 대기방)
 	if not RunService:IsStudio() then
 		local ok, join = pcall(function()
 			return player:GetJoinData()
@@ -890,6 +1024,9 @@ local function decideMode(player: Player)
 		local data = ok and join and join.TeleportData
 		local m = type(data) == "table" and data.mode
 		mode = if m == "survival" or m == "beginner" then m else "coop"
+		room = type(data) == "table" and type(data.roomId) == "string"
+	elseif mode == "coop" and studioPicked(player) == "survival" then
+		mode = "survival"
 	elseif mode == "coop" and Config.Beginner.STUDIO_AUTO then
 		-- Studio: 레벨이 낮으면 허브처럼 첫 섬으로 (fix10)
 		DataService:Wait(player)
@@ -898,8 +1035,10 @@ local function decideMode(player: Player)
 			mode = "beginner"
 		end
 	end
-	if mode == "survival" then
-		SurvivalService:StartMatch()
+	if mode == "survival" and room then
+		SurvivalService:BeginWaiting()
+	elseif mode == "survival" then
+		SurvivalService:StartMatch() -- 예전 대기열로 모여 온 사람들 (방을 못 만들었을 때)
 	elseif mode == "beginner" and BeginnerService then
 		BeginnerService:Begin()
 	end
@@ -917,6 +1056,7 @@ function SurvivalService:Init(services)
 	DataService = services.DataService
 	BeginnerService = services.BeginnerService
 	BotService = services.BotService
+	RoomService = services.RoomService
 	ReplicatedStorage:SetAttribute("Mode", "coop")
 	ReplicatedStorage:SetAttribute("PvP", false)
 
@@ -953,6 +1093,10 @@ function SurvivalService:Start()
 	end)
 	Players.PlayerAdded:Connect(function(player)
 		decideMode(player)
+		onLateJoin(player)
+		if active and scores[player] == nil and elapsed() >= S.collapseStart then
+			return -- 붕괴 뒤 들어온 사람: 허브로 돌아가는 중
+		end
 		if active then
 			local s = scoreOf(player)
 			ensureLeaderstats(player, s)

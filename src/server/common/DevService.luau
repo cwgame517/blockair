@@ -18,7 +18,7 @@
 --   /nomob        (섬) 몹이 저절로 나오는 것 끄기/켜기 (끌 때 몹 모두 없앰. /mob 으로 하나씩 테스트)
 --   /god          (섬) 무적 켜기/끄기 (몹에게 맞아도 HP 그대로, /hurt 는 됨)
 --   ── 7단계 서바이벌 ──
---   /survival     (섬) 서바이벌 경기를 바로 시작 (이미 하는 중이면 처음부터)
+--   /survival     (섬) 서바이벌 경기를 바로 시작 (이미 하는 중이면 처음부터). /survival wait = 대기방 (survival1)
 --   /bot 3        (섬) PvP 상대 봇 3대 (0 이면 모두 없앰). 봇을 격추하면 화물 상자가 떨어짐
 --   /botfire      (섬) 봇이 쏘는 것 끄기/켜기 (상자 줍기만 시험할 때)
 --   /collapse     (섬) 섬 붕괴 바로 시작 (남은 시간 6분으로)
@@ -285,7 +285,10 @@ local function onChat(player: Player, message: string)
 			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
 			return
 		end
-		if cmd == "survival" then
+		if cmd == "survival" and string.find(message, "^/survival%s+wait") then
+			SurvivalService:BeginWaiting()
+			print(`[Dev] 서바이벌 대기방 (모이면 시작, 바로 시작은 /survival)`)
+		elseif cmd == "survival" then
 			SurvivalService:StartMatch()
 			print("[Dev] 서바이벌 경기 시작 (봇 상대는 /bot 3)")
 		elseif not SurvivalService:IsActive() then

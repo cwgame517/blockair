@@ -16,6 +16,9 @@ return {
 		spawnInvincible = 3, -- 다시 나온 뒤 무적 (초)
 		noRespawnLast = 120, -- 마지막 2분은 다시 나오지 못함 (관전)
 		prepTime = 10, -- 시작 후 이 시간 동안은 서로 못 쏨 (초)
+		-- 방 목록·중간 입장 (survival1)
+		startCountdown = 10, -- 대기방에 minPlayers 명이 모이면 이만큼 뒤 시작 (초)
+		joinCutoff = 5 * 60, -- 시작 후 이 시간까지 중간 입장 (붕괴 7분 2분 전). 그 뒤 허브 목록에서 사라짐
 
 		-- 섬 붕괴: collapseStart 초부터 바깥쪽부터 무너지고, collapseEnd 초에 가장 작아짐
 		collapseStart = 7 * 60, -- donate1-13: 마지막 3분은 격납고 잠금 (붕괴 시작 = 격납고 닫힘)

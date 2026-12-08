@@ -2,6 +2,8 @@
 -- 협동 섬 방 목록 (donate1-18, 섬). 허브가 넘긴 방 번호(roomId, roomCode)가 있으면
 -- REFRESH 초마다 인원·공동 목표 진행도를 MemoryStore 에 다시 적어 허브 목록에 보이게 한다.
 -- 공동 목표가 끝나 보스 처치 뒤 마무리(ending)에 들어가면, 또는 아무도 없으면 목록에서 지운다.
+-- 서바이벌 방 (survival1): mode "survival" 이면 R.SURVIVAL_MAP 에 대기/진행 상태·중간 입장 마감 시각을 적고,
+-- 마감이 지나거나 경기가 끝나면 지운다. SurvivalService 가 단계가 바뀔 때 RoomService:Refresh() 를 부른다.
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +16,8 @@ local R = Config.Rooms
 local RoomService = {}
 
 local MissionService: any
+local SurvivalService: any
+local survival = false
 local map: MemoryStoreSortedMap? = nil
 local roomId: string? = nil
 local roomCode: string? = nil
@@ -29,7 +33,8 @@ local function readJoin(player: Player)
 		return player:GetJoinData()
 	end)
 	local data = ok and join and join.TeleportData
-	if type(data) == "table" and data.mode == "coop" and type(data.roomId) == "string" and type(data.roomCode) == "string" then
+	if type(data) == "table" and (data.mode == "coop" or data.mode == "survival") and type(data.roomId) == "string" and type(data.roomCode) == "string" then
+		survival = data.mode == "survival"
 		roomId = data.roomId
 		roomCode = data.roomCode
 		theme = if Config.Themes.valid(data.theme) then data.theme else theme
@@ -47,8 +52,28 @@ local function remove()
 	end)
 end
 
+local function writeSurvival()
+	local n = #Players:GetPlayers()
+	local info = SurvivalService and SurvivalService:RoomInfo() or { phase = "none" }
+	if n == 0 or (info.phase ~= "wait" and info.phase ~= "run") then
+		remove()
+		return
+	end
+	local t = os.time()
+	pcall(function()
+		(map :: MemoryStoreSortedMap):SetAsync(roomId :: string, {
+			code = roomCode, theme = theme, players = n, max = R.SURVIVAL_MAX, host = host,
+			phase = info.phase, need = info.need, joinUntil = t + math.floor(info.joinLeft or 0), endAt = t + math.floor(info.endLeft or 0),
+		}, R.TTL)
+	end)
+end
+
 local function write()
 	if closed or not map or not roomId then
+		return
+	end
+	if survival then
+		writeSurvival()
 		return
 	end
 	local n = #Players:GetPlayers()
@@ -65,23 +90,35 @@ local function write()
 	end)
 end
 
+-- 지금 상태를 바로 다시 적기 (서바이벌 대기 → 경기 시작, 중간 입장 마감)
+function RoomService:Refresh()
+	task.spawn(write)
+end
+
 function RoomService:Init(services)
 	MissionService = services.MissionService
+	SurvivalService = services.SurvivalService
 end
 
 function RoomService:Start()
 	if RunService:IsStudio() then
 		return
 	end
-	local ok, m = pcall(function()
-		return MemoryStoreService:GetSortedMap(R.MAP)
-	end)
-	if ok then
-		map = m
-	end
-	Players.PlayerAdded:Connect(readJoin)
-	for _, p in Players:GetPlayers() do
+	local function onJoin(p: Player)
+		local had = roomId
 		readJoin(p)
+		if roomId and not had then
+			local ok, m = pcall(function()
+				return MemoryStoreService:GetSortedMap(if survival then R.SURVIVAL_MAP else R.MAP)
+			end)
+			if ok then
+				map = m
+			end
+		end
+	end
+	Players.PlayerAdded:Connect(onJoin)
+	for _, p in Players:GetPlayers() do
+		onJoin(p)
 	end
 	task.spawn(function()
 		while not closed do

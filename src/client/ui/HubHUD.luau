@@ -215,13 +215,22 @@ function HubHUD.Mount(playerGui: Instance)
 				end)
 				return
 			end
+			-- survival1: 서바이벌도 방 목록 (대기 중·진행 중 방) → 「새 방 만들기」면 새 대기방
+			if mode == "survival" then
+				RoomList.Open(myLevel, function()
+					if sortieCallback then
+						sortieCallback("survival")
+					end
+				end, "survival")
+				return
+			end
 			if sortieCallback then
 				sortieCallback(mode)
 			end
 		end)
 	end
 	modeButton("협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기", Color3.fromRGB(70, 150, 230), 14, "coop")
-	modeButton("서바이벌", "10분 개인전 · 순위 XP 최대 2배\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
+	modeButton("서바이벌", "방을 고르거나 새로 만들기 · 10분 개인전\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
 	IslandPicker.Mount(playerGui)
