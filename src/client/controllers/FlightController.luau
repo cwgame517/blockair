@@ -403,7 +403,9 @@ local function start(plane: Model)
 			elseif not hidden and v > Flight.SELF_HIDE_SPEED then
 				hidden = true
 			end
-			local goalFade = if hidden then Flight.SELF_HIDE_ALPHA else 0
+			-- 촬영 모드(/film)에서는 영상에 반투명으로 찍히지 않게 늘 보이게
+			local filming = Players.LocalPlayer:GetAttribute("Filming") == true
+			local goalFade = if hidden and not filming then Flight.SELF_HIDE_ALPHA else 0
 			if fade ~= goalFade then
 				local step = Flight.SELF_HIDE_ALPHA * (os.clock() - lastT) / math.max(Flight.SELF_FADE, 0.01)
 				fade = if goalFade > fade then math.min(goalFade, fade + step) else math.max(goalFade, fade - step)
