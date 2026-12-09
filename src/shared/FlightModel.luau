@@ -71,6 +71,17 @@ local function flatAngle(a: Vector3, b: Vector3): number
 	return math.atan2(fa:Cross(fb).Y, fa:Dot(fb))
 end
 
+-- 느리게 날수록 잘 돈다 (combat1): 최저 속도에서 SLOW_TURN_MUL 배, 최고 속도에서 1배.
+-- 레버를 내리면(브레이크) 빨리 돌 수 있어 좁은 섬에서도 뒤로 붙은 적을 잡을 수 있다. PC·모바일 같은 계산.
+function FlightModel.turnMul(state: State, stats: Stats): number
+	local span = stats.maxSpeed - stats.minSpeed
+	if span <= 1e-3 then
+		return 1
+	end
+	local fast = math.clamp((state.speed - stats.minSpeed) / span, 0, 1)
+	return 1 + (Flight.SLOW_TURN_MUL - 1) * (1 - fast)
+end
+
 -- 한 프레임 진행. 돌려주는 값: 목표 자세(위치 없는 CFrame), 목표 속도(Vector3)
 function FlightModel.step(state: State, cmd: Command, stats: Stats, dt: number): (CFrame, Vector3)
 	-- 1) 조준 움직이기
@@ -116,13 +127,14 @@ function FlightModel.step(state: State, cmd: Command, stats: Stats, dt: number):
 	local t = (state.throttle - Flight.HOVER_ZONE) / (1 - Flight.HOVER_ZONE)
 	local target = stats.minSpeed + (stats.maxSpeed - stats.minSpeed) * t
 	local accel = Flight.ACCELERATION * dt
-	state.speed += math.clamp(target - state.speed, -accel, accel)
+	local brake = Flight.BRAKE_DECELERATION * dt -- combat1: 줄일 때는 더 빨리 (급선회하려고 레버를 내리면 바로 느껴지게)
+	state.speed += math.clamp(target - state.speed, -brake, accel)
 
 	-- 3) 기수가 조준을 따라 돈다 (1초에 turnRate 도까지)
 	local aim = FlightModel.aimDirection(state)
 	local fwd = state.forward
 	local angle = math.acos(math.clamp(fwd:Dot(aim), -1, 1))
-	local maxStep = math.rad(stats.turnRate) * dt
+	local maxStep = math.rad(stats.turnRate * FlightModel.turnMul(state, stats)) * dt
 	if angle <= maxStep then
 		fwd = aim
 	else

@@ -58,6 +58,9 @@ type Mob = {
 	base: Vector3?, -- 터렛이 올라앉은 칸 (x, y, z)
 	falling: number?, -- 터렛이 떨어지기 시작한 시각
 	orbit: number, -- 보스·드론이 도는 각도
+	lastTarget: BasePart?, -- 드론: 지난번 노린 비행기 (속도 재기)
+	lastTargetPos: Vector3?,
+	targetSpeed: number?,
 	dead: boolean,
 	bars: { hp: Frame, shield: Frame }?,
 }
@@ -661,14 +664,43 @@ local function updateDrone(mob: Mob, now: number, dt: number)
 	local player, root, dist = findTarget(mob, def.sight)
 	local ground = groundBelow(mob, now)
 	if player and root then
-		-- 쫓아가서 근처를 돌며 쏜다
-		mob.orbit += dt * 0.8
-		local keep = def.range * 0.6
-		local goal = root.Position + Vector3.new(math.cos(mob.orbit) * keep, 8, math.sin(mob.orbit) * keep)
+		-- combat1: 비행기 앞쪽 부채꼴에 머물며 좌우로 피하면서 쏜다 (예전: 비행기 둘레를 돌아 뒤를 잡혀 빙빙 돌았음).
+		-- 비행기가 앞으로 날면 드론은 뒤로 물러나며(같은 속도로) 앞자리를 지킨다. 뒤쪽에 있을 때는 쏘지 않고 옆으로 돌아 앞으로 간다.
+		local D = Mobs.DRONE_AI
+		local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+		look = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+		local right = look:Cross(Vector3.yAxis)
+		-- 대상 속도 (위치 차이로 잼): 빨리 나는 비행기 앞을 지키려면 그만큼 빨라야 한다
+		-- (위치는 네트워크로 띄엄띄엄 오므라 부드럽게 평균, 물리 속도와 큰 쪽)
+		local raw = 0
+		if mob.lastTarget == root and mob.lastTargetPos and dt > 0 then
+			raw = (root.Position - mob.lastTargetPos).Magnitude / dt
+		end
+		mob.lastTarget, mob.lastTargetPos = root, root.Position
+		mob.targetSpeed = (mob.targetSpeed or 0) + (raw - (mob.targetSpeed or 0)) * math.min(1, dt * 4)
+		local vel = root.AssemblyLinearVelocity
+		local tv = math.max(mob.targetSpeed :: number, Vector3.new(vel.X, 0, vel.Z).Magnitude)
+		local rel = mob.pos - root.Position
+		local flatRel = Vector3.new(rel.X, 0, rel.Z)
+		local front = if flatRel.Magnitude > 0.1 then flatRel.Unit:Dot(look) else 1
+		mob.orbit += dt * D.STRAFE_SPEED
+		local keep = def.range * D.KEEP
+		local goal: Vector3
+		local speed = def.speed + math.min(tv, D.MAX_CATCHUP) * D.CATCHUP
+		if front < 0 then
+			-- 뒤쪽: 가까운 옆으로 돌아 앞으로 (비행기를 뚫고 지나가지 않게)
+			local side = if flatRel:Dot(right) >= 0 then 1 else -1
+			goal = root.Position + right * side * keep + look * keep * 0.5
+			speed *= D.REPOSITION_MUL
+		else
+			goal = root.Position + look * keep + right * math.sin(mob.orbit) * keep * D.STRAFE_WIDTH
+		end
+		goal += Vector3.new(0, D.HEIGHT, 0)
 		goal = Vector3.new(goal.X, math.max(goal.Y, ground + Mobs.FLY_HEIGHT[1]), goal.Z)
-		moveToward(mob, goal, def.speed, dt)
+		moveToward(mob, goal, speed, dt)
 		face(mob, root.Position)
-		if dist <= def.range and now >= mob.nextShot then
+		-- 기수 앞(무기 조준 범위 안)에 있을 때만 쏜다: 맞는 쪽도 늘 되받아 칠 수 있게
+		if front >= D.FIRE_CONE and dist <= def.range and now >= mob.nextShot then
 			mob.nextShot = now + 1 / def.rate
 			hitscan(mob, player, root, def.weapon, def.damage, def.accuracy)
 		end

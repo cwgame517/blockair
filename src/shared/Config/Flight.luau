@@ -11,6 +11,7 @@ return {
 	ACCELERATION = 45, -- 1초에 바뀌는 속도
 	THROTTLE_RATE = 0.7, -- Shift/Ctrl 을 1초 누르면 바뀌는 속도 레버 (0~1)
 	START_THROTTLE = 0.35,
+	BRAKE_DECELERATION = 90, -- combat1: 레버를 내렸을 때 1초에 줄어드는 속도 (올릴 때 ACCELERATION 보다 빠름)
 
 	-- 제자리 비행 (블록 캐기용): 속도 레버를 맨 아래(이 값 미만)로 내리면 드론처럼 멈춰 떠 있다
 	HOVER_ZONE = 0.06,
@@ -40,7 +41,10 @@ return {
 	SPEED_MUL_MAX = 1.25,
 
 	-- 회전
-	BASE_TURN_RATE = 75, -- 기수가 1초에 돌 수 있는 최대 각도
+	BASE_TURN_RATE = 75, -- 기수가 1초에 돌 수 있는 최대 각도 (최고 속도일 때)
+	-- combat1: 느리게 날수록 잘 돈다. 최저 속도에서 이 배수 (75 → 150도/초). 키·스틱 조준 속도도 같이 오름.
+	-- 드론과 빙빙 도는 문제: 좁은 섬에서 2.4초 걸리던 뒤돌기를 레버를 내리면 약 1.2초에
+	SLOW_TURN_MUL = 2,
 	MAX_AIM_PITCH = 80, -- 위아래 조준 한계
 	MAX_BANK = 55, -- 돌 때 기울어지는 최대 각도
 	BANK_GAIN = 1.2, -- 조준과 기수 차이 1도당 기울기
