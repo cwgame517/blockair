@@ -34,6 +34,7 @@ return {
 	Catalog = require(script.Catalog),
 	CatalogShapes = require(script.CatalogShapes),
 	Community = require(script.Community),
+	PaintReview = require(script.PaintReview),
 	AutoBot = require(script.AutoBot),
 	Beginner = require(script.Beginner),
 	Donation = require(script.Donation),

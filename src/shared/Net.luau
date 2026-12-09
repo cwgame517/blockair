@@ -53,6 +53,8 @@ local EVENTS = {
 }
 
 local FUNCTIONS = {
+	"GetOwnPaint", -- 클라 → 서버 (paint1): 내 비행기 모델의 칸 색칠 (승인 전이라 남에게는 안 보이는 것) → { [칸] = 색 } | nil
+	"PaintReview", -- 클라 → 서버 (paint1): ("submit") 승인 요청 | 게임 주인 허브: ("list") | ("approve" | "reject", 요청 id) → { ok, msg, list }
 	"GetProfile", -- 클라 → 서버: 내 데이터 요약 다시 받기
 	"GetIslandInfo", -- 클라 → 서버 (섬): 섬 지름·씨앗·지문, 지금까지 사라진 칸·금 간 칸
 	"GetIslandData", -- 클라 → 서버 (섬): 섬 블록 배열 통째로 (클라가 만든 섬이 서버와 다를 때만)

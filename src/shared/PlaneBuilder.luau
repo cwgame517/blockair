@@ -303,6 +303,66 @@ function PlaneBuilder.cellHex(design: any, key: string, part: string): string
 	return if type(c) == "string" then c else design.colors[part]
 end
 
+-- ── 칸 색칠 승인제 (paint1, Config/PaintReview) ─────────────────
+
+-- 칸 색칠이 있는지
+function PlaneBuilder.hasCellPaint(design: any): boolean
+	return type(design.cellColors) == "table" and next(design.cellColors) ~= nil
+end
+
+-- 칸 색칠 지문: 칸 이름 순서로 "칸=색;" 을 이어 붙인 글자의 해시 두 개 (16글자). 칸 색칠이 없으면 ""
+function PlaneBuilder.paintFingerprint(design: any): string
+	if not PlaneBuilder.hasCellPaint(design) then
+		return ""
+	end
+	local keys = {}
+	for k, v in design.cellColors do
+		if type(k) == "string" and type(v) == "string" then
+			table.insert(keys, k)
+		end
+	end
+	table.sort(keys)
+	local h1, h2 = 5381, 2166136261
+	for _, k in keys do
+		local line = k .. "=" .. string.upper(design.cellColors[k]) .. ";"
+		for i = 1, #line do
+			local c = string.byte(line, i)
+			h1 = bit32.band(h1 * 33 + c, 0xFFFFFFFF)
+			h2 = bit32.band(bit32.bxor(h2, c) * 16777619, 0xFFFFFFFF)
+		end
+	end
+	return string.format("%08x%08x", h1, h2)
+end
+
+-- 남에게 보일 설계: 칸 색칠을 빼고 부위 색만 (모양·블록은 그대로)
+function PlaneBuilder.withoutCellPaint(design: any): any
+	local d = table.clone(design)
+	d.cellColors = {}
+	return d
+end
+
+-- 이미 만든 비행기 모델의 칸 색을 이 컴퓨터에서만 다시 칠한다 (주인 화면에서 내 칸 색칠 보이기).
+-- cellColors 에 없는 칸은 손대지 않는다
+function PlaneBuilder.applyCellPaint(model: Instance, cellColors: { [string]: string })
+	local function paint(p: Instance)
+		if not p:IsA("BasePart") then
+			return
+		end
+		local key = p:GetAttribute("Cell")
+		local hex = type(key) == "string" and cellColors[key]
+		if type(hex) ~= "string" or not validHex(hex) then
+			return
+		end
+		local id = p:GetAttribute("BlockId")
+		local block = (type(id) == "number" and Blocks.byId[id]) or Blocks.byKey[Flight.DEFAULT_BLOCK]
+		p.Color = (PlaneBuilder.blockLook(block, hex))
+	end
+	paint(model) -- 부품 하나만 넘겨도 된다 (늦게 들어온 부품)
+	for _, d in model:GetDescendants() do
+		paint(d)
+	end
+end
+
 -- "모양:회전" 문자열 → 모양, 회전 (잘못되면 nil)
 function PlaneBuilder.parseShape(v: any): (string?, number?)
 	if type(v) ~= "string" then

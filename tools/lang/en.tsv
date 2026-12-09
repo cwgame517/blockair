@@ -840,3 +840,30 @@ T자 꼬리	T-Tail
 ＋ 새 방 만들기 ({1}명 모이면 시작)	＋ New Room (starts at {1} players)
 🏆 명예의 전당 {1} {2} 님이 들어왔어요!	🏆 {2} joined the Hall of Fame: {1}!
 🔒 서바이벌은 Lv {1}부터	🔒 Survival from Lv {1}
+{1} / {2} · {3} · 칸 색칠 {4}칸 · {5}	{1} / {2} · {3} · {4} painted cells · {5}
+{1} 의 칸 색칠을 거절했어요	Rejected {1}'s cell paint
+⏳ 칸 색칠 승인 대기 중 (승인 전까지 나만 보여요)	⏳ Cell paint awaiting approval (only you see it until then)
+✅ {1} 의 칸 색칠을 승인했어요	✅ Approved {1}'s cell paint
+✅ 칸 색칠 승인됨 · 모두에게 보여요	✅ Cell paint approved · Everyone sees it
+✅ 칸 색칠이 승인됐어요! 이제 모두에게 보여요	✅ Your cell paint was approved! Everyone can see it now
+❌ 칸 색칠이 승인되지 않았어요 (나만 보여요)	❌ Cell paint not approved (only you see it)
+거절	Reject
+기다리는 승인 요청이 없어요	No requests waiting
+다시 요청	Ask Again
+미리 보기를 만들 수 없어요	Can't build the preview
+새로고침	Refresh
+승인	Approve
+승인 요청	Ask Approval
+요청이 없어요	No such request
+이미 승인된 색칠이에요	This paint is already approved
+이미 처리된 요청이에요	This request was already handled
+잠시 후 다시 요청해 주세요 ({1}초)	Please try again in a moment ({1}s)
+지금은 승인 없이 모두에게 보여요	Right now everyone sees it without approval
+지금은 요청할 수 없어요. 잠시 후 다시 해 주세요	Can't send a request now. Please try again later
+지금은 할 수 없어요. 잠시 후 다시 해 주세요	Can't do that now. Please try again later
+칸 색칠은 승인 전까지 나만 보여요	Cell paint is only visible to you until approved
+칸 색칠이 승인되지 않았어요. 남에게는 부위 색으로 보여요	Your cell paint wasn't approved. Others see part colors
+한 칸 색칠을 한 비행기만 승인 요청할 수 있어요	Only planes with cell paint can ask for approval
+🎨 검토 {1}	🎨 Review {1}
+🎨 승인 요청을 보냈어요! 승인되면 모두에게 칸 색이 보여요	🎨 Request sent! Once approved, everyone sees your cell colors
+🎨 칸 색칠 검토	🎨 Cell Paint Review

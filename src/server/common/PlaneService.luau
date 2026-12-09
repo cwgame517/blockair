@@ -37,6 +37,7 @@ type Entry = {
 }
 
 local DataService: any
+local PaintReviewService: any
 local folder: Folder
 local planes: { [Player]: Entry } = {}
 local lastRequest: { [Player]: number } = {}
@@ -238,9 +239,17 @@ function PlaneService:Spawn(player: Player, at: CFrame?, force: boolean?): boole
 	local stats = PlaneStats.compute(design)
 	stats.maxSpeed *= speedMul
 	stats.minSpeed *= speedMul
-	local model = PlaneBuilder.build(design)
+	-- 칸 색칠은 승인 전이면 남에게 부위 색으로 (paint1). 주인 화면은 OwnPaintController 가 다시 칠함
+	local public, hidden = design, false
+	if PaintReviewService then
+		public, hidden = PaintReviewService:PublicDesign(design)
+	end
+	local model = PlaneBuilder.build(public)
 	model.Name = player.Name .. "_Plane"
 	model:SetAttribute("OwnerId", player.UserId)
+	if PaintReviewService then
+		PaintReviewService:Track(model, player.UserId, design, hidden)
+	end
 	model:SetAttribute("MaxSpeed", stats.maxSpeed)
 	model:SetAttribute("MinSpeed", stats.minSpeed)
 	model:SetAttribute("TurnRate", stats.turnRate)
@@ -477,6 +486,7 @@ end
 
 function PlaneService:Init(services)
 	DataService = services.DataService
+	PaintReviewService = services.PaintReviewService
 end
 
 function PlaneService:Start()

@@ -59,8 +59,10 @@ type Mem = {
 	stage: number,
 	model: Model,
 	voxels: { BasePart },
-	paints: { [number]: number }, -- [칸 번호] = 색 번호 (Donation.PAINT_COLORS)
+	paints: { [number]: number }, -- [층 번호] = 색 번호 (Donation.PAINT_COLORS). paint1: 칸이 아니라 층 단위
 	pending: { [number]: number }, -- 아직 공용 저장소에 안 쓴 색칠
+	bandOf: { [number]: number }, -- [칸 번호] = 층 번호
+	bands: { [number]: { BasePart } }, -- [층 번호] = 그 층의 칸들
 	flushing: boolean,
 }
 local mems: { [number]: Mem } = {} -- [자리 번호]
@@ -661,10 +663,11 @@ local function paintColor(ci: number?): Color3
 	return if ci and paintColors[ci] then paintColors[ci] else D.MEMORIAL_COLOR
 end
 
-local function applyPaint(mem: Mem, idx: number, ci: number?)
-	local p = mem.voxels[idx]
-	if p then
-		p.Color = paintColor(ci)
+-- 층 하나를 통째로 칠한다 (paint1: 아무 칸이나 칠하는 격자는 로블록스 「자유 제작」에 해당해서 층 단위로만)
+local function applyPaint(mem: Mem, band: number, ci: number?)
+	local color = paintColor(ci)
+	for _, p in mem.bands[band] or {} do
+		p.Color = color
 	end
 end
 
@@ -688,7 +691,7 @@ local function buildMemorial(stage: number)
 	m.Name = "Memorial"
 	m:SetAttribute("Memorial", true)
 	m:SetAttribute("Stage", stage)
-	local mem: Mem = { stage = stage, model = m, voxels = {}, paints = {}, pending = {}, flushing = false }
+	local mem: Mem = { stage = stage, model = m, voxels = {}, paints = {}, pending = {}, bandOf = {}, bands = {}, flushing = false }
 	for i, c in cells do
 		local p = voxelPart(origin, c, i)
 		p.Color = D.MEMORIAL_COLOR
@@ -696,6 +699,10 @@ local function buildMemorial(stage: number)
 		p:SetAttribute("S", stage)
 		p.Parent = m
 		mem.voxels[i] = p
+		local band = math.floor(c.y / D.PAINT_BAND)
+		mem.bandOf[i] = band
+		mem.bands[band] = mem.bands[band] or {}
+		table.insert(mem.bands[band], p)
 	end
 	local t = topLabel(m, origin, maxY(cells), false)
 	t.Text = `{def.name} · 함께 완성!`
@@ -1156,7 +1163,7 @@ refreshBoards = function()
 end
 
 local function paintKey(stage: number): string
-	return `paint_s{stage}`
+	return `paintband_s{stage}` -- paint1: 층 단위로 바뀌어 예전 칸 색칠(paint_s)은 쓰지 않는다
 end
 
 local function applyAllPaint(mem: Mem, t: { [string]: number })
@@ -1247,6 +1254,7 @@ local function onPaint(player: Player, stage: any, idx: any, ci: any)
 	if not p or not paintColors[ci] then
 		return
 	end
+	local band = mem.bandOf[idx]
 	local now = os.clock()
 	if now - (lastPaint[player] or 0) < D.PAINT_COOLDOWN - 0.03 then
 		return
@@ -1257,12 +1265,12 @@ local function onPaint(player: Player, stage: any, idx: any, ci: any)
 		return
 	end
 	lastPaint[player] = now
-	if mem.paints[idx] == ci then
+	if mem.paints[band] == ci then
 		return
 	end
-	mem.paints[idx] = ci
-	mem.pending[idx] = ci
-	applyPaint(mem, idx, ci)
+	mem.paints[band] = ci
+	mem.pending[band] = ci
+	applyPaint(mem, band, ci)
 end
 
 -- 게임 주인 /clearpaint: 가장 가까운 완성 건물의 색칠을 모두 지움 (보기 안 좋은 그림이 생겼을 때)
@@ -1283,8 +1291,8 @@ local function clearPaint(player: Player)
 	end
 	table.clear(mem.pending)
 	table.clear(mem.paints)
-	for i in mem.voxels do
-		applyPaint(mem, i, nil)
+	for band in mem.bands do
+		applyPaint(mem, band, nil)
 	end
 	if store then
 		pcall(function()
