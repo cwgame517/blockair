@@ -44,9 +44,10 @@ Sounds.SFX = {
 	repair = { ids = { "rbxasset://sounds/unsheath.wav", "rbxasset://sounds/unsheath.mp3" }, volume = 0.35, gap = 1 },
 
 	-- 전투
-	missile = { ids = { "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/Rocket whoosh 01.wav" }, volume = 0.45, vary = 0.08, gap = 0.05, range = 400 },
-	cannon = { ids = { "rbxasset://sounds/clickfast.wav", "rbxasset://sounds/clickfast.mp3" }, volume = 0.35, pitch = 0.7, vary = 0.1, gap = 0.07, range = 350 },
-	laser = { ids = PING, volume = 0.25, pitch = 2.2, vary = 0.1, gap = 0.12, range = 350 },
+	missile = { ids = { "rbxassetid://4400449399", "rbxasset://sounds/Rocket shot.wav" }, volume = 0.45, vary = 0.08, gap = 0.05, range = 400 }, -- 사용자 지정
+	-- 기관포: Creator Store "Machine Gun firing sound effect 3" (사용자 지정). 초당 10발이라 겹쳐도 시끄럽지 않게 작게·gap 0.1
+	cannon = { ids = { "rbxassetid://138651783706047", "rbxasset://sounds/clickfast.wav" }, volume = 0.3, vary = 0.06, gap = 0.1, range = 350 },
+	laser = { ids = { "rbxassetid://116116966966331", "rbxasset://sounds/electronicpingshort.wav" }, volume = 0.3, vary = 0.06, gap = 0.12, range = 350 }, -- 사용자 지정
 	hitEnemy = { ids = { "rbxasset://sounds/hit.wav", "rbxasset://sounds/hit.mp3" }, volume = 0.35, pitch = 1.2, vary = 0.1, gap = 0.08 }, -- 내가 맞힘
 	hurt = { ids = { "rbxasset://sounds/hit.wav", "rbxasset://sounds/hit.mp3" }, volume = 0.6, pitch = 0.6, vary = 0.08, gap = 0.12 }, -- 내가 맞음
 	missileBoom = { ids = BOOM, volume = 0.45, pitch = 0.75, vary = 0.1, gap = 0.05, range = 400 },
@@ -67,9 +68,9 @@ export type Music = { ids: { string }, volume: number }
 -- soundfix1-2: 문서 예제 1835405646·9120386436 은 음악이 아니라 '빵빵' 터지는 효과음이라 뺌 → 모두 허브 곡(1841461968)
 -- 지금은 공식 문서 예제의 공개 음악으로 채워 둠 → Creator Store 에서 "Roblox" 음악을 골라 바꾸기 추천.
 Sounds.MUSIC = {
-	hub = { ids = { "rbxassetid://1841461968" }, volume = 0.3 }, -- 허브 (밝은 곡)
-	island = { ids = { "rbxassetid://1841461968" }, volume = 0.25 }, -- 협동 섬·첫 섬
-	survival = { ids = { "rbxassetid://1841461968" }, volume = 0.28 }, -- 서바이벌
+	hub = { ids = { "rbxassetid://1840383905", "rbxassetid://1841461968" }, volume = 0.3 }, -- 허브: Happy Shoppers (사용자 지정)
+	island = { ids = { "rbxassetid://96422768370916", "rbxassetid://1841461968" }, volume = 0.25 }, -- 협동 섬·첫 섬: Mega Obby (사용자 지정)
+	survival = { ids = { "rbxassetid://134324160901088", "rbxassetid://1841461968" }, volume = 0.28 }, -- 서바이벌: Fast Drum (사용자 지정)
 	boss = { ids = { "rbxassetid://1841461968" }, volume = 0.32 }, -- 보스 나왔을 때 (협동)
 } :: { [string]: Music }
 
