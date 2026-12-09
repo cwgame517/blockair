@@ -44,10 +44,10 @@ Sounds.SFX = {
 	repair = { ids = { "rbxasset://sounds/unsheath.wav", "rbxasset://sounds/unsheath.mp3" }, volume = 0.35, gap = 1 },
 
 	-- 전투
-	missile = { ids = { "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/Rocket whoosh 01.wav" }, volume = 0.45, vary = 0.08, gap = 0.05, range = 400 },
+	missile = { ids = { "rbxassetid://4400449399", "rbxasset://sounds/Rocket shot.wav" }, volume = 0.45, vary = 0.08, gap = 0.05, range = 400 }, -- 사용자 지정
 	-- 기관포: Creator Store "Machine Gun firing sound effect 3" (사용자 지정). 초당 10발이라 겹쳐도 시끄럽지 않게 작게·gap 0.1
 	cannon = { ids = { "rbxassetid://138651783706047", "rbxasset://sounds/clickfast.wav" }, volume = 0.3, vary = 0.06, gap = 0.1, range = 350 },
-	laser = { ids = PING, volume = 0.25, pitch = 2.2, vary = 0.1, gap = 0.12, range = 350 },
+	laser = { ids = { "rbxassetid://116116966966331", "rbxasset://sounds/electronicpingshort.wav" }, volume = 0.3, vary = 0.06, gap = 0.12, range = 350 }, -- 사용자 지정
 	hitEnemy = { ids = { "rbxasset://sounds/hit.wav", "rbxasset://sounds/hit.mp3" }, volume = 0.35, pitch = 1.2, vary = 0.1, gap = 0.08 }, -- 내가 맞힘
 	hurt = { ids = { "rbxasset://sounds/hit.wav", "rbxasset://sounds/hit.mp3" }, volume = 0.6, pitch = 0.6, vary = 0.08, gap = 0.12 }, -- 내가 맞음
 	missileBoom = { ids = BOOM, volume = 0.45, pitch = 0.75, vary = 0.1, gap = 0.05, range = 400 },
