@@ -554,6 +554,10 @@ end
 -- 가장 가까운 비행기 (안전 구역 밖, 시야 안)
 local function findTarget(mob: Mob, range: number): (Player?, BasePart?, number)
 	local best, bestRoot, bestD = nil, nil, range
+	-- 서바이벌 대기방(아직 못 쏘는 시간)에는 몹도 쏘지 않는다 (sound-fix: 터렛이 4초마다 미사일을 쏴 '빵빵' 소리·피해)
+	if ReplicatedStorage:GetAttribute("SurvivalWaiting") == true then
+		return nil, nil, range
+	end
 	for p, model in PlaneService:GetAll() do
 		local root = model.PrimaryPart
 		if root and not HangarService:InSafeZone(root.Position) then

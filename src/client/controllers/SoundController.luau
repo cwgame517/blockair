@@ -281,6 +281,20 @@ function SoundController:Test(arg: string)
 				print(`[Sound] 못 연 소리: {k}`)
 			end
 		end
+	elseif a == "playing" then
+		-- 지금 소리 나는 것 모두 (이상한 소리를 찾을 때)
+		local n = 0
+		for _, root in { game:GetService("SoundService"), workspace, player:FindFirstChild("PlayerGui") } do
+			if root then
+				for _, d in root:GetDescendants() do
+					if d:IsA("Sound") and d.IsPlaying then
+						n += 1
+						print(`[Sound] 재생 중: {d:GetFullName()} · {d.SoundId} · 크기 {string.format("%.2f", d.Volume)} · 반복 {d.Looped}`)
+					end
+				end
+			end
+		end
+		print(`[Sound] 재생 중 {n}개 (배경음 {Sfx.currentMusic() or "없음"})`)
 	elseif a == "music" then
 		if b == "" or b == "auto" then
 			Sfx.music(nil)
