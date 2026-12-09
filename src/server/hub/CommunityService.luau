@@ -25,6 +25,7 @@ local CommunityService = {}
 
 local DataService: any
 local ProgressService: any
+local PaintReviewService: any
 
 local store: DataStore? = nil
 local mem: { [string]: any } = {} -- 저장소를 못 쓸 때 (Studio API 꺼짐 등)
@@ -373,6 +374,8 @@ local function onCommand(player: Player, msg: string)
 				end
 				return t
 			end) or list)
+			-- 게임 주인이 보고 뽑은 비행기라 칸 색칠도 승인으로 (paint1)
+			PaintReviewService:MarkApproved(e.design)
 			notify(player, `✅ {e.name} 을(를) 유저 비행기에 올렸어요`)
 			local owner = Players:GetPlayerByUserId(e.ownerId)
 			if owner and owner ~= player then
@@ -405,6 +408,7 @@ end
 function CommunityService:Init(services)
 	DataService = services.DataService
 	ProgressService = services.ProgressService
+	PaintReviewService = services.PaintReviewService
 	local ok, result = pcall(function()
 		-- Studio 는 따로 쓴다 (시험으로 올린 비행기가 게시된 게임 목록에 섞이지 않게)
 		return DataStoreService:GetDataStore(if RunService:IsStudio() then C.STORE .. "_studio" else C.STORE)

@@ -21,6 +21,7 @@ local Shapes = Config.FrameShapes
 local EditorService = {}
 
 local DataService: any
+local PaintReviewService: any
 local ProgressService: any
 local CommunityService: any
 
@@ -292,9 +293,12 @@ local function rebuild(player: Player)
 	local design = withCap(activeDesign(data), data)
 	builtCap[player] = design.blockCap
 	local cell = PlaneBuilder.displayCellSize(design.frameId)
-	local model = PlaneBuilder.build(design, { cellSize = cell, display = true })
+	-- 칸 색칠은 승인 전이면 남에게 부위 색으로 (paint1). 주인 화면은 OwnPaintController 가 다시 칠함
+	local public, hidden = PaintReviewService:PublicDesign(design)
+	local model = PlaneBuilder.build(public, { cellSize = cell, display = true })
 	model.Name = "Display"
 	model:SetAttribute("OwnerId", player.UserId)
+	PaintReviewService:Track(model, player.UserId, design, hidden)
 	local lift = -(PlaneBuilder.bottomY(design) - 0.5) * cell + 0.4
 	model:PivotTo(CFrame.new(pad.center + Vector3.new(0, lift, 0)))
 	model.Parent = pad.model
@@ -423,6 +427,7 @@ local function snapshot(player: Player, data: any)
 		voidCount = voided,
 		cellCount = total,
 		kind = Shapes.kindOf(design.frameId),
+		paint = PaintReviewService:StateOf(design), -- 칸 색칠 승인 상태 (paint1)
 	}
 end
 
@@ -857,7 +862,9 @@ function EditorService:CopyColors(player: Player, source: any): boolean
 			skipped = true
 		end
 	end
-	if src.frameId == design.frameId and palette then
+	-- 승인 전 칸 색칠은 그린 사람만 보는 것이라 따라 할 수 없다 (paint1)
+	local paintOk = PaintReviewService:IsApproved(PlaneBuilder.paintFingerprint(src))
+	if src.frameId == design.frameId and palette and paintOk then
 		design.cellColors = PlaneEdit.copy(src.cellColors)
 	end
 	data.planes[data.activePlane] = PlaneBuilder.sanitize(design)
@@ -953,6 +960,7 @@ function EditorService:Init(services)
 	DataService = services.DataService
 	ProgressService = services.ProgressService
 	CommunityService = services.CommunityService
+	PaintReviewService = services.PaintReviewService
 end
 
 -- 전시관 팻말 [사기]: 제작사 비행기를 산다 (내 비행기는 그대로. 에디터 [틀 바꾸기]에서 고른다)
@@ -1209,6 +1217,17 @@ function EditorService:Start()
 		return snapshot(player, data)
 	end
 	Net.func("EditPlane").OnServerInvoke = onEdit
+	-- 칸 색칠이 승인·거절되면 그 색칠을 쓰는 조립 자리 비행기를 다시 그리고 에디터 상태도 보냄 (paint1)
+	PaintReviewService.Changed:Connect(function(fp: string)
+		for player in padOf do
+			local data = DataService:Get(player)
+			local design = data and type(data.planes) == "table" and activeDesign(data)
+			if design and PlaneBuilder.paintFingerprint(PlaneBuilder.sanitize(design)) == fp then
+				rebuild(player)
+				EditorService:Push(player)
+			end
+		end
+	end)
 	MarketplaceService.ProcessReceipt = processReceipt
 end
 

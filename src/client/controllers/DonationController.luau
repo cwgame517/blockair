@@ -24,7 +24,8 @@ function DonationController:Init(controllers)
 end
 
 -- 완성 건물 칠하기 (donate1-6 → donate1-8 자리 5칸): 완성 건물 가까이 걸어가면 아래에 [🎨 칠하기] 단추. 켜면 색 12개가 나오고,
--- 탑 칸을 누르면(끌면 계속) 그 색으로 칠해진다. 서버가 거리·간격을 검사하고 모든 서버에 나눠 준다
+-- 탑 칸을 누르면(끌면 계속) 그 칸이 있는 층(Donation.PAINT_BAND 칸 높이)이 통째로 그 색으로 칠해진다 (paint1: 그림·글자 방지).
+-- 서버가 거리·간격을 검사하고 모든 서버에 나눠 준다
 local D = Config.Donation
 local paintGui: ScreenGui
 local paintToggle: TextButton

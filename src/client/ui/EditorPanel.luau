@@ -62,6 +62,7 @@ local tab = "fill" -- "fill" | "paint" | "weapon" | "shape" | "addremove"
 local fillSub = "one" -- "one"(한 칸) | "part"(부위 전체)
 local paintSub = "part" -- "one"(칸 색칠, 팔레트 패스) | "part"(부위 색칠)
 local passes: { [string]: boolean } = {}
+local paintState = "none" -- 칸 색칠 승인 상태 (paint1): "none" | "draft" | "pending" | "ok" | "no"
 local mode = "cell"
 local freeMode = false
 local mirror = true -- 자유틀 대칭 (기본 켬)
@@ -436,7 +437,23 @@ local function renderSub()
 		if freeMode then
 			mirrorButton(3)
 		end
-		subLabel("색을 고르고 비행기를 눌러요", 9, 220)
+		-- 칸 색칠 승인 (paint1): 승인 전에는 나만 보이고 남에게는 부위 색
+		if paintState == "draft" or paintState == "no" then
+			local l = subLabel(if paintState == "no" then "❌ 칸 색칠이 승인되지 않았어요 (나만 보여요)" else "칸 색칠은 승인 전까지 나만 보여요", 9, 230)
+			l.TextColor3 = Color3.fromRGB(255, 200, 120)
+			local req = subButton(if paintState == "no" then "다시 요청" else "승인 요청", false, 84, 10, function()
+				EditorPanel.Action:Fire("paintRequest")
+			end)
+			req.BackgroundColor3 = GREEN
+		elseif paintState == "pending" then
+			local l = subLabel("⏳ 칸 색칠 승인 대기 중 (승인 전까지 나만 보여요)", 9, 300)
+			l.TextColor3 = Color3.fromRGB(255, 200, 120)
+		elseif paintState == "ok" then
+			local l = subLabel("✅ 칸 색칠 승인됨 · 모두에게 보여요", 9, 260)
+			l.TextColor3 = Color3.fromRGB(140, 230, 150)
+		else
+			subLabel("색을 고르고 비행기를 눌러요", 9, 220)
+		end
 	elseif tab == "shape" then
 		if freeMode then
 			mirrorButton(1)
@@ -691,6 +708,7 @@ function EditorPanel.SetState(state: any)
 	playerLevel = state.level or playerLevel
 	currentWeapon = state.design.weapon or currentWeapon
 	passes = state.passes or {}
+	paintState = state.paint or "none"
 	freeMode = state.design.free ~= nil
 	-- 없는 탭·잠긴 탭에 머물러 있지 않게
 	if (tab == "addremove" and (not freeMode or not passes.free)) or (tab == "shape" and not passes.shape) then

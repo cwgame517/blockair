@@ -530,6 +530,15 @@ function EditorController:Start()
 			openParts()
 		elseif name == "fly" then
 			FlightController:RequestToggle()
+		elseif name == "paintRequest" then
+			-- 칸 색칠 승인 요청 (paint1)
+			local ok, r = pcall(function()
+				return Net.func("PaintReview"):InvokeServer("submit")
+			end)
+			if ok and type(r) == "table" then
+				Panel.Toast(r.msg or "", not r.ok)
+			end
+			fetch()
 		end
 	end)
 	FlightController.FlyingChanged:Connect(function(flying: boolean)

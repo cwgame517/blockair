@@ -56,6 +56,9 @@ Donation.PAINT_COLORS = {
 	"#2E9E5B", "#3DC6D9", "#3D7FD9", "#6A4FD9", "#D94FB0", "#8B5A2B",
 }
 Donation.PAINT_COOLDOWN = 0.15 -- 한 사람이 칸 하나를 칠하는 간격 (초)
+-- paint1: 칸 하나가 아니라 이만큼 높이(칸 수)의 층을 통째로 칠한다.
+-- 아무 칸이나 칠하는 격자는 로블록스 성숙도 설문 「Free-form User Creation」에 해당 → 줄무늬만 되고 그림·글자는 못 그리게
+Donation.PAINT_BAND = 2
 Donation.PAINT_RANGE = 110 -- 캐릭터가 이 거리 안에 있어야 칠할 수 있음 (스터드)
 
 function Donation.lotOf(stage: number): number
