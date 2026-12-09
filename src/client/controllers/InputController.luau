@@ -120,16 +120,18 @@ end
 
 -- 매 프레임 부른다. 이번 프레임의 비행 명령을 돌려준다.
 -- hover: 지금 제자리 비행 중이면 키·스틱 좌우가 빠른 회전 (정지 급회전, fix10)
-function InputController:GetCommand(dt: number, hover: boolean?): any
+-- turnMul: 느리게 날 때 잘 도는 배수 (combat1, FlightModel.turnMul). 키·스틱 조준도 기수만큼 빨리 돈다.
+function InputController:GetCommand(dt: number, hover: boolean?, turnMul: number?): any
 	local quick = if hover then Flight.HOVER_QUICK_TURN_RATE else nil
+	local tdt = dt * (if hover then 1 else (turnMul or 1)) -- 조준이 도는 양에만 쓰는 시간
 	-- 화면 드래그 조준 (모바일, PC 화면 스틱 모드의 오른쪽 끌기): 민 픽셀만큼 마우스처럼 조준이 돈다.
 	local drag = TouchControls.TakeDrag()
 	local dragYaw = -drag.X * Flight.TOUCH_AIM_SENSITIVITY
 	local dragPitch = -drag.Y * Flight.TOUCH_AIM_SENSITIVITY
 	if mobile then
 		local stick = TouchControls.GetStick() -- x: 오른쪽 +, y: 위 +
-		local rate = math.rad(Flight.STICK_TURN_RATE) * dt
-		local yawRate = math.rad(quick or Flight.STICK_TURN_RATE) * dt
+		local rate = math.rad(Flight.STICK_TURN_RATE) * tdt
+		local yawRate = math.rad(quick or Flight.STICK_TURN_RATE) * tdt
 		return {
 			yaw = -stick.X * yawRate + dragYaw,
 			pitch = stick.Y * rate + dragPitch,
@@ -154,14 +156,14 @@ function InputController:GetCommand(dt: number, hover: boolean?): any
 	local right = (if key(K.D, K.Right) then 1 else 0) - (if key(K.A, K.Left) then 1 else 0)
 	local up = (if key(K.W, K.Up) then 1 else 0) - (if key(K.S, K.Down) then 1 else 0)
 	local faster = (if key(K.LeftShift, K.RightShift) then 1 else 0) - (if key(K.LeftControl, K.RightControl) then 1 else 0)
-	local rate = math.rad(Flight.KEY_TURN_RATE) * dt
-	local yawRate = math.rad(quick or Flight.KEY_TURN_RATE) * dt
+	local rate = math.rad(Flight.KEY_TURN_RATE) * tdt
+	local yawRate = math.rad(quick or Flight.KEY_TURN_RATE) * tdt
 
 	if screenStick then
 		-- 화면 스틱 + 키보드. 속도는 슬라이더 값이고 Shift/Ctrl 이 슬라이더를 움직인다.
 		local stick = TouchControls.GetStick()
-		local stickRate = math.rad(Flight.STICK_TURN_RATE) * dt
-		local stickYaw = math.rad(quick or Flight.STICK_TURN_RATE) * dt
+		local stickRate = math.rad(Flight.STICK_TURN_RATE) * tdt
+		local stickYaw = math.rad(quick or Flight.STICK_TURN_RATE) * tdt
 		if faster ~= 0 then
 			TouchControls.SetThrottle(TouchControls.GetThrottle() + faster * Flight.THROTTLE_RATE * dt)
 		end
