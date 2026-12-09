@@ -64,12 +64,13 @@ Sounds.ENGINE = { volumeMin = 0.35, volumeMax = 1, pitchMin = 0.8, pitchMax = 1.
 export type Music = { ids: { string }, volume: number }
 
 -- 배경음. 곳마다 하나. 같은 ID 를 여러 곳에 써도 된다.
--- 지금은 공식 문서 예제의 공개 음악 3곡으로 채워 둠 → Creator Store 에서 "Roblox" 음악을 골라 바꾸기 추천.
+-- soundfix1-2: 문서 예제 1835405646·9120386436 은 음악이 아니라 '빵빵' 터지는 효과음이라 뺌 → 모두 허브 곡(1841461968)
+-- 지금은 공식 문서 예제의 공개 음악으로 채워 둠 → Creator Store 에서 "Roblox" 음악을 골라 바꾸기 추천.
 Sounds.MUSIC = {
 	hub = { ids = { "rbxassetid://1841461968" }, volume = 0.3 }, -- 허브 (밝은 곡)
-	island = { ids = { "rbxassetid://1835405646", "rbxassetid://1841461968" }, volume = 0.25 }, -- 협동 섬·첫 섬
-	survival = { ids = { "rbxassetid://9120386436", "rbxassetid://1835405646" }, volume = 0.28 }, -- 서바이벌
-	boss = { ids = { "rbxassetid://9120386436" }, volume = 0.32 }, -- 보스 나왔을 때 (협동)
+	island = { ids = { "rbxassetid://1841461968" }, volume = 0.25 }, -- 협동 섬·첫 섬
+	survival = { ids = { "rbxassetid://1841461968" }, volume = 0.28 }, -- 서바이벌
+	boss = { ids = { "rbxassetid://1841461968" }, volume = 0.32 }, -- 보스 나왔을 때 (협동)
 } :: { [string]: Music }
 
 -- 곳마다 테마별로 다른 곡을 쓰고 싶으면 (예: island_volcano) 여기에 이름을 넣으면 먼저 쓴다
