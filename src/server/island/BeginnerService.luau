@@ -415,7 +415,7 @@ local function updateAi(ai: Ai, now: number, dt: number)
 			ai.goal = aiGoal()
 		elseif now >= ai.nextBomb then
 			ai.nextBomb = now + B.AI_BOMB_EVERY
-			MiningService:AiDrop(ai.pos - Vector3.new(0, 3, 0), Config.Upgrades.ITEMS.bombRadius.values[1], 2)
+			MiningService:AiDrop(ai.pos - Vector3.new(0, 3, 0), Config.Upgrades.ITEMS.bombRadius.values[1], 2, ai.facing)
 		end
 		return
 	end

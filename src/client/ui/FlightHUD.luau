@@ -82,7 +82,7 @@ function FlightHUD.Mount(playerGui: Instance)
 	hangarMark.Visible = false
 
 	-- 제자리 비행에 들어가면 잠깐 뜨는 글자 (모바일에도 보이게 화면 가운데, 2.5초만)
-	hoverPop = Widgets.label(root, "제자리 비행  ·  폭탄은 바로 아래로", UDim2.fromOffset(420, 32), UDim2.new(0.5, -210, 0.5, 60), 22)
+	hoverPop = Widgets.label(root, "제자리 비행  ·  폭탄은 앞쪽 원으로", UDim2.fromOffset(420, 32), UDim2.new(0.5, -210, 0.5, 60), 22)
 	hoverPop.TextXAlignment = Enum.TextXAlignment.Center
 	hoverPop.TextColor3 = Color3.fromRGB(140, 230, 255)
 	hoverPop.TextStrokeTransparency = 0.3
