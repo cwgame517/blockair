@@ -1,5 +1,5 @@
 --!strict
--- 채굴 폭탄: 떨어뜨리기 요청 → 서버가 궤도를 계산해 착탄 → 범위 안 블록에 1타씩.
+-- 채굴 폭탄: 던지기 요청 → 서버가 궤도를 계산해 착탄 → 범위 안 블록에 1타씩.
 -- 다 깨진 블록은 가장 많이 때린 사람의 것 (그 사람 화면에만 블록이 날아감). 플레이어는 다치지 않는다.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -168,7 +168,7 @@ local function onDrop(player: Player)
 	end
 	lastDrop[player] = now
 
-	local start, vel = Trajectory.launch(root.Position, root.AssemblyLinearVelocity)
+	local start, vel = Trajectory.launch(root.Position, root.AssemblyLinearVelocity, root.CFrame.LookVector)
 	Net.event("BombDropped"):FireAllClients(player.UserId, start, vel)
 	local hit, t = Trajectory.impact(IslandService:GetGrid(), start, vel)
 	-- 연료 결정에 맞으면 연료 (7단계). 결정은 하늘에 떠 있으니 땅에 닿기 전까지 (못 닿으면 3초)
@@ -183,8 +183,8 @@ local function onDrop(player: Player)
 end
 
 -- 첫 섬 AI 비행기의 폭탄 (fix10): 보이는 것은 사람 폭탄과 같고, 블록은 진짜로 캐지지만 아무도 줍지 않는다
-function MiningService:AiDrop(from: Vector3, radius: number, power: number)
-	local start, vel = Trajectory.launch(from, Vector3.zero)
+function MiningService:AiDrop(from: Vector3, radius: number, power: number, look: Vector3?)
+	local start, vel = Trajectory.launch(from, Vector3.zero, look)
 	Net.event("BombDropped"):FireAllClients(0, start, vel)
 	local hit, t = Trajectory.impact(IslandService:GetGrid(), start, vel)
 	if hit then

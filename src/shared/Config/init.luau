@@ -41,5 +41,6 @@ return {
 	Mission = require(script.Mission),
 	SkyItems = require(script.SkyItems),
 	Sounds = require(script.Sounds),
+	HubLife = require(script.HubLife),
 	Build = require(script.Build),
 }

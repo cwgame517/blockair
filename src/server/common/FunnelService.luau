@@ -118,6 +118,22 @@ function FunnelService:RunEnd(player: Player, mode: string, seconds: number)
 	end)
 end
 
+-- 허브 드론 훈련장 첫 격추 (hublife1): 접속마다 한 번. 허브 놀거리가 쓰이는지 보려고
+local trainingSent: { [Player]: boolean } = {}
+function FunnelService:Training(player: Player)
+	if trainingSent[player] then
+		return
+	end
+	trainingSent[player] = true
+	local band = levelBand(player)
+	send(`{player.Name} HubTraining {band}`, function()
+		AnalyticsService:LogCustomEvent(player, "HubTraining", 1, fields(band))
+	end)
+end
+Players.PlayerRemoving:Connect(function(player)
+	trainingSent[player] = nil
+end)
+
 -- 섬에서 지금 모드로 단계 세기
 local function arrived(player: Player)
 	if not ReplicatedStorage:GetAttribute("ModeDecided") then

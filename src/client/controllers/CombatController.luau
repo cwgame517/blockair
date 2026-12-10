@@ -1,5 +1,5 @@
 --!strict
--- (원정 섬에서만) 무기 조작과 전투 연출.
+-- 무기 조작과 전투 연출 (원정 섬 + hublife1 부터 허브 드론 훈련장).
 --   - 공격 버튼(모바일)·마우스 왼쪽·E 를 누르고 있으면 내 무기를 쏜다. 판정은 서버가 하고, 여기서는 바로 보이게 미리 그린다
 --   - 조준 도움 대상에 표시(원)와 거리 안내("딱 좋아요" / "너무 가까워요" / "너무 멀어요")
 --   - 과열·탄창 막대, 다른 사람·몹이 쏘는 모습, 미사일, 맞은 쪽 피격 구슬이 잠깐 보이기, 피해 숫자
@@ -489,10 +489,15 @@ function CombatController:Init(controllers)
 	InputController = controllers.InputController
 end
 
-function CombatController:Start()
-	if getPlaceKind() ~= "island" then
-		return
+-- 다른 모델(허브 AI 비행사)의 한 발 그리기 (HubAiController)
+function CombatController:DrawShot(model: Model, weapon: string, target: Vector3)
+	if fx then
+		drawShot(model, weapon, target)
 	end
+end
+
+function CombatController:Start()
+	getPlaceKind() -- 서버가 허브·섬을 정할 때까지 기다림 (hublife1: 둘 다 무기를 씀)
 	fx = Instance.new("Folder")
 	fx.Name = "CombatFX"
 	fx.Parent = workspace

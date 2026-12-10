@@ -86,6 +86,8 @@ local MatchService
 local TutorialService
 local LeaderboardService
 local HallService
+local HubAiService
+local TrainingService
 local PerfService
 local ExpeditionService
 local BeginnerService
@@ -231,6 +233,20 @@ local function onChat(player: Player, message: string)
 		SettingsService:Push(player, "sound", soundArg)
 		return
 	end
+	-- 허브 드론 훈련장 (hublife1): /training reset = 내 1시간 XP 상한 지우기 | off | on
+	local trainArg = string.match(message, "^/training%s*(%a*)")
+	if trainArg then
+		if not TrainingService then
+			print("[Dev] /training 은 허브에서만 됩니다")
+		elseif trainArg == "off" or trainArg == "on" then
+			TrainingService:SetEnabled(trainArg == "on")
+			print(`[Dev] 드론 훈련장 {trainArg}`)
+		else
+			TrainingService:ResetCap(player)
+			print("[Dev] 훈련장 1시간 XP 상한 지움")
+		end
+		return
+	end
 	local cmd, arg = string.match(message, "^/(%a+)%s*(%-?%d*)")
 	if not cmd then
 		return
@@ -305,6 +321,14 @@ local function onChat(player: Player, message: string)
 		ProgressService:SetLevel(player, if arg ~= "" then n else 5)
 		print(`[Dev] {player.Name} 레벨 {ProgressService:GetLevel(player)}`)
 		refreshEditor(player)
+	elseif cmd == "hubai" then
+		-- hublife1: /hubai N = AI 비행사 N명 고정, /hubai = 사람 수에 맞춰 자동
+		if not HubAiService then
+			print("[Dev] /hubai 는 허브에서만 됩니다")
+			return
+		end
+		HubAiService:SetCount(if arg ~= "" then n else nil)
+		print(`[Dev] AI 비행사 {HubAiService:Count()}명 {if arg ~= "" then "(고정)" else "(자동)"}`)
 	elseif cmd == "nomob" then
 		if not MobService then
 			print("[Dev] /nomob 은 원정 섬에서만 됩니다")
@@ -497,6 +521,8 @@ function DevService:Init(services)
 	FunnelService = services.FunnelService
 	DonationService = services.DonationService -- 허브에만 있음
 	HallService = services.HallService -- 허브에만 있음
+	HubAiService = services.HubAiService -- 허브에만 있음
+	TrainingService = services.TrainingService -- 허브에만 있음
 	MissionService = services.MissionService -- 섬에만 있음
 	SettingsService = services.SettingsService
 end

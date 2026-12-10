@@ -1,5 +1,6 @@
 --!strict
 -- 허브 UI: 레벨·XP 바·코인, 비행기 타기·내 비행기(에디터)·격납고·출격 버튼.
+-- hublife1: 날 때 공격 버튼·무기 막대 (드론 훈련장). 섬 화면(IslandHUD)과 같은 자리·크기.
 local TweenService = game:GetService("TweenService")
 
 local Widgets = require(script.Parent.components.Widgets)
@@ -32,6 +33,12 @@ local sideButtons: Frame
 local editorCallback: (() -> ())? = nil
 local flying = false
 local editing = false
+local combatGui: ScreenGui -- 날 때 공격 버튼·무기 막대 (hublife1)
+local fireButton: TextButton
+local fireCallback: ((boolean) -> ())? = nil
+local weaponPanel: Frame
+local weaponLabel: TextLabel
+local weaponBar: { set: (number) -> (), fill: Frame }
 local modeLabels: { [string]: { TextLabel } } = {} -- 모드 버튼 [제목, 설명] (첫 섬이면 협동 버튼 글을 바꿈, fix10)
 
 local function button(parent: Instance, text: string, color: Color3, order: number): TextButton
@@ -179,6 +186,56 @@ function HubHUD.Mount(playerGui: Instance)
 		end
 	end)
 
+	-- 날 때: 공격 버튼 + 무기 막대 (hublife1, 드론 훈련장). 섬처럼 화면 끝 기준·엄지 버튼 비율.
+	-- 허브엔 폭탄 버튼이 없어서 섬의 폭탄 자리(속도 막대 왼쪽)에 둔다
+	combatGui = Instance.new("ScreenGui")
+	combatGui.Name = "HubCombat"
+	combatGui.ResetOnSpawn = false
+	combatGui.Enabled = false
+	Widgets.fullScreen(combatGui)
+	local thumbRoot = Widgets.scaleRoot(combatGui, true)
+	fireButton = Instance.new("TextButton")
+	fireButton.Name = "Fire"
+	fireButton.Size = UDim2.fromOffset(96, 96)
+	fireButton.AnchorPoint = Vector2.new(1, 1)
+	fireButton.Position = UDim2.new(1, -106, 1, -16)
+	fireButton.BackgroundColor3 = Color3.fromRGB(220, 60, 70)
+	fireButton.Font = Widgets.FONT
+	fireButton.TextSize = 22
+	fireButton.TextColor3 = Color3.new(1, 1, 1)
+	fireButton.Text = "공격"
+	fireButton.AutoButtonColor = true
+	fireButton:SetAttribute("AimDrag", true) -- 모바일: 누른 채 밀면 조준도 된다 (TouchFlightControls)
+	fireButton.Parent = thumbRoot
+	Widgets.corner(fireButton, 48)
+	fireButton.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if fireCallback then
+				fireCallback(true)
+			end
+		end
+	end)
+	fireButton.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if fireCallback then
+				fireCallback(false)
+			end
+		end
+	end)
+	weaponPanel = Instance.new("Frame")
+	weaponPanel.Name = "WeaponPanel"
+	weaponPanel.Size = UDim2.fromOffset(200, 44)
+	weaponPanel.AnchorPoint = Vector2.new(1, 1)
+	weaponPanel.Position = UDim2.new(1, -106, 1, -120)
+	weaponPanel.BackgroundColor3 = Widgets.PANEL
+	Widgets.style(weaponPanel)
+	weaponPanel.BackgroundTransparency = 0.2
+	weaponPanel.Parent = thumbRoot
+	Widgets.corner(weaponPanel, 10)
+	weaponLabel = Widgets.label(weaponPanel, "", UDim2.fromOffset(184, 20), UDim2.fromOffset(8, 3), 14)
+	weaponBar = Widgets.bar(weaponPanel, UDim2.fromOffset(184, 10), UDim2.fromOffset(8, 27), Color3.fromRGB(255, 200, 80))
+	combatGui.Parent = playerGui
+
 	-- 출격 모드 고르기 (7단계): 협동 / 서바이벌
 	modePanel = Instance.new("Frame")
 	modePanel.Size = UDim2.fromOffset(440, 150)
@@ -319,6 +376,22 @@ end
 function HubHUD.SetFlying(on: boolean)
 	flying = on
 	refreshButtons()
+	combatGui.Enabled = on and gui.Enabled
+	if not on and fireCallback then
+		fireCallback(false)
+	end
+end
+
+-- 공격 버튼 누름/뗌 (hublife1)
+function HubHUD.OnFire(fn: (boolean) -> ())
+	fireCallback = fn
+end
+
+-- 무기 이름과 과열·탄창 막대 (CombatController 가 0.1초마다)
+function HubHUD.SetWeapon(text: string, ratio: number, bad: boolean)
+	weaponLabel.Text = text
+	weaponBar.set(math.clamp(ratio, 0, 1))
+	weaponBar.fill.BackgroundColor3 = if bad then Color3.fromRGB(230, 70, 60) else Color3.fromRGB(255, 200, 80)
 end
 
 function HubHUD.SetEditing(on: boolean)
@@ -329,11 +402,13 @@ end
 function HubHUD.Show()
 	gui.Enabled = true
 	statusGui.Enabled = true
+	combatGui.Enabled = flying
 end
 
 function HubHUD.Hide()
 	gui.Enabled = false
 	statusGui.Enabled = false
+	combatGui.Enabled = false
 end
 
 local function comma(n: number): string

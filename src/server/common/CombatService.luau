@@ -1,5 +1,6 @@
 --!strict
--- 무기와 전투 (6단계, 원정 섬). 서버가 정답을 가진다.
+-- 무기와 전투 (6단계, 원정 섬 + hublife1 부터 허브 드론 훈련장). 서버가 정답을 가진다.
+--   허브에서는 섬 MobService 대신 TrainingService(같은 모양의 함수)가 대상이 된다. 섬 전용 서비스(IslandService·HangarService)는 없으면 건너뛴다.
 --   플레이어 무기: 클라이언트가 "한 발" 요청(조준 방향) → 서버가 연사 간격·과열·탄창을 검사하고,
 --     조준 도움(Combat.pickTarget)으로 대상 몹을 골라 피해를 준다.
 --     기관포·레이저는 즉시 맞고, 미사일은 서버가 날려 보내 대상에 닿으면 터진다(유도).
@@ -168,7 +169,7 @@ function CombatService:HitPlayer(player: Player, amount: number, pos: Vector3?)
 	if not model or not root then
 		return
 	end
-	if HangarService:InSafeZone(root.Position) then
+	if HangarService and HangarService:InSafeZone(root.Position) then
 		return
 	end
 	local dmg = amount * MobService:DamageMul()
@@ -254,7 +255,7 @@ end
 
 local function updateMissiles(dt: number)
 	local now = os.clock()
-	local grid = IslandService:GetGrid()
+	local grid = IslandService and IslandService:GetGrid()
 	for id, m in missiles do
 		if now >= m.expire then
 			endMissile(id, m.pos, true)
@@ -264,7 +265,7 @@ local function updateMissiles(dt: number)
 		if m.hostile and m.targetPlayer then
 			local model = PlaneService:Get(m.targetPlayer)
 			local root = model and model.PrimaryPart
-			if root and not HangarService:InSafeZone(root.Position) then
+			if root and not (HangarService and HangarService:InSafeZone(root.Position)) then
 				steer(m, root.Position, dt)
 			else
 				m.targetPlayer = nil -- 내렸거나 격납고에 숨으면 똑바로 날아감
@@ -419,7 +420,7 @@ end
 function CombatService:Init(services)
 	DataService = services.DataService
 	PlaneService = services.PlaneService
-	MobService = services.MobService
+	MobService = services.MobService or services.TrainingService -- 허브는 훈련장 드론
 	IslandService = services.IslandService
 	HangarService = services.HangarService
 	BotService = services.BotService

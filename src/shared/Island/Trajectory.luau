@@ -1,5 +1,5 @@
 --!strict
--- 채굴 폭탄이 떨어지는 길. 서버(진짜 판정)와 클라이언트(착탄 원·폭탄 모습)가 같은 식을 쓴다.
+-- 채굴 폭탄이 날아가는 길 (포물선). 서버(진짜 판정)와 클라이언트(착탄 원·폭탄 모습)가 같은 식을 쓴다.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -8,10 +8,19 @@ local Mining = Config.Mining
 
 local Trajectory = {}
 
--- 비행기 위치·속도 → 폭탄 시작 위치·속도
-function Trajectory.launch(planePos: Vector3, planeVel: Vector3): (Vector3, Vector3)
-	local start = planePos - Vector3.new(0, Mining.DROP_OFFSET, 0)
-	local vel = planeVel * Mining.INHERIT - Vector3.new(0, Mining.DROP_SPEED, 0)
+-- 비행기 위치·속도·기수 방향 → 폭탄 시작 위치·속도.
+-- look 이 있으면 기수의 수평 방향으로 앞·위로 던진다 (bomb1). 없으면 예전처럼 바로 아래로 떨어뜨림.
+-- 기수가 위아래로 기울어도 던지는 각도는 같다 (어디에 떨어질지 예측하기 쉽게)
+function Trajectory.launch(planePos: Vector3, planeVel: Vector3, look: Vector3?): (Vector3, Vector3)
+	local flat = if look then Vector3.new(look.X, 0, look.Z) else Vector3.zero
+	if flat.Magnitude < 0.05 then
+		local start = planePos - Vector3.new(0, Mining.DROP_OFFSET, 0)
+		local vel = planeVel * Mining.INHERIT - Vector3.new(0, Mining.DROP_SPEED, 0)
+		return start, vel
+	end
+	local dir = flat.Unit
+	local start = planePos + dir * Mining.THROW_AHEAD - Vector3.new(0, Mining.DROP_OFFSET, 0)
+	local vel = planeVel * Mining.INHERIT + dir * Mining.THROW_FORWARD + Vector3.new(0, Mining.THROW_UP, 0)
 	return start, vel
 end
 

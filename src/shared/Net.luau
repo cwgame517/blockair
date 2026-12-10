@@ -50,6 +50,8 @@ local EVENTS = {
 	"PaintTower", -- 클라 → 서버 (허브, donate1-6): 완성 건물 칸 칠하기 (단계, 칸 번호, 색 번호)
 	"BeginnerReply", -- 클라 → 서버 (허브): 첫 섬 초대 대답 (초대한 UserId, 같이 가기 true/false)
 	"JoinRoom", -- 클라 → 서버 (허브, donate1-18): 목록의 협동 섬에 들어가기 (방 id)
+	"AiShot", -- 서버 → 모두 (허브, hublife1): AI 비행사가 훈련장 드론을 쏨 (비행사 id, 맞은 위치, 무기)
+	"Training", -- 서버 → 클라 (허브, hublife1): 훈련장 드론 격추 ("kill", 드론 이름, XP) | ("cap", 1시간 상한)
 	"Settings", -- 클라 → 서버 (sound1): 설정 저장 (key "lang"|"music"|"sfx", 값) | 서버 → 클라: Studio /lang·/sound 명령 (key, 값)
 }
 
