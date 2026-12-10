@@ -179,10 +179,22 @@ function HubAiController:Start()
 		end
 	end)
 
-	RunService.RenderStepped:Connect(function()
-		local now = workspace:GetServerTimeNow()
+	-- hublife1-3: GetServerTimeNow() 는 화면에서 프레임마다 조금씩 흔들려(시계 맞추기) 비행기가 길 위에서
+	-- 앞뒤로 떨림 → 오르내리는 길에선 위아래로 통통 튀어 보였다. 내 컴퓨터의 고른 시계 + 서버와의 차이(천천히 맞춤)로 계산
+	local offset = workspace:GetServerTimeNow() - os.clock()
+	RunService.RenderStepped:Connect(function(dt: number)
+		local target = workspace:GetServerTimeNow() - os.clock()
+		if math.abs(target - offset) > 1 then
+			offset = target -- 크게 어긋나면(멈췄다 깨어남 등) 바로 맞춤
+		else
+			offset += (target - offset) * math.min(1, dt * 0.5)
+		end
+		local now = os.clock() + offset
 		for _, s in shown do
-			s.root.CFrame = HubAiPath.cframeAt(s.path, s.start, s.speed, now)
+			-- 자리는 길 그대로, 방향(기울기)만 살짝 부드럽게 따라감 (작은 떨림 없애기)
+			local goal = HubAiPath.cframeAt(s.path, s.start, s.speed, now)
+			local turn = s.root.CFrame.Rotation:Lerp(goal.Rotation, math.min(1, dt * 6))
+			s.root.CFrame = CFrame.new(goal.Position) * turn
 		end
 	end)
 	print("[HubAi] AI 비행사 그리기 준비")
