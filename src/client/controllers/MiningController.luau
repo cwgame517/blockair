@@ -1,6 +1,7 @@
 --!strict
 -- (원정 섬에서만) 채굴 폭탄 조작과 연출.
---   - 비행 중 땅에 폭탄이 떨어질 곳에 원을 그린다 (착탄 원)
+--   - 비행 중 땅에 폭탄이 떨어질 곳에 원을 그린다 (착탄 원). bomb1: 원까지 날아갈 길을 점으로 보여 줌
+--   - 폭탄은 기수 앞쪽으로 포물선을 그리며 날아가 터진다 (bomb1)
 --   - Space / 폭탄 버튼 → 서버에 요청. 판정은 서버가 한다.
 --   - 폭탄이 떨어지는 모습·폭발은 모두에게, 부서진 블록이 내 비행기로 날아오는 모습은 캔 사람에게만
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -68,21 +69,43 @@ local function startPreview()
 	disc.Shape = Enum.PartType.Cylinder
 	disc.Transparency = 1
 	disc.Parent = fxFolder
+	-- 궤도 점 (bomb1): 폭탄이 날아갈 포물선을 흐린 점으로
+	local dots: { Part } = {}
+	for i = 1, Mining.ARC_DOTS do
+		local d = fxPart(Vector3.one * 0.7, Color3.new(1, 1, 1), Enum.Material.Neon)
+		d.Shape = Enum.PartType.Ball
+		d.Transparency = 1
+		d.Parent = fxFolder
+		dots[i] = d
+	end
+	local function hideDots()
+		for _, d in dots do
+			d.Transparency = 1
+		end
+	end
 	RunService.RenderStepped:Connect(function()
 		local plane = FlightController:GetPlane()
 		local root = plane and plane.PrimaryPart
 		local grid = IslandController:GetGrid()
-		if not root or not grid then
+		if not root or not grid or not FlightController:IsFlying() then
 			disc.Transparency = 1
+			hideDots()
 			MiningController.AimDepth = nil
 			return
 		end
-		local start, vel = Trajectory.launch(root.Position, root.AssemblyLinearVelocity)
-		local hit = Trajectory.impact(grid, start, vel)
+		local start, vel = Trajectory.launch(root.Position, root.AssemblyLinearVelocity, root.CFrame.LookVector)
+		local hit, hitT = Trajectory.impact(grid, start, vel)
 		if not hit then
 			disc.Transparency = 1
+			hideDots()
 			MiningController.AimDepth = nil
 			return
+		end
+		local readyNow = os.clock() >= readyAt
+		for i, d in dots do
+			local a = i / (#dots + 1)
+			d.CFrame = CFrame.new(Trajectory.at(start, vel, hitT * a))
+			d.Transparency = if readyNow then 0.45 + 0.4 * a else 0.9
 		end
 		local cx, cy, cz = grid:toCell(hit)
 		MiningController.AimDepth = IslandController:DepthAt(cx, cy, cz)
@@ -96,13 +119,31 @@ local function startPreview()
 	end)
 end
 
--- 폭탄이 떨어지는 모습 (모든 사람 화면)
+-- 폭탄이 날아가는 모습 (모든 사람 화면). bomb1: 조금 크게, 빨간 불빛과 꼬리 연기
 local function showBomb(start: Vector3, vel: Vector3)
 	local grid = IslandController:GetGrid()
 	local _, endT = Trajectory.impact(grid, start, vel)
-	local ball = fxPart(Vector3.one * 1.6, Color3.fromRGB(30, 30, 36), Enum.Material.SmoothPlastic)
+	local ball = fxPart(Vector3.one * 2.8, Color3.fromRGB(30, 30, 36), Enum.Material.SmoothPlastic)
 	ball.Shape = Enum.PartType.Ball
 	ball.CFrame = CFrame.new(start)
+	local tip = fxPart(Vector3.one * 1.1, Color3.fromRGB(255, 70, 50), Enum.Material.Neon)
+	tip.Shape = Enum.PartType.Ball
+	tip.CFrame = ball.CFrame * CFrame.new(0, 1.2, 0)
+	tip.Parent = ball
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 0.8, 0)
+	a0.Parent = ball
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -0.8, 0)
+	a1.Parent = ball
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.Lifetime = 0.6
+	trail.Color = ColorSequence.new(Color3.fromRGB(255, 200, 120), Color3.fromRGB(200, 200, 200))
+	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.FaceCamera = true
+	trail.Parent = ball
 	ball.Parent = fxFolder
 	local t = 0
 	local conn: RBXScriptConnection
@@ -114,6 +155,7 @@ local function showBomb(start: Vector3, vel: Vector3)
 			return
 		end
 		ball.CFrame = CFrame.new(Trajectory.at(start, vel, t))
+		tip.CFrame = ball.CFrame * CFrame.new(0, 1.2, 0)
 	end)
 end
 
@@ -179,7 +221,26 @@ local function showExplosion(pos: Vector3, radiusStuds: number, big: boolean?)
 	e.Parent = workspace
 	if big then
 		bigBlast(pos, radiusStuds)
+		return
 	end
+	-- bomb1: 앞에서 터지는 게 잘 보이게 주황 빛 구슬 + 바닥 충격파 고리
+	local flash = fxPart(Vector3.one * 2, Color3.fromRGB(255, 170, 60), Enum.Material.Neon)
+	flash.Shape = Enum.PartType.Ball
+	flash.Transparency = 0.15
+	flash.CFrame = CFrame.new(pos)
+	flash.Parent = fxFolder
+	local ring = fxPart(Vector3.new(0.4, 2, 2), Color3.new(1, 1, 1), Enum.Material.Neon)
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Transparency = 0.6
+	ring.CFrame = CFrame.new(pos + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Parent = fxFolder
+	local d = radiusStuds * 2
+	TweenService:Create(flash, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.one * d, Transparency = 1 }):Play()
+	TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.4, d * 1.6, d * 1.6), Transparency = 1 }):Play()
+	task.delay(0.5, function()
+		flash:Destroy()
+		ring:Destroy()
+	end)
 end
 
 -- 내가 캔 블록이 비행기로 빨려 들어오는 모습. ok=false 면 빨갛게 변하며 사라짐 (화물칸 가득)

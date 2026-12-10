@@ -30,8 +30,8 @@ local Beginner = {
 		{
 			kind = "mine", need = 3, xp = 40,
 			text = "빛기둥 위에서 멈추고 폭탄으로 블록 3개 캐기",
-			pc = "Space = 폭탄 (바로 아래로 떨어져요)",
-			touch = "「폭탄」 버튼 (바로 아래로 떨어져요)",
+			pc = "Space = 폭탄 (앞쪽으로 날아가요)",
+			touch = "「폭탄」 버튼 (앞쪽으로 날아가요)",
 		},
 		{
 			kind = "deposit", need = 1, xp = 60,
