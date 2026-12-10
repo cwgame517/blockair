@@ -22,6 +22,9 @@ type Shown = {
 	config: Configuration,
 	model: Model,
 	root: BasePart,
+	parts: { BasePart }, -- 뿌리 빼고 모든 부품 (고정, 매 프레임 한꺼번에 옮김)
+	offsets: { CFrame }, -- 뿌리 기준 자리
+	cfs: { CFrame },
 	path: HubAiPath.Path,
 	speed: number,
 	start: number,
@@ -85,6 +88,16 @@ local function contrail(model: Model, root: BasePart)
 	end
 end
 
+-- 뿌리와 모든 부품을 cf 자리로
+local function place(s: Shown, cf: CFrame)
+	s.root.CFrame = cf
+	local cfs = s.cfs
+	for i, off in s.offsets do
+		cfs[i] = cf * off
+	end
+	workspace:BulkMoveTo(s.parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
 local function show(cfg: Configuration)
 	if shown[cfg] then
 		return
@@ -100,18 +113,29 @@ local function show(cfg: Configuration)
 		warn(`[HubAi] 비행기 만들기 실패: {model}`)
 		return
 	end
-	-- 조종 장치는 빼고, 뿌리 부품만 고정해 옮긴다 (나머지는 용접으로 따라옴)
+	-- 조종 장치·용접은 빼고 모든 부품을 고정한 뒤, 매 프레임 뿌리 기준 자리로 한꺼번에 옮긴다 (BulkMoveTo).
+	-- hublife1-4: 용접으로 따라오게 했더니 화면 물리가 부품을 따로 흔들어 이름표(뿌리)와 몸체가 멀리 떨어졌음
+	local root = model.PrimaryPart :: BasePart
+	local parts: { BasePart } = {}
+	local offsets: { CFrame } = {}
 	for _, d in model:GetDescendants() do
-		if d:IsA("Constraint") or d:IsA("Seat") or (d:IsA("Attachment") and d.Name == "Drive") then
+		if d:IsA("Constraint") or d:IsA("Seat") or d:IsA("WeldConstraint") or d:IsA("JointInstance") or (d:IsA("Attachment") and d.Name == "Drive") then
 			d:Destroy()
-		elseif d:IsA("BasePart") then
+		end
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
 			d.CanCollide = false
 			d.CanQuery = false
 			d.CanTouch = false
+			d.CastShadow = false
+			if d ~= root then
+				table.insert(parts, d)
+				table.insert(offsets, root.CFrame:ToObjectSpace(d.CFrame))
+			end
 		end
 	end
-	local root = model.PrimaryPart :: BasePart
-	root.Anchored = true
 	model.Name = "AI_" .. tostring(cfg:GetAttribute("Name"))
 	model:SetAttribute("Weapon", design.weapon)
 	local _, size = model:GetBoundingBox()
@@ -122,7 +146,11 @@ local function show(cfg: Configuration)
 	local start = cfg:GetAttribute("Start") :: number? or workspace:GetServerTimeNow()
 	root.CFrame = HubAiPath.cframeAt(path, start, speed, workspace:GetServerTimeNow())
 	model.Parent = planesFolder
-	local s: Shown = { config = cfg, model = model, root = root, path = path, speed = speed, start = start }
+	local s: Shown = {
+		config = cfg, model = model, root = root, parts = parts, offsets = offsets, cfs = table.create(#parts),
+		path = path, speed = speed, start = start,
+	}
+	place(s, root.CFrame)
 	shown[cfg] = s
 	local id = cfg:GetAttribute("Id") :: number?
 	if id then
@@ -194,7 +222,7 @@ function HubAiController:Start()
 			-- 자리는 길 그대로, 방향(기울기)만 살짝 부드럽게 따라감 (작은 떨림 없애기)
 			local goal = HubAiPath.cframeAt(s.path, s.start, s.speed, now)
 			local turn = s.root.CFrame.Rotation:Lerp(goal.Rotation, math.min(1, dt * 6))
-			s.root.CFrame = CFrame.new(goal.Position) * turn
+			place(s, CFrame.new(goal.Position) * turn)
 		end
 	end)
 	print("[HubAi] AI 비행사 그리기 준비")
