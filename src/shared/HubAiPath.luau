@@ -12,9 +12,22 @@ export type Path = {
 
 local STEPS = 20 -- 점 사이 한 구간을 몇 조각으로 나눌지
 
+-- 구심(centripetal) Catmull-Rom: 점 간격이 고르지 않아도 꺾임·튀어 나감(위아래 출렁임)이 없다 (hublife1-2)
 local function catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
-	local t2, t3 = t * t, t * t * t
-	return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+	local function knot(a: Vector3, b: Vector3): number
+		return math.max(math.sqrt((b - a).Magnitude), 1e-3)
+	end
+	local t0 = 0
+	local t1 = t0 + knot(p0, p1)
+	local t2 = t1 + knot(p1, p2)
+	local t3 = t2 + knot(p2, p3)
+	local u = t1 + (t2 - t1) * t
+	local a1 = p0 * ((t1 - u) / (t1 - t0)) + p1 * ((u - t0) / (t1 - t0))
+	local a2 = p1 * ((t2 - u) / (t2 - t1)) + p2 * ((u - t1) / (t2 - t1))
+	local a3 = p2 * ((t3 - u) / (t3 - t2)) + p3 * ((u - t2) / (t3 - t2))
+	local b1 = a1 * ((t2 - u) / (t2 - t0)) + a2 * ((u - t0) / (t2 - t0))
+	local b2 = a2 * ((t3 - u) / (t3 - t1)) + a3 * ((u - t1) / (t3 - t1))
+	return b1 * ((t2 - u) / (t2 - t1)) + b2 * ((u - t1) / (t2 - t1))
 end
 
 function HubAiPath.new(points: { Vector3 }): Path
@@ -58,20 +71,20 @@ end
 -- 거리 d 의 자리와 방향 (기수는 앞, 도는 쪽으로 날개를 기울임)
 function HubAiPath.cframe(path: Path, d: number): CFrame
 	local pos = HubAiPath.at(path, d)
-	local ahead = HubAiPath.at(path, d + 4)
+	local ahead = HubAiPath.at(path, d + 8)
 	local fwd = ahead - pos
 	if fwd.Magnitude < 1e-3 then
 		fwd = Vector3.new(0, 0, -1)
 	end
 	fwd = fwd.Unit
 	-- 조금 앞의 방향과 비교해 얼마나 도는지 → 날개 기울기
-	local f1 = HubAiPath.at(path, d + 16) - HubAiPath.at(path, d + 12)
+	local f1 = HubAiPath.at(path, d + 30) - HubAiPath.at(path, d + 22)
 	local a = Vector3.new(fwd.X, 0, fwd.Z)
 	local b = Vector3.new(f1.X, 0, f1.Z)
 	local roll = 0
 	if a.Magnitude > 1e-3 and b.Magnitude > 1e-3 then
 		local turn = a.Unit:Cross(b.Unit).Y -- 왼쪽으로 돌면 +
-		roll = math.clamp(turn * 6, -1, 1) * math.rad(50)
+		roll = math.clamp(turn * 3, -1, 1) * math.rad(40)
 	end
 	return CFrame.lookAt(pos, pos + fwd) * CFrame.Angles(0, 0, roll)
 end

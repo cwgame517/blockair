@@ -67,10 +67,14 @@ local function clear(points: { Vector3 }): boolean
 	local s = path.samples
 	for i = 1, #s - 1 do
 		local a, b = s[i], s[i + 1]
-		if a.Y < 25 then
-			return false -- 너무 낮음 (걷는 사람 머리 위를 스치지 않게)
+		if a.Y < 40 then
+			return false -- 너무 낮음 (걷는 사람·조립 자리 위를 스치지 않게)
 		end
 		local d = b - a
+		local flat = Vector3.new(d.X, 0, d.Z).Magnitude
+		if flat > 0.5 and math.abs(d.Y) / flat > 0.45 then
+			return false -- 너무 가파름 (위아래로 출렁이는 길)
+		end
 		if d.Magnitude > 0.01 and workspace:Spherecast(a, A.CLEARANCE, d, castParams) then
 			return false
 		end
@@ -96,10 +100,13 @@ local function tourPoints(): { Vector3 }
 	local dir = if rng:NextNumber() < 0.5 then 1 else -1
 	local a0 = rng:NextNumber() * math.pi * 2
 	local pts = {}
+	-- hublife1-2: 점마다 높이·거리를 제멋대로 하면 위아래로 출렁여서, 한 비행사는 비슷한 높이·둥근 길로
+	local baseY = rng:NextNumber(70, 140)
+	local baseR = rng:NextNumber(200, 380)
 	for i = 1, n do
-		local a = a0 + dir * (i / n) * math.pi * 2 + rng:NextNumber(-0.25, 0.25)
-		local r = rng:NextNumber(150, 420)
-		table.insert(pts, Vector3.new(math.cos(a) * r, rng:NextNumber(55, 150), math.sin(a) * r))
+		local a = a0 + dir * (i / n) * math.pi * 2 + rng:NextNumber(-0.12, 0.12)
+		local r = baseR * rng:NextNumber(0.85, 1.15)
+		table.insert(pts, Vector3.new(math.cos(a) * r, baseY + rng:NextNumber(-8, 8), math.sin(a) * r))
 	end
 	return pts
 end
@@ -107,13 +114,14 @@ end
 -- 훈련장 둘레를 돌며 사냥: 훈련장 가장자리 근처, 높이는 드론 범위 안
 local function huntPoints(): { Vector3 }
 	local n = 6
+	local huntY = rng:NextNumber(T.HEIGHT[1] + 10, T.HEIGHT[2])
 	local dir = if rng:NextNumber() < 0.5 then 1 else -1
 	local a0 = rng:NextNumber() * math.pi * 2
 	local pts = {}
 	for i = 1, n do
 		local a = a0 + dir * (i / n) * math.pi * 2
 		local r = T.RADIUS * rng:NextNumber(0.7, 1.15)
-		table.insert(pts, T.CENTER + Vector3.new(math.cos(a) * r, rng:NextNumber(T.HEIGHT[1] + 5, T.HEIGHT[2] + 10), math.sin(a) * r))
+		table.insert(pts, T.CENTER + Vector3.new(math.cos(a) * r, huntY + rng:NextNumber(-6, 6), math.sin(a) * r))
 	end
 	return pts
 end
