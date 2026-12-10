@@ -419,9 +419,9 @@ local function start(plane: Model)
 			local p, onScreen = camera:WorldToViewportPoint(root.Position + dir * Flight.AIM_MARK_DISTANCE)
 			return if onScreen then Vector2.new(p.X, p.Y) else nil
 		end
-		-- 원정 섬: 조준이 기수 앞 ±60도 밖이면 조준점을 빨갛게 (그쪽으로는 못 쏨, 비행기를 더 돌려야 함)
+		-- 원정 섬·허브: 조준이 기수 앞 ±60도 밖이면 조준점을 빨갛게 (그쪽으로는 못 쏨, 비행기를 더 돌려야 함)
 		local outOfArc = false
-		if not state.hover and ReplicatedStorage:GetAttribute("PlaceKind") == "island" then
+		if not state.hover then -- hublife1: 허브 훈련장에서도
 			local _, inArc = Combat.clampToArc(root.CFrame.LookVector, aim)
 			outOfArc = not inArc
 		end

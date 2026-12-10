@@ -23,7 +23,7 @@ local InputController = {}
 InputController.ToggleRequested = Signal.new() -- F 키 또는 화면의 내리기 버튼
 InputController.ModeChanged = Signal.new() -- 마우스 조준 ↔ 화면 스틱
 InputController.BombPressed = Signal.new() -- 비행 중 Space (모바일은 화면의 폭탄 버튼)
-InputController.FireChanged = Signal.new() -- (누름: boolean) 비행 중 마우스 왼쪽 또는 E (섬). 모바일은 화면의 공격 버튼
+InputController.FireChanged = Signal.new() -- (누름: boolean) 비행 중 마우스 왼쪽 또는 E (섬·허브 훈련장). 모바일은 화면의 공격 버튼
 InputController.HelpRequested = Signal.new() -- H 키 (조작법 그림 열기/닫기)
 
 local flying = false
@@ -59,7 +59,7 @@ function InputController:GetHint(): string?
 	if mobile then
 		return nil
 	end
-	local bomb = if onIsland then "   클릭/E: 공격   Space: 폭탄" else ""
+	local bomb = if onIsland then "   클릭/E: 공격   Space: 폭탄" else "   클릭/E: 공격" -- hublife1: 허브 훈련장
 	local exit = if onIsland then "" else "   F: 내리기" -- 원정 섬에서는 내리기 없음
 	local tail = "   H: 조작법"
 	if screenStick then
@@ -215,7 +215,7 @@ function InputController:Start()
 		if processed then
 			return
 		end
-		if isFire(input) and flying and onIsland then
+		if isFire(input) and flying then -- hublife1: 허브에서도 (드론 훈련장)
 			InputController.FireChanged:Fire(true)
 			return
 		end
