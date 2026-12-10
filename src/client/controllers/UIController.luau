@@ -258,6 +258,30 @@ function UIController:Start()
 		Net.event("StatsChanged").OnClientEvent:Connect(function(stats)
 			menu.SetCoins(stats.coins)
 		end)
+		-- 드론 훈련장 (hublife1): 공격 버튼·무기 막대, 격추 알림
+		CombatController:BindHud(hud)
+		hud.OnFire(function(held: boolean)
+			CombatController:SetButton(held)
+		end)
+		-- 처음 날 때 한 번: 훈련장 안내 (첫 안내 「8초 날기」가 끝난 뒤쯤)
+		local trainingHinted = false
+		FlightController.FlyingChanged:Connect(function(flying: boolean)
+			if flying and not trainingHinted then
+				trainingHinted = true
+				task.delay(10, function()
+					if FlightController:IsFlying() then
+						hud.Toast("🎯 주황 팻말 「드론 훈련장」의 드론을 맞히면 XP!")
+					end
+				end)
+			end
+		end)
+		Net.event("Training").OnClientEvent:Connect(function(what: string, a: any, b: any)
+			if what == "kill" then
+				hud.Toast(if (b or 0) > 0 then `{a} 격추!  +{b} XP` else `{a} 격추!`)
+			elseif what == "cap" then
+				hud.Toast(`훈련장 XP는 1시간에 {a}까지! 출격하면 훨씬 많이 받아요`, true)
+			end
+		end)
 	end
 
 	TutorialController:BindHud(hud, kind)

@@ -154,22 +154,6 @@ local function hookIsland()
 	Net.event("NewBlock").OnClientEvent:Connect(function()
 		Sfx.play("newBlock")
 	end)
-	Net.event("Missile").OnClientEvent:Connect(function(_id: number, from: Vector3)
-		Sfx.play("missile", from)
-	end)
-	Net.event("MissileEnd").OnClientEvent:Connect(function(_id: number, pos: Vector3)
-		if pos then
-			Sfx.play("missileBoom", pos)
-		end
-	end)
-	Net.event("Hit").OnClientEvent:Connect(function(model: Model?, pos: Vector3, _amount: number, shooter: number)
-		local mine = myPlane()
-		if model and mine and model == mine then
-			Sfx.play("hurt")
-		elseif shooter == player.UserId then
-			Sfx.play("hitEnemy", pos)
-		end
-	end)
 	Net.event("MobShot").OnClientEvent:Connect(function(mob: Model?, _target: Model?, weapon: string)
 		if weapon == "cannon" or weapon == "laser" then
 			local p = modelPos(mob)
@@ -238,6 +222,28 @@ local function hookIsland()
 end
 
 local function hookCommon()
+	-- 무기 소리: 섬 + 허브 드론 훈련장 (hublife1)
+	Net.event("Missile").OnClientEvent:Connect(function(_id: number, from: Vector3)
+		Sfx.play("missile", from)
+	end)
+	Net.event("MissileEnd").OnClientEvent:Connect(function(_id: number, pos: Vector3)
+		if pos then
+			Sfx.play("missileBoom", pos)
+		end
+	end)
+	Net.event("Hit").OnClientEvent:Connect(function(model: Model?, pos: Vector3, _amount: number, shooter: number)
+		local mine = myPlane()
+		if model and mine and model == mine then
+			Sfx.play("hurt")
+		elseif shooter == player.UserId then
+			Sfx.play("hitEnemy", pos)
+		end
+	end)
+	Net.event("Training").OnClientEvent:Connect(function(what: string)
+		if what == "kill" then
+			Sfx.play("kill")
+		end
+	end)
 	Net.event("LevelUp").OnClientEvent:Connect(function()
 		Sfx.play("levelUp")
 	end)

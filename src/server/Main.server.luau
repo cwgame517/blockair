@@ -14,6 +14,12 @@ local function collect(folder: Instance?)
 	end
 	for _, child in folder:GetChildren() do
 		if child:IsA("ModuleScript") then
+			-- 같은 이름이 이미 있으면 건너뜀 (hublife1: CombatService 가 island → common 으로 옮겨짐.
+			-- zip 을 덮어쓰면 옛 island/CombatService 가 남아 두 번 도는 것을 막는다)
+			if services[child.Name] then
+				warn(`[Server] {child.Name} 가 두 군데 있어요. 공용(common) 것만 씁니다. 옛 파일은 지워도 돼요: {child:GetFullName()}`)
+				continue
+			end
 			local ok, mod = pcall(require, child)
 			if not ok then
 				warn(`[Server] {child.Name} 불러오기 실패: {mod}`)

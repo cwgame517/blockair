@@ -165,7 +165,14 @@ local function build()
 		local a = (i / 9) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
 		local r = rng:NextNumber(380, 720)
 		local center = Vector3.new(math.cos(a) * r, rng:NextNumber(20, 220), math.sin(a) * r)
-		floatingIsland("SkyIsland" .. i, center, rng:NextNumber(50, 110))
+		local width = rng:NextNumber(50, 110)
+		-- 드론 훈련장(hublife1) 하늘과 겹치는 섬은 빼기 (씨앗 순서는 그대로라 다른 섬 자리는 안 바뀜)
+		local TR = Config.HubLife.TRAINING
+		local flat = Vector3.new(center.X - TR.CENTER.X, 0, center.Z - TR.CENTER.Z).Magnitude
+		if flat < TR.RADIUS + width * 0.75 + 30 then
+			continue
+		end
+		floatingIsland("SkyIsland" .. i, center, width)
 	end
 
 	-- 비행 연습용 고리
