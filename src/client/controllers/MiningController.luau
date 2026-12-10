@@ -123,23 +123,23 @@ end
 local function showBomb(start: Vector3, vel: Vector3)
 	local grid = IslandController:GetGrid()
 	local _, endT = Trajectory.impact(grid, start, vel)
-	local ball = fxPart(Vector3.one * 2.2, Color3.fromRGB(30, 30, 36), Enum.Material.SmoothPlastic)
+	local ball = fxPart(Vector3.one * 2.8, Color3.fromRGB(30, 30, 36), Enum.Material.SmoothPlastic)
 	ball.Shape = Enum.PartType.Ball
 	ball.CFrame = CFrame.new(start)
-	local tip = fxPart(Vector3.one * 0.9, Color3.fromRGB(255, 70, 50), Enum.Material.Neon)
+	local tip = fxPart(Vector3.one * 1.1, Color3.fromRGB(255, 70, 50), Enum.Material.Neon)
 	tip.Shape = Enum.PartType.Ball
-	tip.CFrame = ball.CFrame * CFrame.new(0, 0.9, 0)
+	tip.CFrame = ball.CFrame * CFrame.new(0, 1.2, 0)
 	tip.Parent = ball
 	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, 0.6, 0)
+	a0.Position = Vector3.new(0, 0.8, 0)
 	a0.Parent = ball
 	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, -0.6, 0)
+	a1.Position = Vector3.new(0, -0.8, 0)
 	a1.Parent = ball
 	local trail = Instance.new("Trail")
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
-	trail.Lifetime = 0.35
+	trail.Lifetime = 0.6
 	trail.Color = ColorSequence.new(Color3.fromRGB(255, 200, 120), Color3.fromRGB(200, 200, 200))
 	trail.Transparency = NumberSequence.new(0.2, 1)
 	trail.FaceCamera = true
@@ -155,7 +155,7 @@ local function showBomb(start: Vector3, vel: Vector3)
 			return
 		end
 		ball.CFrame = CFrame.new(Trajectory.at(start, vel, t))
-		tip.CFrame = ball.CFrame * CFrame.new(0, 0.9, 0)
+		tip.CFrame = ball.CFrame * CFrame.new(0, 1.2, 0)
 	end)
 end
 
