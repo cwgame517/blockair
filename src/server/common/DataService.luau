@@ -13,8 +13,9 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local STORE_NAME = "PlayerData_v1"
 local AUTOSAVE_INTERVAL = 120
 local LOCK_TIMEOUT = 30 * 60 -- 잠금이 30분 넘게 갱신되지 않으면 죽은 서버로 보고 가져온다
-local LOAD_RETRIES = 6
+local LOAD_RETRIES = 4 -- 다른 서버 잠금이면 4번(약 15초) 기다린 뒤 잠금을 가져온다
 local LOAD_RETRY_WAIT = 5
+local SAVE_RETRIES = 3 -- 잠금을 푸는 저장이 실패했을 때 다시 해 보는 횟수
 
 local DataService = {}
 DataService.ProfileLoaded = Signal.new() -- (player, data)
@@ -94,7 +95,10 @@ local function keyOf(player: Player): string
 	return "u_" .. player.UserId
 end
 
-local function tryLoad(player: Player): (boolean, any, string?)
+-- force: 다른 서버의 잠금이 남아 있어도 가져온다 (오래 기다린 뒤에만).
+-- 예전 서버는 저장할 때 잠금 주인이 바뀐 걸 보고 덮어쓰지 않으므로 두 서버가 같이 쓰지는 않는다.
+-- 잃는 것은 예전 서버가 마지막 저장 뒤에 바뀐 몇 분치뿐이고, 30분 동안 못 들어오는 것보다 낫다 (launch1-3).
+local function tryLoad(player: Player, force: boolean?): (boolean, any, string?, boolean?)
 	assert(store)
 	local result = nil
 	local blocked = false
@@ -102,7 +106,7 @@ local function tryLoad(player: Player): (boolean, any, string?)
 		store:UpdateAsync(keyOf(player), function(old)
 			local saved = old or {}
 			local lock = saved._lock
-			if lock and lock.jobId ~= game.JobId and os.time() - lock.time < LOCK_TIMEOUT then
+			if not force and lock and lock.jobId ~= game.JobId and os.time() - lock.time < LOCK_TIMEOUT then
 				blocked = true
 				return nil -- 다른 서버가 아직 쓰는 중: 바꾸지 않음
 			end
@@ -116,12 +120,12 @@ local function tryLoad(player: Player): (boolean, any, string?)
 		return false, nil, tostring(err)
 	end
 	if blocked then
-		return false, nil
+		return false, nil, nil, true
 	end
 	return true, result
 end
 
-local function save(player: Player, release: boolean): boolean
+local function saveOnce(player: Player, release: boolean): boolean
 	local data = profiles[player]
 	if not data or noSave[player] or released[player] or not store then
 		return noSave[player] == true or (store == nil and RunService:IsStudio()) -- 저장 없는 Studio 는 성공으로 친다
@@ -143,14 +147,31 @@ local function save(player: Player, release: boolean): boolean
 	return ok
 end
 
+-- 잠금을 푸는 저장(나갈 때·텔레포트 직전)은 실패하면 몇 번 더 해 본다.
+-- 실패한 채로 두면 잠금이 남아 다음 서버가 들어오지 못한다 (오류 267 "저장 데이터를 불러오지 못했습니다")
+local function save(player: Player, release: boolean): boolean
+	local ok = saveOnce(player, release)
+	local tries = 1
+	while not ok and release and tries < SAVE_RETRIES and store do
+		task.wait(tries * 1.5)
+		tries += 1
+		ok = saveOnce(player, release)
+	end
+	return ok
+end
+
 local function onPlayerAdded(player: Player)
 	local data = nil
 	if store then
+		local lockedTries = 0
 		for _ = 1, LOAD_RETRIES do
-			local ok, result, err = tryLoad(player)
+			local ok, result, err, locked = tryLoad(player)
 			if ok then
 				data = result
 				break
+			end
+			if locked then
+				lockedTries += 1
 			end
 			-- Studio에서 API 접근이 꺼져 있으면(403) 기다려도 소용없으니 저장 없이 진행
 			if RunService:IsStudio() and err and string.find(err, "403", 1, true) then
@@ -163,6 +184,14 @@ local function onPlayerAdded(player: Player)
 				return
 			end
 			task.wait(LOAD_RETRY_WAIT)
+		end
+		-- 계속 다른 서버 잠금에 막혔으면 (예전 서버가 잠금을 못 풀고 끝났을 때) 잠금을 가져온다
+		if data == nil and lockedTries >= LOAD_RETRIES and player.Parent then
+			local ok, result = tryLoad(player, true)
+			if ok then
+				warn(`[DataService] {player.Name}: 다른 서버에 남은 잠금을 가져와서 불러왔습니다`)
+				data = result
+			end
 		end
 		if data == nil then
 			player:Kick("저장 데이터를 불러오지 못했습니다. 잠시 후 다시 들어와 주세요.")
