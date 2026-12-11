@@ -50,6 +50,8 @@
 --   ── 전투 UI (휴대폰 시야) ──
 --   /film         촬영 모드 (숏폼): 화면 글자·버튼 모두 숨기고 카메라가 내 비행기 주위를 천천히 돎. /film 60 = 거리 60
 --                 /film side = 옆에서 나란히 따라감, /film front = 앞에서 비행기를 바라봄, /film off = 끄기
+--                 /film chase = 뒤 위에서 앞을 봄(전투), /film target = 가장 가까운 적과 내 비행기를 한 화면에
+--                 단어 뒤 숫자 = 거리 (예: /film chase 40)
 --   /ui 0.7       화면 표시 크기를 휴대폰처럼 0.7배로 (PC 에서 휴대폰 배치 미리 보기). /ui 0 이면 자동
 --   ── 초보 전용 첫 섬 ──
 --   /beginner     (섬) 첫 섬을 목표 1(고리)부터 다시. /beginner 4 = 4번째 목표부터, /beginner 0 = 끄고 일반 협동 섬
@@ -173,10 +175,11 @@ local function onChat(player: Player, message: string)
 		print(`[Dev] 하늘 아이템 {kind} (앞 60 스터드)`)
 		return
 	end
-	local filmWord = string.match(message, "^/film%s+(%a+)")
+	local filmWord, filmDist = string.match(message, "^/film%s+(%a+)%s*(%d*)")
 	if filmWord then
-		local mode = if filmWord == "side" or filmWord == "front" then filmWord else "off"
-		Net.event("Film"):FireClient(player, mode, 0)
+		local known = { side = true, front = true, chase = true, target = true, orbit = true }
+		local mode = if known[filmWord] then filmWord else "off"
+		Net.event("Film"):FireClient(player, mode, tonumber(filmDist) or 0)
 		print(`[Dev] 촬영 모드: {mode}`)
 		return
 	end
@@ -456,7 +459,7 @@ local function onChat(player: Player, message: string)
 		print("[Dev] 랭킹 다시 읽기 (랭킹 창을 다시 열어 보세요)")
 	elseif cmd == "film" then
 		Net.event("Film"):FireClient(player, "orbit", n)
-		print("[Dev] 촬영 모드: 비행기 주위 돌기 (/film side · /film front · /film off)")
+		print("[Dev] 촬영 모드: 비행기 주위 돌기 (/film side · front · chase · target · off)")
 	elseif cmd == "ui" then
 		ReplicatedStorage:SetAttribute("UIScaleTest", if n and n > 0 then math.clamp(n, 0.4, 1.5) else nil)
 		print(`[Dev] 화면 표시 크기 {if n and n > 0 then n else "자동"}`)

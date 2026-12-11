@@ -3,6 +3,8 @@
 --   orbit: 화면 글자·버튼을 모두 숨기고 카메라가 내 비행기(없으면 내 캐릭터) 주위를 천천히 돈다
 --   side : 비행기 옆에서 나란히 따라간다 (나는 장면)
 --   front: 비행기 앞에서 비행기를 바라본다 (다가오는 장면)
+--   chase: 비행기 뒤 조금 위에서 앞을 본다 (미사일이 날아가는 전투 장면, 비행기는 화면 아래쪽)
+--   target: 가장 가까운 적(드론·몹·다른 비행기) 쪽을 보며 내 비행기 뒤에 선다 (내 비행기와 적이 한 화면에)
 --   off  : 원래대로
 -- 비행 카메라(CameraController)보다 늦게 돌아서 그 위에 덮어쓴다.
 local Players = game:GetService("Players")
@@ -35,6 +37,32 @@ local function focusCFrame(): (CFrame?, number)
 		return hrp.CFrame, 6
 	end
 	return nil, 0
+end
+
+local TARGET_FOLDERS = { "Mobs", "Planes", "Bots", "AiPlanes", "HubAiPlanes", "HubAi" }
+local TARGET_RANGE = 450
+
+-- 가장 가까운 적 위치 (내 비행기는 뺀다)
+local function nearestTarget(from: Vector3): Vector3?
+	local mine = Flight and Flight:GetPlane()
+	local best: Vector3? = nil
+	local bestD = TARGET_RANGE
+	for _, name in TARGET_FOLDERS do
+		local folder = workspace:FindFirstChild(name)
+		if folder then
+			for _, m in folder:GetChildren() do
+				if m ~= mine and (m:IsA("Model") or m:IsA("BasePart")) then
+					local pos = if m:IsA("Model") then (m :: Model):GetPivot().Position else (m :: BasePart).Position
+					local d = (pos - from).Magnitude
+					if d > 5 and d < bestD then
+						bestD = d
+						best = pos
+					end
+				end
+			end
+		end
+	end
+	return best
 end
 
 local function setUi(visible: boolean)
@@ -98,6 +126,23 @@ local function start(mode: string, dist: number)
 		end
 		local d = if dist > 0 then dist else math.max(size * 1.6, 25)
 		local focus = cf.Position
+		if mode == "chase" or mode == "target" then
+			local look = cf.LookVector
+			local enemy = if mode == "target" then nearestTarget(focus) else nil
+			local want: CFrame
+			if enemy then
+				local away = focus - enemy
+				local dir = if away.Magnitude > 1 then away.Unit else -look
+				local pos = focus + dir * d + Vector3.yAxis * (d * 0.3)
+				want = CFrame.lookAt(pos, focus:Lerp(enemy, 0.35))
+			else
+				local pos = focus - look * d + Vector3.yAxis * (d * 0.3)
+				want = CFrame.lookAt(pos, focus + look * (d * 0.8))
+			end
+			camera.CFrame = camera.CFrame:Lerp(want, 1 - math.exp(-8 * dt))
+			camera.FieldOfView = 70
+			return
+		end
 		local pos: Vector3
 		if mode == "side" then
 			pos = focus + cf.RightVector * d + Vector3.yAxis * (d * 0.15)
