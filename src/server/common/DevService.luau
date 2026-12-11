@@ -51,6 +51,7 @@
 --   /film         촬영 모드 (숏폼): 화면 글자·버튼 모두 숨기고 카메라가 내 비행기 주위를 천천히 돎. /film 60 = 거리 60
 --                 /film side = 옆에서 나란히 따라감, /film front = 앞에서 비행기를 바라봄, /film off = 끄기
 --                 /film chase = 뒤 위에서 앞을 봄(전투), /film target = 가장 가까운 적과 내 비행기를 한 화면에
+--                 /film auto = 오토 봇이 날며 싸우고 카메라가 7초마다 바뀜 (녹화만 켜 두면 됨)
 --                 단어 뒤 숫자 = 거리 (예: /film chase 40)
 --   /ui 0.7       화면 표시 크기를 휴대폰처럼 0.7배로 (PC 에서 휴대폰 배치 미리 보기). /ui 0 이면 자동
 --   ── 초보 전용 첫 섬 ──
@@ -177,7 +178,7 @@ local function onChat(player: Player, message: string)
 	end
 	local filmWord, filmDist = string.match(message, "^/film%s+(%a+)%s*(%d*)")
 	if filmWord then
-		local known = { side = true, front = true, chase = true, target = true, orbit = true }
+		local known = { side = true, front = true, chase = true, target = true, orbit = true, auto = true }
 		local mode = if known[filmWord] then filmWord else "off"
 		Net.event("Film"):FireClient(player, mode, tonumber(filmDist) or 0)
 		print(`[Dev] 촬영 모드: {mode}`)
