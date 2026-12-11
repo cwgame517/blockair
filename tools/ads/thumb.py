@@ -6,6 +6,7 @@
   python thumb.py 입력.png 출력.png --tag "BUILD YOUR OWN JET" --side right --badge PVP
 
 --side   글자를 놓을 쪽 (left/right). 비행기가 없는 쪽으로.
+--tagside 문구 띠만 다른 쪽에 (기본: 글자와 같은 쪽)
 --badge  오른쪽 위(또는 왼쪽 위) 작은 딱지. 비우면 없음.
 --noframe 테두리 끄기.
 """
@@ -76,7 +77,8 @@ def outlined(d, xy, text, f, fill, stroke, sw, shadow=None, anchor="la"):
     d.text(xy, text, font=f, fill=fill, stroke_width=sw, stroke_fill=stroke, anchor=anchor)
 
 
-def make(src, out, title, tag, side, badge, frame):
+def make(src, out, title, tag, side, badge, frame, tagside=None):
+    tagside = tagside or side
     im = grade(cover(Image.open(src)))
     im = text_shade(im, side)
     d = ImageDraw.Draw(im)
@@ -100,7 +102,7 @@ def make(src, out, title, tag, side, badge, frame):
         bw = d.textlength(tag, font=gf)
         bh = 120
         by = H - m - bh
-        bx0 = m - 30 if side == "left" else W - m - bw - 60
+        bx0 = m - 30 if tagside == "left" else W - m - bw - 60
         bx1 = bx0 + bw + 90
         sk = 28  # 기울기
         poly = [(bx0 + sk, by), (bx1 + sk, by), (bx1 - sk, by + bh), (bx0 - sk, by + bh)]
@@ -136,5 +138,6 @@ if __name__ == "__main__":
     ap.add_argument("--side", default="left", choices=["left", "right"])
     ap.add_argument("--badge", default="")
     ap.add_argument("--noframe", action="store_true")
+    ap.add_argument("--tagside", default=None, choices=["left", "right"])
     a = ap.parse_args()
-    make(a.src, a.out, a.title, a.tag, a.side, a.badge, not a.noframe)
+    make(a.src, a.out, a.title, a.tag, a.side, a.badge, not a.noframe, a.tagside)
