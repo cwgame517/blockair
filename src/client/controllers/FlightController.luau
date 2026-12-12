@@ -370,9 +370,13 @@ local function start(plane: Model)
 	local lastT = os.clock()
 	-- 내 비행기 숨기기 (donate1-2): 내 화면에서만 LocalTransparencyModifier 로 투명하게. 아바타는 그대로 보인다
 	local selfParts: { BasePart } = {}
+	local selfTex: { Texture } = {} -- color1: 금속 무늬도 같이 투명하게
 	-- 블록 칸 수 (작은 비행기는 숨기지 않음). 모양 블록은 칸 하나가 조각 여러 개라 칸 이름으로 센다. 빈 칸(Void)은 빼고
 	local cells: { [any]: boolean } = {}
 	for _, d in plane:GetDescendants() do
+		if d:IsA("Texture") then
+			table.insert(selfTex, d)
+		end
 		if d:IsA("BasePart") then
 			table.insert(selfParts, d)
 			local key = d:GetAttribute("Cell")
@@ -397,6 +401,9 @@ local function start(plane: Model)
 	local function setFade(v: number)
 		for _, p in selfParts do
 			p.LocalTransparencyModifier = v
+		end
+		for _, t in selfTex do
+			t.LocalTransparencyModifier = v
 		end
 	end
 	selfHideReset = function()
