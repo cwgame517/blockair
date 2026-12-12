@@ -11,8 +11,10 @@ local TeleportService = game:GetService("TeleportService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 
 local TravelService = {}
+TravelService.Failed = Signal.new() -- (player, 까닭) 이동 실패 (world1: 월드가 가득 차면 대기표로)
 
 local services: { [string]: any }
 local traveling: { [Player]: boolean } = {}
@@ -71,6 +73,7 @@ local function failed(player: Player, why: string)
 	warn(`[TravelService] {player.Name} 이동 실패: {why}`)
 	notify(player, "이동하지 못했어요. 잠시 후 다시 해 주세요.", true)
 	Net.event("Travel"):FireClient(player, false)
+	TravelService.Failed:Fire(player, why)
 end
 
 -- dest: "island" (원정 섬, 새 서버) | "hub". data: 섬 서버에 넘길 값 (예: { mode = "survival" })

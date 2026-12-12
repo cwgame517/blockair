@@ -35,6 +35,7 @@ local MatchService = {}
 local TravelService: any
 local DataService: any
 local RoomService: any
+local WorldEntryService: any
 local OnboardService: any
 local last: { [Player]: number } = {}
 local queue: { Player } = {}
@@ -483,8 +484,14 @@ local function onSortie(player: Player, mode: any, theme: any)
 		if onboarding or Bg.needs(data.level, data.beginner) then
 			sendBeginner(player)
 		else
+			-- world1: 넓은 원정 월드는 열린 테마만 (하나뿐이면 늘 그 테마)
+			if Config.World.ENABLED and not table.find(Config.World.OPEN_THEMES, theme) then
+				theme = Config.World.OPEN_THEMES[1]
+			end
 			local t = checkTheme(player, data, theme)
-			if t then
+			if t and WorldEntryService and WorldEntryService:Active() then
+				WorldEntryService:Join(player, t) -- 늘 열린 월드로 바로 (다 찼으면 대기표)
+			elseif t then
 				rememberStudioMode({ player }, "coop")
 				-- donate1-18: 새 협동 섬은 방 목록에 올려 다른 사람도 들어올 수 있게. 안 되면 예전처럼 혼자 섬
 				if not (RoomService and RoomService:Create(player, t)) then
@@ -513,6 +520,7 @@ function MatchService:Init(services)
 	TravelService = services.TravelService
 	DataService = services.DataService
 	RoomService = services.RoomService
+	WorldEntryService = services.WorldEntryService
 	OnboardService = services.OnboardService
 end
 

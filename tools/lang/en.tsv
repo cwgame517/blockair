@@ -916,3 +916,24 @@ Space = 폭탄! 앞쪽 땅으로 날아가요	Space = Bomb! It flies to the grou
 🖱 마우스나 W·A·S·D로 방향을 바꿔 봐요!	🖱 Steer with the mouse or W·A·S·D!
 🚨 적 드론 출현! 격추하세요!	🚨 Enemy drone! Shoot it down!
 🚨🚨 드론 2대가 몰려와요! 모두 격추!	🚨🚨 Two drones incoming! Take them all down!
+{1}이 {2}초 뒤 다시 채워져요!	{1} refills in {2}s!
+{1}이 다시 채워졌어요	{1} has been refilled
+가운데 섬	Center Island
+남쪽 섬	South Island
+동쪽 섬	East Island
+북쪽 섬	North Island
+새 공동 목표! 다 같이 블록 {1}개를 캐요	New team goal! Mine {1} blocks together
+서쪽 섬	West Island
+섬 {1}	Island {1}
+임무 완료! {1}초 뒤 새 공동 목표가 시작돼요	Mission complete! New team goal in {1}s
+임무 완료! 새 목표까지 {1}초	Mission complete! Next goal in {1}s
+화물칸이 가득 찼어요! 격납고에 맡기고 다시 와서 주워요	Cargo full! Drop it off at a hangar, then come back for the rest
+⏳ 월드 대기 중 · 곧 들어가요 (정원 {1}명)	⏳ Waiting for the world · Almost in (max {1})
+⏳ 월드 대기 중 · 앞에 {1}명 (정원 {2}명)	⏳ Waiting for the world · {1} ahead of you (max {2})
+늘 열린 넓은 하늘 섬 월드로 바로 출발	Fly straight into the always-open sky world
+늘 열린 넓은 하늘 섬 월드로 바로 출발\n몹을 함께 물리치고 블록 캐기	Fly straight into the always-open sky world\nBeat monsters together and mine blocks
+대기를 취소했어요	Left the queue
+월드가 가득 찼어요 ({1}명). 대기표를 받았어요. 자리가 나면 바로 들어가요	The world is full ({1} players). You're in the queue and will join as soon as a spot opens
+월드를 열지 못했어요. 잠시 후 다시 해 주세요	Couldn't open the world. Please try again soon
+자리가 났어요! 월드로 출발!	A spot opened! Heading to the world!
+취소	Cancel

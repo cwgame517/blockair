@@ -1,6 +1,10 @@
 --!strict
 -- (원정 섬에서만) 서버에게 씨앗을 받아 섬을 직접 만들고 화면에 그린다.
 -- 그 뒤로는 서버가 알려 주는 "사라진 칸·금 간 칸"만 반영한다.
+-- 넓은 원정 월드 (world1): 섬이 여러 개면 WorldGrid 로 묶고, 섬마다 따로 그린다.
+--   카메라에서 먼 섬(World.DRAW_FAR)은 숨기고 가까워지면(DRAW_NEAR) 다시 보인다.
+--   서버가 섬 하나를 다시 채우면(IslandRegen) 그 섬만 처음 모습으로 다시 그린다.
+--   Studio 에서 배치가 바뀌면(WorldRebuilt) 처음부터 다시 받는다.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -10,8 +14,8 @@ local waitSmooth: () -> ()
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
-local IslandGenerator = require(ReplicatedStorage.Shared.Island.IslandGenerator)
 local IslandGrid = require(ReplicatedStorage.Shared.Island.IslandGrid)
+local WorldGrid = require(ReplicatedStorage.Shared.Island.WorldGrid)
 local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
 local IslandRenderer = require(script.Parent.Parent.island.IslandRenderer)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
@@ -21,8 +25,11 @@ IslandController.Ready = Signal.new() -- (grid, themeKey)
 
 local grid: any = nil
 local tops: { [number]: number } = {} -- 처음 섬의 기둥별 땅 표면 칸 높이 [x + W*z] (깊이 막대가 씀)
-local renderer: IslandRenderer.Renderer? = nil
+local renderers: { IslandRenderer.Renderer } = {} -- 섬마다
+local hidden: { [number]: boolean } = {} -- 멀어서 숨긴 섬
 local showTitle: (string?) -> ()
+local W = Config.World
+local currentTheme: string? = nil
 
 -- 섬 배열 (아직 준비 전이면 기다림)
 function IslandController:WaitGrid(): any
@@ -46,8 +53,8 @@ function IslandController:DepthAt(x: number, y: number, z: number): number?
 	return if top then math.max(0, top - y) else nil
 end
 
--- 처음 섬에서 기둥마다 땅 표면 높이를 적어 둔다 (나무는 건너뜀)
-local function recordTops(g: any)
+-- 처음 섬에서 기둥마다 땅 표면 높이를 적어 둔다 (나무는 건너뜀). 섬마다 따로 읽고 월드 칸 좌표로 적음
+local function recordTops(g: any, only: number?)
 	local skip = {}
 	for _, key in { "wood", "tree", "snowleaf", "pinkleaf" } do
 		local info = BlockInfo.byKey[key]
@@ -55,27 +62,79 @@ local function recordTops(g: any)
 			skip[info.id] = true
 		end
 	end
-	for z = 0, g.D - 1 do
-		for x = 0, g.W - 1 do
-			for y = g.H - 1, 0, -1 do
-				local id = g:get(x, y, z)
-				if id ~= 0 and not skip[id] then
-					tops[x + g.W * z] = y
-					break
+	for i, isl in g.islands do
+		if only and i ~= only then
+			continue
+		end
+		local sg = isl.grid
+		for z = 0, sg.D - 1 do
+			for x = 0, sg.W - 1 do
+				for y = sg.H - 1, 0, -1 do
+					local id = sg:get(x, y, z)
+					if id ~= 0 and not skip[id] then
+						tops[(x + isl.ox) + g.W * (z + isl.oz)] = y
+						break
+					end
 				end
 			end
 		end
 	end
 end
 
-local function applyChanges(r: IslandRenderer.Renderer, g: any, removed: { number }, dIdx: { number }, dStage: { number })
+local function applyChanges(g: any, removed: { number }, dIdx: { number }, dStage: { number })
 	for _, idx in removed do
 		g:setIdx(idx, 0)
-		r:changed(idx)
+		local i, li = g:split(idx)
+		local r = i and renderers[i]
+		if r then
+			r:changed(li)
+		end
 	end
-	for i, idx in dIdx do
-		r:setCrack(idx, dStage[i])
+	for k, idx in dIdx do
+		local i, li = g:split(idx)
+		local r = i and renderers[i]
+		if r then
+			r:setCrack(li, dStage[k])
+		end
 	end
+end
+
+-- 멀리 있는 섬은 숨기고 가까워지면 다시 보인다 (휴대폰 부담, world1). DRAW_FAR 가 0 이면 늘 다 보임
+local function updateVisibility(g: any)
+	if W.DRAW_FAR <= 0 or #g.islands <= 1 then
+		return
+	end
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local p = cam.CFrame.Position
+	for i, isl in g.islands do
+		local r = renderers[i]
+		if not r then
+			continue
+		end
+		local dx, dz = p.X - isl.center.X, p.Z - isl.center.Z
+		local d = math.sqrt(dx * dx + dz * dz) - isl.radius
+		if hidden[i] and d < W.DRAW_NEAR then
+			hidden[i] = nil
+			r.folder.Parent = rootFolder
+		elseif not hidden[i] and d > W.DRAW_FAR then
+			hidden[i] = true
+			r.folder.Parent = nil
+		end
+	end
+end
+
+-- 그려 둔 섬 수 (테스트 출력용)
+function IslandController:DrawnCount(): (number, number)
+	local shown = 0
+	for i in renderers do
+		if not hidden[i] then
+			shown += 1
+		end
+	end
+	return shown, #renderers
 end
 
 -- 섬에 도착하면 섬 이름을 화면 위쪽에 잠깐 크게 (원정 섬 고르기)
@@ -167,22 +226,60 @@ end
 
 function IslandController:Init(_controllers) end
 
-function IslandController:Start()
-	if getPlaceKind() ~= "island" then
+local rootFolder: Folder? = nil
+local generation = 0 -- 처음부터 다시 받을 때마다 +1 (뒤에서 그리던 일을 멈춤)
+local pending: { { any } } = {} -- 준비되는 동안 온 변화 (나중에 반영)
+local loading = false
+
+-- 그린 섬을 모두 치운다
+local function clearAll()
+	generation += 1
+	for _, r in renderers do
+		if r.conn then
+			r.conn:Disconnect()
+		end
+		r.folder:Destroy()
+	end
+	renderers = {}
+	hidden = {}
+	if rootFolder then
+		rootFolder:Destroy()
+		rootFolder = nil
+	end
+	grid = nil
+	tops = {}
+end
+
+-- 섬 i 하나를 처음 모습으로 다시 그린다 (서버가 다시 채움, world1)
+local function regenIsland(i: number, themeKey: string?)
+	local g = grid
+	local old = renderers[i]
+	if not g or not old then
 		return
 	end
-
-	-- 준비되는 동안 온 변화는 모아 뒀다가 나중에 반영
-	local pending: { { any } } = {}
-	Net.event("BlocksChanged").OnClientEvent:Connect(function(removed, dIdx, dStage)
-		local r = renderer
-		if r and grid then
-			applyChanges(r, grid, removed, dIdx, dStage)
-		else
-			table.insert(pending, { removed, dIdx, dStage })
-		end
+	g:regenerate(i, themeKey)
+	recordTops(g, i)
+	if old.conn then
+		old.conn:Disconnect()
+	end
+	old.folder:Destroy()
+	local r = IslandRenderer.new(g.islands[i].grid, rootFolder)
+	renderers[i] = r
+	if hidden[i] then
+		r.folder.Parent = nil
+	end
+	task.spawn(function()
+		r:buildAll()
 	end)
+end
 
+-- 서버에게 섬 정보를 받아 만들고 그린다. first = 처음 들어올 때 (로딩 화면·섬 이름)
+local function load(first: boolean)
+	if loading then
+		return
+	end
+	loading = true
+	clearAll()
 	local info = nil
 	while not info do
 		info = Net.func("GetIslandInfo"):InvokeServer()
@@ -192,47 +289,126 @@ function IslandController:Start()
 	end
 
 	local t0 = os.clock()
-	local g = IslandGenerator.generate(info.diameter, info.seed, info.theme)
+	local spots = info.spots or { { diameter = info.diameter, seed = info.seed, cx = 0, cz = 0 } }
+	local g = WorldGrid.build(spots, info.theme)
 	local genMs = math.floor((os.clock() - t0) * 1000 + 0.5)
 	recordTops(g)
 	local fromServer = false
 	if g:checksum() ~= info.checksum then
 		-- 드물게 계산 결과가 다르면 서버 배열을 통째로 받는다 (사라진 칸까지 반영돼 있음)
 		local data = Net.func("GetIslandData"):InvokeServer()
-		if data then
-			local made: any = g
-			g = IslandGrid.new(data.W, data.H, data.D, data.data)
-			;(g :: any).landmark = made.landmark -- 랜드마크 자리는 그대로 (테마 이펙트가 씀)
+		if data and data.islands then
+			for i, d in data.islands do
+				local isl = g.islands[i]
+				if isl then
+					local ng = IslandGrid.new(d.W, d.H, d.D, d.data)
+					ng.corner = isl.grid.corner
+					isl.grid = ng
+				end
+			end
 			fromServer = true
 		end
 	end
 	if not fromServer then
-		for _, idx in info.removed do
+		local rb = info.removedBuf
+		if rb then
+			for k = 0, buffer.len(rb) // 4 - 1 do
+				g:setIdx(buffer.readu32(rb, k * 4), 0)
+			end
+		end
+		for _, idx in info.removed or {} do
 			g:setIdx(idx, 0)
 		end
 	end
 
+	-- 그리기: 카메라(비행기)에서 가까운 섬부터. 가장 가까운 섬은 다 그린 뒤 넘어가고, 나머지는 뒤에서 이어서 그림
+	local folder = Instance.new("Folder")
+	folder.Name = "IslandBlocks"
+	folder.Parent = workspace
+	rootFolder = folder
 	local t1 = os.clock()
-	local r = IslandRenderer.new(g)
-	r:buildAll()
-	local drawMs = math.floor((os.clock() - t1) * 1000 + 0.5)
-	print(`[Island] 섬 만들기 {genMs}ms, 그리기 {drawMs}ms{if fromServer then " (서버 배열 사용)" else ""}`)
-
-	for i, idx in info.damagedIdx do
-		r:setCrack(idx, info.damagedStage[i])
+	local order = {}
+	for i in g.islands do
+		table.insert(order, i)
 	end
+	local cam = workspace.CurrentCamera
+	local camPos = if cam then cam.CFrame.Position else Vector3.zero
+	table.sort(order, function(a, b)
+		return (g.islands[a].center - camPos).Magnitude < (g.islands[b].center - camPos).Magnitude
+	end)
+	for _, i in order do
+		renderers[i] = IslandRenderer.new(g.islands[i].grid, folder)
+	end
+	renderers[order[1]]:buildAll()
+	local drawMs = math.floor((os.clock() - t1) * 1000 + 0.5)
+	generation += 1
+	local gen = generation
+	task.spawn(function()
+		local t2 = os.clock()
+		for k = 2, #order do
+			local r = renderers[order[k]]
+			if gen ~= generation then
+				return -- 그사이 처음부터 다시 받음 (Studio 배치 바뀜)
+			end
+			if r then
+				pcall(r.buildAll, r)
+			end
+		end
+		if #order > 1 then
+			print(`[Island] 나머지 섬 {#order - 1}개 그리기 {math.floor((os.clock() - t2) * 1000 + 0.5)}ms`)
+		end
+	end)
+	print(`[Island] {if #order > 1 then `월드(섬 {#order}개)` else "섬"} 만들기 {genMs}ms, 가까운 섬 그리기 {drawMs}ms{if fromServer then " (서버 배열 사용)" else ""}`)
+
 	grid = g
-	renderer = r
+	applyChanges(g, {}, info.damagedIdx, info.damagedStage)
 	for _, ch in pending do
-		applyChanges(r, g, ch[1], ch[2], ch[3])
+		applyChanges(g, ch[1], ch[2], ch[3])
 	end
 	pending = {}
+	loading = false
 	IslandController.Ready:Fire(g, info.theme)
+	currentTheme = info.theme
+	if not first then
+		return
+	end
 	-- donate1-7: 섬을 막 그린 뒤 휴대폰은 몇 초 동안 화면이 크게 느려진다 (부품·구름이 처음 그려지는 동안).
 	-- 프레임이 안정될 때까지(최대 12초) 로딩 화면을 그대로 두고, 로딩 화면이 없을 때(Studio 등)는 위에 안내를 띄운다
 	waitSmooth()
 	Players.LocalPlayer:SetAttribute("WorldReady", true) -- 맵 이동 로딩 화면을 걷는다 (hub1-9)
 	showTitle(info.theme)
+end
+
+function IslandController:Start()
+	if getPlaceKind() ~= "island" then
+		return
+	end
+
+	Net.event("BlocksChanged").OnClientEvent:Connect(function(removed, dIdx, dStage)
+		if grid and not loading then
+			applyChanges(grid, removed, dIdx, dStage)
+		else
+			table.insert(pending, { removed, dIdx, dStage })
+		end
+	end)
+	-- 섬 다시 채우기 (world1): 완료되면 그 섬만 다시 그림 (예고·완료 알림 글은 서버 Notify)
+	Net.event("IslandRegen").OnClientEvent:Connect(function(kind: string, i: number)
+		if kind == "done" then
+			regenIsland(i, currentTheme)
+		end
+	end)
+	Net.event("WorldRebuilt").OnClientEvent:Connect(function()
+		task.spawn(load, false)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			if grid and not loading then
+				updateVisibility(grid)
+			end
+		end
+	end)
+	load(true)
 end
 
 return IslandController

@@ -409,7 +409,7 @@ function IslandHUD.PlaceTop()
 end
 
 -- 공동 목표 점수판. info = nil 이면 숨김.
--- info = { total, target, mine, need, phase("run"|"boss"|"ending"), endsIn }
+-- info = { total, target, mine, need, phase("run"|"boss"|"ending"|"rest"), endsIn }
 function IslandHUD.SetMission(info: any)
 	local show = info ~= nil
 	if missionPanel.Visible ~= show then
@@ -422,6 +422,8 @@ function IslandHUD.SetMission(info: any)
 	local done = info.total >= info.target
 	if info.phase == "over" then
 		missionLabel.Text = "임무 완료!"
+	elseif info.phase == "rest" then
+		missionLabel.Text = `임무 완료! 새 목표까지 {math.max(0, math.ceil(info.endsIn or 0))}초`
 	elseif info.phase == "ending" then
 		missionLabel.Text = `임무 완료! 허브까지 {math.max(0, math.ceil(info.endsIn or 0))}초`
 	elseif info.phase == "boss" then

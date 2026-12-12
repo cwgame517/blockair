@@ -156,6 +156,53 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 	push(player)
 end
 
+-- 블록 더미에서 줍기 (world1 블록 줍기). raw = 섬 블록 번호 목록 (개인 등급은 줍는 사람 레벨로).
+-- 화물칸에 들어가는 만큼만 담고, 못 담은 블록 번호 목록을 돌려준다 (더미에 남음). 보물은 늘 코인으로.
+-- 연출: 줍는 사람 화면에 from(더미 자리)에서 블록이 날아온다
+function CargoService:TakeFromPile(player: Player, raw: { number }, from: Vector3): { number }
+	local c = stateOf(player)
+	local cap = CargoService:GetCap(player)
+	local data = DataService:Get(player)
+	local level = data and data.level or 1
+	local left: { number } = {}
+	local fx = {}
+	local coins, taken = 0, 0
+	for _, rawId in raw do
+		local id = BlockInfo.personal(rawId, level)
+		local info = BlockInfo.byId[id]
+		if info and info.kind == "treasure" then
+			coins += info.coins or 0
+			table.insert(fx, { #fx + 1, id, true })
+		elseif c.count < cap then
+			c.count += 1
+			c.items[id] = (c.items[id] or 0) + 1
+			markSeen(player, data, c, id)
+			taken += 1
+			table.insert(fx, { #fx + 1, id, true })
+		else
+			table.insert(left, rawId)
+		end
+	end
+	if #fx > 0 then
+		Net.event("BlockLoot"):FireClient(player, fx, from)
+	end
+	ExpeditionService:AddStat(player, "mined", taken)
+	ExpeditionService:AddStat(player, "coins", coins)
+	if coins > 0 then
+		ProgressService:AddCoins(player, coins)
+	end
+	if taken > 0 or coins > 0 then
+		push(player)
+	end
+	return left
+end
+
+-- 화물칸이 가득 찼나
+function CargoService:IsFull(player: Player): boolean
+	local c = cargo[player]
+	return c ~= nil and c.count >= CargoService:GetCap(player)
+end
+
 -- 화물을 창고(저장 데이터 inventory)로 맡긴다. 맡긴 개수와 블록 판에 보여 줄 목록을 돌려준다.
 -- 목록 = { { id, 맡긴 개수, 창고 총 개수, 처음 얻었나 } } (격납고 블록 판, fix3)
 function CargoService:Deposit(player: Player): (number, { { any } })

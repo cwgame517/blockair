@@ -44,9 +44,16 @@ local function spawnRadius(): number
 end
 
 local function randomSpot(): Vector3
-	local a = rng:NextNumber() * math.pi * 2
-	local d = math.sqrt(rng:NextNumber()) * spawnRadius()
-	local x, z = math.cos(a) * d, math.sin(a) * d
+	local x, z
+	if IslandService:IsWorld() then
+		-- 넓은 월드 (world1): 무작위 섬 위
+		local p = IslandService:RandomPoint(1.05)
+		x, z = p.X, p.Z
+	else
+		local a = rng:NextNumber() * math.pi * 2
+		local d = math.sqrt(rng:NextNumber()) * spawnRadius()
+		x, z = math.cos(a) * d, math.sin(a) * d
+	end
 	local ground = IslandService:SurfaceY(x, z) or 0
 	return Vector3.new(x, ground + rng:NextNumber(Fuel.CRYSTAL_HEIGHT[1], Fuel.CRYSTAL_HEIGHT[2]), z)
 end
@@ -206,16 +213,25 @@ function FuelCrystalService:Start()
 	folder = Instance.new("Folder")
 	folder.Name = "FuelCrystals"
 	folder.Parent = workspace
-	local scale = (IslandService:GetDiameter() / 96) ^ 2
-	wanted = math.max(2, math.floor(Fuel.CRYSTALS_PER_96 * scale + 0.5))
-	for _ = 1, wanted do
-		FuelCrystalService:SpawnAt(randomSpot())
+	-- 섬 배치마다 처음부터 다시 놓는다 (Studio 에서 월드 ↔ 섬 하나가 바뀌면 다시)
+	local function placeAll()
+		for _, c in crystals do
+			c.part:Destroy()
+		end
+		table.clear(crystals)
+		local scale = (IslandService:GetDiameter() / 96) ^ 2 * #IslandService:GetIslands()
+		wanted = math.max(2, math.floor(Fuel.CRYSTALS_PER_96 * scale + 0.5))
+		for _ = 1, wanted do
+			FuelCrystalService:SpawnAt(randomSpot())
+		end
+		wantedItems = math.max(1, math.floor(SkyItems.ITEMS_PER_96 * scale + 0.5))
+		for _ = 1, wantedItems do
+			FuelCrystalService:SpawnAt(randomSpot(), rollItem())
+		end
+		print(`[Fuel] 연료 결정 {wanted}개 · 하늘 아이템 {wantedItems}개`)
 	end
-	wantedItems = math.max(1, math.floor(SkyItems.ITEMS_PER_96 * scale + 0.5))
-	for _ = 1, wantedItems do
-		FuelCrystalService:SpawnAt(randomSpot(), rollItem())
-	end
-	print(`[Fuel] 연료 결정 {wanted}개 · 하늘 아이템 {wantedItems}개`)
+	placeAll()
+	IslandService.Rebuilt:Connect(placeAll)
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt

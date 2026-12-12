@@ -267,11 +267,12 @@ function IslandPicker.Mount(parent: Instance)
 	fit()
 end
 
--- 열기. level = 내 레벨 (모자란 섬은 잠김). fn(themeKey) = 카드를 눌렀을 때
-function IslandPicker.Open(level: number, fn: (string) -> ())
+-- 열기. level = 내 레벨 (모자란 섬은 잠김). fn(themeKey) = 카드를 눌렀을 때. only = 이 테마들만 보임 (world1 열린 월드)
+function IslandPicker.Open(level: number, fn: (string) -> (), only: { string }?)
 	pickCallback = fn
 	for key, c in cards do
 		c.lock.Visible = level < Themes.list[key].minLevel
+		c.button.Visible = only == nil or table.find(only, key) ~= nil
 	end
 	fit()
 	gui.Enabled = true

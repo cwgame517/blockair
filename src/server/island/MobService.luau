@@ -71,6 +71,7 @@ local byModel: { [Model]: Mob } = {}
 local startTime = 0
 local nextDroneAt = math.huge -- 다음 드론이 나올 수 있는 시각 (한 마리 나올 때마다, 격추될 때마다 늦춰짐)
 local bossSpawned = false
+local lastBossAt = 0 -- 마지막으로 보스가 나온 시각 (넓은 월드에서 되풀이, world1)
 local autoSpawn = true -- false 면 몹이 저절로 나오지 않음 (테스트 명령 /nomob)
 local survival = false -- 서바이벌 모드: 터렛만 (드론·도둑·보호막 드론·보스 없음)
 local beginner = false -- 첫 섬 (fix10): 몹이 약하게 쏘고, 보스 없음
@@ -245,7 +246,12 @@ end
 
 local function spawnMob(kind: string, pos: Vector3, extra: { base: Vector3? }?): Mob
 	local def = Mobs.TYPES[kind]
-	local scale = Mobs.scale(islandStage())
+	local stage = islandStage()
+	-- 넓은 월드 (world1): 가운데 섬은 몹이 더 세다 (바깥 섬 → 가운데 섬 진행감)
+	if IslandService:IsWorld() and not def.isBoss and IslandService:NearestIsland(pos) == IslandService:GetIslands()[1] then
+		stage += Config.World.CENTER_STAGE
+	end
+	local scale = Mobs.scale(stage)
 	local maxHp = if def.isBoss then Mobs.bossHp(math.max(#Players:GetPlayers(), 1)) else def.hp
 	maxHp = math.floor(maxHp * scale)
 	local model, root = buildModel(kind, def)
@@ -290,11 +296,9 @@ end
 
 -- 섬 위 무작위 땅 위치 (가장자리·격납고 쪽은 피함)
 local function randomGround(spread: number): Vector3?
-	local R = islandRadius() * spread
 	for _ = 1, 30 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local d = math.sqrt(rng:NextNumber()) * R
-		local x, z = math.cos(a) * d, math.sin(a) * d
+		local p = IslandService:RandomPoint(spread) -- 넓은 월드면 무작위 섬 (world1)
+		local x, z = p.X, p.Z
 		local y = IslandService:SurfaceY(x, z)
 		if y then
 			return Vector3.new(x, y, z)
@@ -339,7 +343,7 @@ end
 -- 64×64 칸마다 1마리
 local function densityCount(): number
 	local rCells = IslandService:GetDiameter() / 2
-	local area = math.pi * rCells * rCells
+	local area = math.pi * rCells * rCells * #IslandService:GetIslands()
 	return math.max(1, math.floor(area / (Mobs.DENSITY_AREA * Mobs.DENSITY_AREA) + 0.5))
 end
 
@@ -594,13 +598,8 @@ local function moveToward(mob: Mob, goal: Vector3, speed: number, dt: number)
 	if HangarService:InSafeZone(nextPos) then
 		return
 	end
-	-- 섬 바깥으로 너무 멀리 가지 않음
-	local flat = Vector3.new(nextPos.X, 0, nextPos.Z)
-	local limit = islandRadius() * 1.15
-	if flat.Magnitude > limit then
-		flat = flat.Unit * limit
-		nextPos = Vector3.new(flat.X, nextPos.Y, flat.Z)
-	end
+	-- 섬 바깥으로 너무 멀리 가지 않음 (넓은 월드면 가장 가까운 섬 기준)
+	nextPos = IslandService:Leash(nextPos, 1.15)
 	nextPos = Vector3.new(nextPos.X, math.min(nextPos.Y, Islands.CEILING - 20), nextPos.Z)
 	-- 땅·건축물 속으로 들어가지 않음 (island1-2): 가는 자리 아래 땅이 너무 높으면 앞으로 가지 않고 위로 올라간다.
 	-- (예전엔 목표 높이만 땅 위로 맞춰서, 가는 길에 화산 같은 랜드마크 벽을 뚫고 들어가 그 속에서 쏘았음)
@@ -892,6 +891,7 @@ function MobService:SpawnBoss(): boolean
 		return false -- 이미 살아 있음 (잡은 뒤에는 테스트로 다시 부를 수 있음)
 	end
 	bossSpawned = true
+	lastBossAt = os.clock()
 	spawnMob("guardian", Vector3.new(0, 90, 0))
 	Net.event("Boss"):FireAllClients("appear", Mobs.TYPES.guardian.name)
 	return true
@@ -1029,7 +1029,13 @@ local function manage(now: number)
 			spawnMob("patrolDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
 		end
 	end
-	if not bossSpawned and not beginner and #Players:GetPlayers() > 0 then
+	if IslandService:IsWorld() then
+		-- 넓은 월드 (world1): 늘 열려 있으니 보스가 되풀이해서 나온다 (마지막으로 나온 뒤 BOSS_TIME 이 지나고 없으면).
+		-- 공동 목표를 이루면 MissionService 가 바로 부른다
+		if #Players:GetPlayers() > 0 and countKind("guardian") == 0 and now - lastBossAt >= Mobs.BOSS_TIME then
+			MobService:SpawnBoss()
+		end
+	elseif not bossSpawned and not beginner and #Players:GetPlayers() > 0 then
 		local elapsed = now - startTime
 		if elapsed >= Mobs.BOSS_TIME or IslandService:GetRemainRatio() <= Mobs.BOSS_REMAIN then
 			MobService:SpawnBoss()
@@ -1053,6 +1059,7 @@ function MobService:Start()
 	folder.Name = "Mobs"
 	folder.Parent = workspace
 	startTime = os.clock()
+	lastBossAt = startTime
 
 	-- 처음 배치: 터렛(밀도만큼), 드론 자리(밀도만큼, 동시엔 인원 수까지), 광석 도둑 2~3, 보호막 드론
 	local n = densityCount()

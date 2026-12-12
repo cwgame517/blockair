@@ -271,6 +271,22 @@ function HubHUD.Mount(playerGui: Instance)
 			modePanel.Visible = false
 			-- 협동 (레벨 3부터): 섬 그림 카드로 갈 섬을 고른다. 첫 섬(레벨 2 이하)은 바로 출발
 			-- donate1-18: 먼저 열린 협동 섬 목록 → 「새 섬 만들기」면 섬 고르기 카드
+			-- world1: 넓은 원정 월드는 방 목록 없이 늘 열린 월드로 바로 (열린 테마가 여럿이면 그중 고르기)
+			if mode == "coop" and Config.World.ENABLED and not Config.Beginner.needs(myLevel, myBeginner) then
+				local open = Config.World.OPEN_THEMES
+				if #open <= 1 then
+					if sortieCallback then
+						sortieCallback("coop", open[1])
+					end
+				else
+					IslandPicker.Open(myLevel, function(theme: string)
+						if sortieCallback then
+							sortieCallback("coop", theme)
+						end
+					end, open)
+				end
+				return
+			end
 			if mode == "coop" and not Config.Beginner.needs(myLevel, myBeginner) then
 				RoomList.Open(myLevel, function()
 					IslandPicker.Open(myLevel, function(theme: string)
@@ -295,7 +311,13 @@ function HubHUD.Mount(playerGui: Instance)
 			end
 		end)
 	end
-	modeButton("협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기", Color3.fromRGB(70, 150, 230), 14, "coop")
+	modeButton(
+		"협동",
+		if Config.World.ENABLED then "늘 열린 넓은 하늘 섬 월드로 바로 출발\n몹을 함께 물리치고 블록 캐기" else "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기",
+		Color3.fromRGB(70, 150, 230),
+		14,
+		"coop"
+	)
 	modeButton("서바이벌", "방을 고르거나 새로 만들기 · 10분 개인전\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui

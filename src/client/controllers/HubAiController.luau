@@ -1,5 +1,5 @@
 --!strict
--- (허브에서만) AI 비행사 그리기 (hublife1).
+-- AI 비행사 그리기 (hublife1). 허브(workspace.HubAi)와 넓은 원정 월드(workspace.WorldAi, world1) 둘 다.
 -- 서버가 workspace.HubAi 에 적어 둔 비행사(이름·제작사 비행기·길 점들·빠르기·출발 시각)를 보고
 -- 내 화면에서 비행기를 만들어 같은 길을 같은 시각으로 날린다 (서버가 매 순간 위치를 보내지 않아 부드럽고 통신이 적다).
 -- 이름표에는 (AI) 를 붙인다. 훈련장 사냥 비행사가 쏘면(AiShot) 총알·레이저를 그린다.
@@ -177,14 +177,15 @@ function HubAiController:Init(controllers)
 end
 
 function HubAiController:Start()
-	if getPlaceKind() ~= "hub" then
+	local kind = getPlaceKind()
+	if kind ~= "hub" and kind ~= "island" then
 		return
 	end
 	planesFolder = Instance.new("Folder")
 	planesFolder.Name = "HubAiPlanes"
 	planesFolder.Parent = workspace
 
-	local folder = workspace:WaitForChild("HubAi", 120)
+	local folder = workspace:WaitForChild(if kind == "hub" then "HubAi" else "WorldAi", 120)
 	if not folder then
 		return
 	end

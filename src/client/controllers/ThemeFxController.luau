@@ -38,9 +38,8 @@ local function holder(name: string, size: Vector3, cf: CFrame): Part
 end
 
 -- 랜드마크 안에서 이 블록 중 가장 높은 칸들의 가운데 (윗면, 월드 좌표). 못 찾으면 nil
-local function findAnchor(grid: any, key: string): (Vector3?, { { number } })
+local function findAnchor(grid: any, key: string, lm: any): (Vector3?, { { number } })
 	local info = BlockInfo.byKey[key]
-	local lm = grid.landmark
 	if not (info and lm) then
 		return nil, {}
 	end
@@ -92,7 +91,7 @@ local function watchCells(grid: any, cells: { { number } }, emitters: { Instance
 end
 
 -- ── 설산: 눈 ──────────────────────────────────────────
-local function makeSnow(grid: any, c: any)
+local function makeSnow(grid: any, c: any, _lm: any)
 	local area = c.AREA
 	local p = holder("Snow", Vector3.new(area, 1, area), CFrame.new(0, 200, 0))
 	local e = Instance.new("ParticleEmitter")
@@ -146,8 +145,8 @@ local function makeSnow(grid: any, c: any)
 end
 
 -- ── 화산: 연기·불꽃·불똥·분출 ─────────────────────────
-local function makeVolcano(grid: any, c: any)
-	local pos, cells = findAnchor(grid, c.anchor)
+local function makeVolcano(grid: any, c: any, lm: any)
+	local pos, cells = findAnchor(grid, c.anchor, lm)
 	if not pos then
 		warn("[ThemeFx] 화산 마그마 칸을 찾지 못해 연기 이펙트를 만들지 않습니다")
 		return
@@ -243,8 +242,8 @@ local function makeVolcano(grid: any, c: any)
 end
 
 -- ── 궁전: 첨탑 반짝이 ────────────────────────────────
-local function makeSparkle(grid: any, c: any)
-	local pos, cells = findAnchor(grid, c.anchor)
+local function makeSparkle(grid: any, c: any, lm: any)
+	local pos, cells = findAnchor(grid, c.anchor, lm)
 	if not pos then
 		return
 	end
@@ -271,7 +270,7 @@ local function makeSparkle(grid: any, c: any)
 	watchCells(grid, cells, { e })
 end
 
-local MAKERS: { [string]: (any, any) -> () } = {
+local MAKERS: { [string]: (any, any, any) -> () } = {
 	snow = makeSnow,
 	volcano = makeVolcano,
 	sparkle = makeSparkle,
@@ -292,9 +291,22 @@ local function build(grid: any, themeKey: string?)
 	folder = f
 	local make = MAKERS[c.kind]
 	if make then
-		local ok, err = pcall(make, grid, c)
-		if not ok then
-			warn(`[ThemeFx] {T.fx} 이펙트 만들기 실패: {err}`)
+		-- 넓은 월드(world1)는 섬마다 랜드마크가 있어 섬마다 이펙트 (눈은 카메라를 따라다녀서 하나)
+		local lms: { any } = {}
+		if c.kind == "snow" then
+			lms = { grid.landmark or false }
+		else
+			for _, lm in (grid.landmarks or { grid.landmark }) :: { any } do
+				if lm then
+					table.insert(lms, lm)
+				end
+			end
+		end
+		for _, lm in lms do
+			local ok, err = pcall(make, grid, c, lm)
+			if not ok then
+				warn(`[ThemeFx] {T.fx} 이펙트 만들기 실패: {err}`)
+			end
 		end
 	end
 end
