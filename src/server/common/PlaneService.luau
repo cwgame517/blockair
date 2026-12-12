@@ -38,6 +38,7 @@ type Entry = {
 
 local DataService: any
 local PaintReviewService: any
+local OnboardService: any
 local folder: Folder
 local planes: { [Player]: Entry } = {}
 local lastRequest: { [Player]: number } = {}
@@ -308,6 +309,8 @@ local function onRequest(player: Player, want: any)
 		PlaneService:Spawn(player)
 	elseif ReplicatedStorage:GetAttribute("PlaceKind") == "island" then
 		return -- 원정 섬에서는 내리기 없음 (허브로는 격납고 안에서)
+	elseif OnboardService and OnboardService:IsActive(player) then
+		return -- onboard1: 첫 비행 안내 중에는 내리기 없음
 	else
 		PlaneService:Despawn(player, true)
 	end
@@ -487,6 +490,7 @@ end
 function PlaneService:Init(services)
 	DataService = services.DataService
 	PaintReviewService = services.PaintReviewService
+	OnboardService = services.OnboardService
 end
 
 function PlaneService:Start()
