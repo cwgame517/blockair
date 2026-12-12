@@ -79,7 +79,7 @@ local small_basic: Shape = {
 	seat = { 0, 1, -1 },
 	booster = { 0, -1, 3 },
 	weapons = { { 3, -1, 0 } }, -- 날개 A·B·C 모두 (3,0,0) 칸이 있어 그 아래에 단다
-	defaultColors = { body = "#3D7FD9", nose = "#F2F2F2", wing = "#F2C230", tail = "#E04848" },
+	defaultColors = { body = "#1E78FF", nose = "#FFFFFF", wing = "#FFC800", tail = "#F02828" },
 }
 
 -- 확장 기본틀: 기본틀과 같은 등급·성능 규칙에 모양 블록(경사·반경사·계단 등)을 섞은 비행기 모양.
@@ -128,7 +128,7 @@ local small_ext: Shape = {
 	seat = { 0, 1, -1 },
 	booster = { 0, -1, 3 },
 	weapons = { { 3, -1, 0 } },
-	defaultColors = { body = "#7BC043", nose = "#F2F2F2", wing = "#2E9E5B", tail = "#2B2B30" },
+	defaultColors = { body = "#78D21E", nose = "#FFFFFF", wing = "#14B43C", tail = "#1E1E24" },
 }
 
 -- 자유틀 (게임패스): 정해진 칸 없이 상자 안 아무 곳에나 블록을 붙이고 떼고, 모양 블록으로 바꾼다.
@@ -153,7 +153,7 @@ local small_free: Shape = {
 	seat = { 0, 1, -1 },
 	booster = { 0, -1, 3 }, -- 자유틀은 블록 모양에 맞춰 다시 정함 (가장 뒤 칸 뒤)
 	weapons = { { 3, -1, 0 } }, -- 자유틀은 가장 바깥 칸 아래로 다시 정함
-	defaultColors = { body = "#3D7FD9" },
+	defaultColors = { body = "#1E78FF" },
 } :: any
 
 -- ── 중형·대형·초대형 기본틀 (5단계) ──────────────────────────────────────────
@@ -342,7 +342,7 @@ local mid_basic = makeShape({
 	bw = 1, bh = 2, front = -3, back = 3, nose = 3,
 	span = 6, chord = 3, wingZ = -1, wingT = 1,
 	tail = 3, fin = 3, stab = 3, weapons = 2,
-	colors = { body = "#3D7FD9", nose = "#F2F2F2", wing = "#F2C230", tail = "#2B2B30" },
+	colors = { body = "#1E78FF", nose = "#FFFFFF", wing = "#FFC800", tail = "#1E1E24" },
 })
 
 local medium_basic = makeShape({
@@ -350,7 +350,7 @@ local medium_basic = makeShape({
 	bw = 1, bh = 2, front = -4, back = 4, nose = 3,
 	span = 9, chord = 4, wingZ = -1, wingT = 1,
 	tail = 4, fin = 3, stab = 3, weapons = 2,
-	colors = { body = "#E04848", nose = "#F2F2F2", wing = "#2B2B30", tail = "#F2C230" },
+	colors = { body = "#F02828", nose = "#FFFFFF", wing = "#1E1E24", tail = "#FFC800" },
 })
 
 local large_basic = makeShape({
@@ -358,7 +358,7 @@ local large_basic = makeShape({
 	bw = 2, bh = 2, front = -6, back = 6, nose = 3,
 	span = 9, chord = 5, wingZ = -2, wingT = 2,
 	tail = 5, fin = 3, stab = 3, weapons = 3,
-	colors = { body = "#2E9E5B", nose = "#F2F2F2", wing = "#F28C28", tail = "#2B2B30" },
+	colors = { body = "#14B43C", nose = "#FFFFFF", wing = "#FF7A00", tail = "#1E1E24" },
 })
 
 local xlarge_basic = makeShape({
@@ -366,7 +366,7 @@ local xlarge_basic = makeShape({
 	bw = 2, bh = 3, front = -8, back = 8, nose = 4,
 	span = 11, chord = 6, wingZ = -3, wingT = 2,
 	tail = 6, fin = 5, stab = 5, weapons = 4,
-	colors = { body = "#6A4FD9", nose = "#F2F2F2", wing = "#3DC6D9", tail = "#F2C230" },
+	colors = { body = "#7A3CFF", nose = "#FFFFFF", wing = "#00C8E6", tail = "#FFC800" },
 })
 
 local byId: { [string]: Shape } = {

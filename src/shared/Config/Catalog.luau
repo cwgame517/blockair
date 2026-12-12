@@ -30,25 +30,25 @@ return {
 			id = "sweep_jet", group = "classic", name = "스윕 제트", frameId = "mid_basic", coins = 2500, smooth = true,
 			story = "뒤로 젖힌 날개로 바람을 가르는 제트기. 하늘 섬 경주 대회에서 처음 우승한 기체로 알려져 있어요.",
 			parts = { nose = "B", wing = "B", tail = "B" },
-			colors = { body = "#F2F2F2", nose = "#E04848", wing = "#3D7FD9", tail = "#E04848" },
+			colors = { body = "#FFFFFF", nose = "#F02828", wing = "#1E78FF", tail = "#F02828" },
 		},
 		{
 			id = "delta_fighter", group = "classic", name = "델타 파이터", frameId = "medium_basic", coins = 6000, smooth = true,
 			story = "삼각 날개를 단 검은 전투기. 밤하늘 순찰대가 드론 떼를 막아 낼 때 늘 앞장섰던 기체예요.",
 			parts = { nose = "B", wing = "C", tail = "C" },
-			colors = { body = "#2B2B30", nose = "#F2C230", wing = "#2B2B30", tail = "#F2C230" },
+			colors = { body = "#1E1E24", nose = "#FFC800", wing = "#1E1E24", tail = "#FFC800" },
 		},
 		{
 			id = "heavy_cruiser", group = "classic", name = "헤비 크루저", frameId = "large_basic", coins = 15000, smooth = true,
 			story = "먼 섬까지 화물을 실어 나르던 튼튼한 순양기. 구름 폭풍 속에서도 한 번도 길을 잃지 않았대요.",
 			parts = { nose = "C", wing = "A", tail = "B" },
-			colors = { body = "#2E9E5B", nose = "#F2F2F2", wing = "#8B5A2B", tail = "#2E9E5B" },
+			colors = { body = "#14B43C", nose = "#FFFFFF", wing = "#8C4A1E", tail = "#14B43C" },
 		},
 		{
 			id = "star_liner", group = "classic", name = "스타라이너", frameId = "xlarge_basic", coins = 0, robux = 299, passId = 2104097333, smooth = true,
 			story = "블록 윙즈 공방이 가장 공들여 만든 대형 비행기. 별빛 아래 하늘 섬들을 잇는 꿈의 비행기예요.",
 			parts = { nose = "B", wing = "B", tail = "C" },
-			colors = { body = "#6A4FD9", nose = "#F2F2F2", wing = "#D94FB0", tail = "#F2F2F2" },
+			colors = { body = "#7A3CFF", nose = "#FFFFFF", wing = "#FF2D9B", tail = "#FFFFFF" },
 		},
 		-- 원작 비행기 4대(꼬마 전투기·회색 매·오렌지 윙·쌍동 폭격기)는 hub1-9 에서 뺐다: 블록 수가 줄어 모양이 어색해서.
 		-- 그 자리는 전시장의 「이번 주 유저 비행기」 구역이 됐다. 모형(Config/CatalogShapes)은 예전 설계가 깨지지 않게 남겨 둔다.

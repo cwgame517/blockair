@@ -20,22 +20,22 @@ Themes.DEFAULT = "meadow"
 
 -- 테마 땅 블록 (섬 칸 180~199). 겉모습만 테마 색이고, 캐면 drop 블록이 화물칸에 들어간다.
 Themes.BLOCKS = {
-	{ id = 180, key = "snow", name = "눈", color = Color3.fromRGB(240, 246, 252), material = Enum.Material.Snow, drop = "glass" },
-	{ id = 181, key = "ice", name = "얼음", color = Color3.fromRGB(160, 212, 245), material = Enum.Material.Ice, drop = "tempglass" },
-	{ id = 182, key = "flowergrass", name = "꽃잔디", color = Color3.fromRGB(150, 222, 130), material = Enum.Material.Grass, drop = "grass" },
-	{ id = 183, key = "pinksand", name = "분홍 모래", color = Color3.fromRGB(246, 200, 210), material = Enum.Material.Sand, drop = "sand" },
-	{ id = 184, key = "pinkleaf", name = "꽃나무 잎", color = Color3.fromRGB(250, 172, 205), material = Enum.Material.LeafyGrass, drop = "tree" },
-	{ id = 185, key = "ash", name = "화산재", color = Color3.fromRGB(92, 86, 86), material = Enum.Material.Slate, drop = "stone2" },
-	{ id = 186, key = "basalt", name = "현무암", color = Color3.fromRGB(58, 52, 58), material = Enum.Material.Basalt, drop = "granite" },
-	{ id = 187, key = "lavarock", name = "용암석", color = Color3.fromRGB(205, 72, 30), material = Enum.Material.CrackedLava, drop = "stone2" },
-	{ id = 188, key = "snowleaf", name = "눈 덮인 잎", color = Color3.fromRGB(222, 238, 232), material = Enum.Material.Snow, drop = "tree" },
+	{ id = 180, key = "snow", name = "눈", color = Color3.fromRGB(250, 252, 255), material = Enum.Material.Snow, drop = "glass" },
+	{ id = 181, key = "ice", name = "얼음", color = Color3.fromRGB(40, 170, 255), material = Enum.Material.Ice, drop = "tempglass" },
+	{ id = 182, key = "flowergrass", name = "꽃잔디", color = Color3.fromRGB(70, 205, 44), material = Enum.Material.Grass, drop = "grass" },
+	{ id = 183, key = "pinksand", name = "분홍 모래", color = Color3.fromRGB(255, 140, 176), material = Enum.Material.Sand, drop = "sand" },
+	{ id = 184, key = "pinkleaf", name = "꽃나무 잎", color = Color3.fromRGB(255, 60, 150), material = Enum.Material.LeafyGrass, drop = "tree" },
+	{ id = 185, key = "ash", name = "화산재", color = Color3.fromRGB(84, 74, 74), material = Enum.Material.Slate, drop = "stone2" },
+	{ id = 186, key = "basalt", name = "현무암", color = Color3.fromRGB(44, 38, 48), material = Enum.Material.Basalt, drop = "granite" },
+	{ id = 187, key = "lavarock", name = "용암석", color = Color3.fromRGB(255, 60, 0), material = Enum.Material.CrackedLava, drop = "stone2" },
+	{ id = 188, key = "snowleaf", name = "눈 덮인 잎", color = Color3.fromRGB(206, 242, 226), material = Enum.Material.Snow, drop = "tree" },
 	-- 랜드마크 전용 (landmark1): 동화 궁전 (tools/landmarks/palace.py), 화산 분화구 (tools/landmarks/volcano.py)
-	{ id = 189, key = "palace_wall", name = "궁전 벽", color = Color3.fromRGB(252, 246, 236), material = Enum.Material.SmoothPlastic, drop = "marble" },
-	{ id = 190, key = "palace_roof", name = "분홍 지붕", color = Color3.fromRGB(242, 120, 172), material = Enum.Material.SmoothPlastic, drop = "brick" },
-	{ id = 191, key = "palace_roof2", name = "파랑 지붕", color = Color3.fromRGB(98, 140, 232), material = Enum.Material.SmoothPlastic, drop = "brick" },
-	{ id = 192, key = "palace_gold", name = "금 장식", color = Color3.fromRGB(250, 204, 72), material = Enum.Material.Foil, drop = "concrete" },
-	{ id = 193, key = "palace_window", name = "궁전 창", color = Color3.fromRGB(150, 205, 250), material = Enum.Material.Glass, drop = "glass" },
-	{ id = 194, key = "magma", name = "마그마", color = Color3.fromRGB(255, 110, 25), material = Enum.Material.Neon, drop = "stone2" },
+	{ id = 189, key = "palace_wall", name = "궁전 벽", color = Color3.fromRGB(255, 250, 240), material = Enum.Material.SmoothPlastic, drop = "marble" },
+	{ id = 190, key = "palace_roof", name = "분홍 지붕", color = Color3.fromRGB(255, 30, 120), material = Enum.Material.SmoothPlastic, drop = "brick" },
+	{ id = 191, key = "palace_roof2", name = "파랑 지붕", color = Color3.fromRGB(20, 90, 255), material = Enum.Material.SmoothPlastic, drop = "brick" },
+	{ id = 192, key = "palace_gold", name = "금 장식", color = Color3.fromRGB(255, 198, 0), material = Enum.Material.Foil, drop = "concrete" },
+	{ id = 193, key = "palace_window", name = "궁전 창", color = Color3.fromRGB(70, 186, 255), material = Enum.Material.Glass, drop = "glass" },
+	{ id = 194, key = "magma", name = "마그마", color = Color3.fromRGB(255, 100, 0), material = Enum.Material.Neon, drop = "stone2" },
 }
 
 Themes.list = {
@@ -67,7 +67,7 @@ Themes.list = {
 			{ block = "Iron_1", veins = 4, minDepth = 14, maxDepth = 99, size = 4 },
 			{ block = "gem", veins = 3, minDepth = 18, maxDepth = 99, size = 3 },
 		},
-		sky = { clock = 14, color = Color3.fromRGB(200, 225, 255), decay = Color3.fromRGB(110, 150, 200), density = 0.3, haze = 1 },
+		sky = { clock = 14, color = Color3.fromRGB(200, 225, 255), decay = Color3.fromRGB(110, 150, 200), density = 0.22, haze = 0.2 },
 	},
 	snow = {
 		name = "설산",
@@ -98,7 +98,7 @@ Themes.list = {
 			{ block = "goldOre", veins = 4, minDepth = 6, maxDepth = 30, size = 4 },
 			{ block = "gem", veins = 5, minDepth = 14, maxDepth = 99, size = 3 },
 		},
-		sky = { clock = 13, color = Color3.fromRGB(232, 242, 255), decay = Color3.fromRGB(170, 192, 218), density = 0.38, haze = 1.6 },
+		sky = { clock = 13, color = Color3.fromRGB(232, 242, 255), decay = Color3.fromRGB(170, 192, 218), density = 0.28, haze = 0.5 },
 	},
 	palace = {
 		name = "동화 궁전",
@@ -129,7 +129,7 @@ Themes.list = {
 			{ block = "goldOre", veins = 10, minDepth = 4, maxDepth = 30, size = 4 },
 			{ block = "Iron_1", veins = 8, minDepth = 10, maxDepth = 99, size = 5 },
 		},
-		sky = { clock = 16.5, color = Color3.fromRGB(255, 222, 236), decay = Color3.fromRGB(210, 150, 190), density = 0.3, haze = 1.2 },
+		sky = { clock = 16.5, color = Color3.fromRGB(255, 222, 236), decay = Color3.fromRGB(210, 150, 190), density = 0.22, haze = 0.3 },
 	},
 	volcano = {
 		name = "화산",
@@ -160,7 +160,7 @@ Themes.list = {
 			{ block = "gem", veins = 3, minDepth = 14, maxDepth = 99, size = 3 },
 			{ block = "bigGem", veins = 2, minDepth = 20, maxDepth = 99, size = 2 },
 		},
-		sky = { clock = 17.8, color = Color3.fromRGB(255, 172, 125), decay = Color3.fromRGB(125, 55, 45), density = 0.42, haze = 2 },
+		sky = { clock = 17.8, color = Color3.fromRGB(255, 172, 125), decay = Color3.fromRGB(125, 55, 45), density = 0.32, haze = 0.8 },
 	},
 }
 

@@ -116,7 +116,23 @@ local function clearDefaults()
 end
 
 -- 하늘 색: 테마마다 (화산은 붉은 노을, 설산은 하얀 안개 ...)
+-- color1: 화면 전체 채도·대비 보정 (Config.Sky.SATURATION·CONTRAST)
+local function setupColorCorrection()
+	local found = Lighting:FindFirstChild("BlockWingsColor")
+	local c: ColorCorrectionEffect
+	if found and found:IsA("ColorCorrectionEffect") then
+		c = found
+	else
+		c = Instance.new("ColorCorrectionEffect")
+		c.Name = "BlockWingsColor"
+		c.Parent = Lighting
+	end
+	c.Saturation = Config.Sky.SATURATION
+	c.Contrast = Config.Sky.CONTRAST
+end
+
 local function setupSky()
+	setupColorCorrection()
 	local sky = Config.Themes.get(theme).sky
 	Lighting.ClockTime = sky.clock
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")

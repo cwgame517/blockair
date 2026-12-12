@@ -185,12 +185,28 @@ local function build()
 	map.Parent = workspace
 end
 
+-- color1: 화면 전체 채도·대비 보정 (Config.Sky.SATURATION·CONTRAST)
+local function setupColorCorrection()
+	local found = Lighting:FindFirstChild("BlockWingsColor")
+	local c: ColorCorrectionEffect
+	if found and found:IsA("ColorCorrectionEffect") then
+		c = found
+	else
+		c = Instance.new("ColorCorrectionEffect")
+		c.Name = "BlockWingsColor"
+		c.Parent = Lighting
+	end
+	c.Saturation = Config.Sky.SATURATION
+	c.Contrast = Config.Sky.CONTRAST
+end
+
 local function setupSky()
+	setupColorCorrection()
 	Lighting.ClockTime = 14
 	if not Lighting:FindFirstChildOfClass("Atmosphere") then
 		local atm = Instance.new("Atmosphere")
-		atm.Density = 0.3
-		atm.Haze = 1
+		atm.Density = 0.22
+		atm.Haze = 0.2
 		atm.Color = Color3.fromRGB(200, 225, 255)
 		atm.Decay = Color3.fromRGB(110, 150, 200)
 		atm.Parent = Lighting
