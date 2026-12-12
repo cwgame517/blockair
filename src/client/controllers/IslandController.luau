@@ -310,7 +310,13 @@ local function load(first: boolean)
 		end
 	end
 	if not fromServer then
-		for _, idx in info.removed do
+		local rb = info.removedBuf
+		if rb then
+			for k = 0, buffer.len(rb) // 4 - 1 do
+				g:setIdx(buffer.readu32(rb, k * 4), 0)
+			end
+		end
+		for _, idx in info.removed or {} do
 			g:setIdx(idx, 0)
 		end
 	end

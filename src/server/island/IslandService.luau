@@ -403,7 +403,14 @@ function IslandService:Start()
 			seed = seed,
 			theme = theme,
 			checksum = checksum,
-			removed = removed,
+			-- 사라진 칸 번호: 넓은 월드는 수십만 개가 될 수 있어 4바이트씩 묶어 보낸다 (world1)
+			removedBuf = (function()
+				local b = buffer.create(#removed * 4)
+				for k, idx in removed do
+					buffer.writeu32(b, (k - 1) * 4, idx)
+				end
+				return b
+			end)(),
 			damagedIdx = dIdx,
 			damagedStage = dStage,
 		}
