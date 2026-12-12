@@ -70,6 +70,7 @@ local mobs: { Mob } = {}
 local byModel: { [Model]: Mob } = {}
 local startTime = 0
 local nextDroneAt = math.huge -- 다음 드론이 나올 수 있는 시각 (한 마리 나올 때마다, 격추될 때마다 늦춰짐)
+local nextTurretAt, nextThiefAt, nextShieldAt = math.huge, math.huge, math.huge -- 넓은 월드: 터렛·광석 도둑·보호막 드론 다시 나오기 (world1-5)
 local bossSpawned = false
 local lastBossAt = 0 -- 마지막으로 보스가 나온 시각 (넓은 월드에서 되풀이, world1)
 local autoSpawn = true -- false 면 몹이 저절로 나오지 않음 (테스트 명령 /nomob)
@@ -484,7 +485,7 @@ local function kill(mob: Mob, nearestFallback: boolean)
 			dropOres(mob, who)
 		end
 	elseif mob.kind == "patrolDrone" then
-		nextDroneAt = math.max(nextDroneAt, now + Mobs.DRONE_RESPAWN)
+		nextDroneAt = math.max(nextDroneAt, now + (if IslandService:IsWorld() then Config.World.MOB_DRONE_RESPAWN else Mobs.DRONE_RESPAWN))
 	elseif mob.def.isBoss then
 		Net.event("Boss"):FireAllClients("dead", mob.def.name)
 		coopRare(mob, list)
@@ -949,6 +950,8 @@ function MobService:ToggleAuto(): boolean
 		MobService:ClearAll()
 	else
 		nextDroneAt = os.clock() + Mobs.DRONE_FIRST
+		local t = os.clock()
+		nextTurretAt, nextThiefAt, nextShieldAt = t, t, t -- 넓은 월드면 하나씩 다시 나옴
 	end
 	return autoSpawn
 end
@@ -1021,15 +1024,41 @@ local function manage(now: number)
 	if not autoSpawn or survival or calm then
 		return
 	end
-	local cap = math.min(densityCount(), #Players:GetPlayers())
+	local world = IslandService:IsWorld()
+	local W = Config.World
+	local players = #Players:GetPlayers()
+	local cap = math.min(densityCount(), players)
+	if world then
+		-- 늘 열린 월드 (world1-5): 사람이 적어도 드론이 날아다니고, 더 자주 나온다
+		cap = math.min(densityCount(), math.max(W.MOB_DRONES_MIN, players * W.MOB_DRONES_PER_PLAYER))
+		if players == 0 then
+			cap = 0
+		end
+	end
 	local alive = countKind("patrolDrone")
 	if alive < cap then
 		if now >= nextDroneAt then
-			nextDroneAt = now + Mobs.DRONE_SPAWN_GAP -- 여러 마리가 한꺼번에 나오지 않게
+			nextDroneAt = now + (if world then W.MOB_DRONE_GAP else Mobs.DRONE_SPAWN_GAP) -- 여러 마리가 한꺼번에 나오지 않게
 			spawnMob("patrolDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
 		end
 	end
-	if IslandService:IsWorld() then
+	if world and players > 0 then
+		-- 터렛·광석 도둑·보호막 드론도 잡히면 다시 (섬 하나일 땐 한 판에 한 번만 배치)
+		local isl = #IslandService:GetIslands()
+		if countKind("turret") < densityCount() and now >= nextTurretAt then
+			nextTurretAt = now + W.MOB_TURRET_RESPAWN
+			spawnTurret()
+		end
+		if countKind("oreThief") < isl and now >= nextThiefAt then
+			nextThiefAt = now + W.MOB_THIEF_RESPAWN
+			spawnMob("oreThief", randomAir(10, 16))
+		end
+		if countKind("shieldDrone") < math.max(1, isl // 2) and now >= nextShieldAt then
+			nextShieldAt = now + W.MOB_SHIELD_RESPAWN
+			spawnMob("shieldDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
+		end
+	end
+	if world then
 		-- 넓은 월드 (world1): 늘 열려 있으니 보스가 되풀이해서 나온다 (마지막으로 나온 뒤 BOSS_TIME 이 지나고 없으면).
 		-- 공동 목표를 이루면 MissionService 가 바로 부른다
 		if #Players:GetPlayers() > 0 and countKind("guardian") == 0 and now - lastBossAt >= Mobs.BOSS_TIME then
@@ -1084,7 +1113,10 @@ function MobService:Start()
 		for _ = 1, n do
 			spawnTurret()
 		end
-		nextDroneAt = os.clock() + Mobs.DRONE_FIRST
+		nextDroneAt = os.clock() + (if IslandService:IsWorld() then Config.World.MOB_DRONE_FIRST else Mobs.DRONE_FIRST)
+		nextTurretAt = os.clock() + Config.World.MOB_TURRET_RESPAWN
+		nextThiefAt = os.clock() + Config.World.MOB_THIEF_RESPAWN
+		nextShieldAt = os.clock() + Config.World.MOB_SHIELD_RESPAWN
 		for _ = 1, rng:NextInteger(Mobs.THIEVES[1], Mobs.THIEVES[2]) do
 			spawnMob("oreThief", randomAir(10, 16))
 		end

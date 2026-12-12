@@ -10,6 +10,9 @@
 -- 넓은 원정 월드 (world1): 협동이면 같은 테마 섬 5개(Config.World), 서바이벌·첫 섬은 섬 하나.
 -- 섬 배열은 WorldGrid 로 묶여 칸 번호·위치가 월드 전체 기준이다 (섬 하나면 예전과 같음).
 -- 섬마다 블록이 REGEN_BELOW 아래로 남으면 예고 뒤 그 섬만 처음 모습으로 다시 채운다.
+-- 월드 유지 (world1-5): 넓은 월드는 테마마다 씨앗이 고정이고, 사라진 칸을 섬마다 DataStore 에 저장한다.
+-- 사람이 다 나가 서버가 닫혀도 다음 서버가 저장된 칸을 불러와 그대로 이어 간다 (허브처럼 늘 있는 월드).
+local DataStoreService = game:GetService("DataStoreService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,6 +37,12 @@ local isWorld = World.ENABLED -- 넓은 월드인가 (첫 사람이 서바이벌
 local removedPer: { [number]: number } = {} -- 섬 번호 → 사라진 블록 수 (섬 다시 채우기)
 local regenAt: { [number]: number } = {} -- 섬 번호 → 다시 채울 시각 (예고 중)
 local seed = 0
+local baseSeed = 0 -- 섬 하나(서바이벌·첫 섬)일 때 쓰는 서버마다 새 씨앗
+local freshSum: { [number]: number } = {} -- 섬 번호 → 처음 모습 checksum (저장본이 같은 섬인지 확인)
+local dirty: { [number]: boolean } = {} -- 저장할 게 생긴 섬
+local loadedFor: string? = nil -- 저장본을 불러온 테마 (불러오기에 실패하면 nil 이라 저장도 안 함: 덮어쓰기 방지)
+local store: DataStore? = nil
+local storeFailed = false
 local theme = Config.Themes.DEFAULT
 local themeReady = false
 local checksum = 0
@@ -136,6 +145,7 @@ function IslandService:Apply(removedNow: { number }, damagedIdx: { number }, dam
 		local i = grid:split(idx)
 		if i then
 			removedPer[i] = (removedPer[i] or 0) + 1
+			dirty[i] = true
 		end
 	end
 	for i, idx in damagedIdx do
@@ -222,6 +232,9 @@ end
 -- 지금 테마로 섬을 (다시) 만든다
 local function build()
 	local t0 = os.clock()
+	-- 넓은 월드는 테마마다 같은 씨앗 (저장해 둔 칸 번호가 같은 섬을 가리키게)
+	seed = if isWorld and World.PERSIST then (World.SEEDS[theme] or baseSeed) else baseSeed
+	loadedFor = nil
 	grid = WorldGrid.build(WorldGrid.layout(isWorld, seed, diameter), theme)
 	local ms = math.floor((os.clock() - t0) * 1000 + 0.5)
 	checksum = grid:checksum()
@@ -229,6 +242,11 @@ local function build()
 	table.clear(damaged)
 	table.clear(removedPer)
 	table.clear(regenAt)
+	table.clear(dirty)
+	table.clear(freshSum)
+	for i, isl in grid.islands do
+		freshSum[i] = isl.grid:checksum()
+	end
 	local solid = 0
 	for _, isl in grid.islands do
 		solid += isl.solidStart
@@ -253,6 +271,185 @@ local function build()
 	ReplicatedStorage:SetAttribute("CloudSeaY", seaY)
 	ReplicatedStorage:SetAttribute("Floor", math.max(Islands.FLOOR, seaY - Config.Sky.SEA_FLOOR_DEPTH))
 	setupSky()
+end
+
+------------------------------------------------------------------ 월드 유지 (world1-5)
+-- DataStore 문자열은 UTF-8 이어야 해서 칸 번호(u32) 묶음을 base64 로 적는다
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_ENC: { [number]: number } = {}
+local B64_DEC: { [number]: number } = {}
+for k = 1, 64 do
+	local c = string.byte(B64, k)
+	B64_ENC[k - 1] = c
+	B64_DEC[c] = k - 1
+end
+
+local function toBase64(b: buffer): string
+	local n = buffer.len(b)
+	local out = buffer.create(math.ceil(n / 3) * 4)
+	local o = 0
+	for i = 0, n - 1, 3 do
+		local b0 = buffer.readu8(b, i)
+		local b1 = if i + 1 < n then buffer.readu8(b, i + 1) else 0
+		local b2 = if i + 2 < n then buffer.readu8(b, i + 2) else 0
+		local v = b0 * 65536 + b1 * 256 + b2
+		buffer.writeu8(out, o, B64_ENC[v // 262144])
+		buffer.writeu8(out, o + 1, B64_ENC[(v // 4096) % 64])
+		buffer.writeu8(out, o + 2, if i + 1 < n then B64_ENC[(v // 64) % 64] else 61)
+		buffer.writeu8(out, o + 3, if i + 2 < n then B64_ENC[v % 64] else 61)
+		o += 4
+	end
+	return buffer.tostring(out)
+end
+
+local function fromBase64(s: string): buffer
+	local src = buffer.fromstring(s)
+	local n = buffer.len(src)
+	local pad = 0
+	if n >= 1 and buffer.readu8(src, n - 1) == 61 then
+		pad += 1
+	end
+	if n >= 2 and buffer.readu8(src, n - 2) == 61 then
+		pad += 1
+	end
+	local out = buffer.create(math.max(0, n // 4 * 3 - pad))
+	local len = buffer.len(out)
+	local o = 0
+	for i = 0, n - 4, 4 do
+		local v = (B64_DEC[buffer.readu8(src, i)] or 0) * 262144
+			+ (B64_DEC[buffer.readu8(src, i + 1)] or 0) * 4096
+			+ (B64_DEC[buffer.readu8(src, i + 2)] or 0) * 64
+			+ (B64_DEC[buffer.readu8(src, i + 3)] or 0)
+		if o < len then
+			buffer.writeu8(out, o, v // 65536)
+		end
+		if o + 1 < len then
+			buffer.writeu8(out, o + 1, (v // 256) % 256)
+		end
+		if o + 2 < len then
+			buffer.writeu8(out, o + 2, v % 256)
+		end
+		o += 3
+	end
+	return out
+end
+
+local function persistOn(): boolean
+	return isWorld and World.PERSIST and not storeFailed
+end
+
+local function getStore(): DataStore?
+	if store or storeFailed then
+		return store
+	end
+	local ok, s = pcall(function()
+		return DataStoreService:GetDataStore(if RunService:IsStudio() then World.STORE .. "_studio" else World.STORE)
+	end)
+	if ok then
+		store = s
+	else
+		storeFailed = true
+		warn(`[Island] 월드 저장소를 못 열어서 이번 서버는 저장 없이 진행: {s}`)
+	end
+	return store
+end
+
+local function saveKey(i: number): string
+	return `{theme}_{i}`
+end
+
+-- 저장해 둔 사라진 칸을 불러와 섬에서 지운다 (사람이 오기 전, 테마가 정해진 뒤 한 번)
+local function loadSaved()
+	if not persistOn() or loadedFor == theme then
+		return
+	end
+	local ds = getStore()
+	if not ds then
+		return
+	end
+	local t0 = os.clock()
+	local total = 0
+	local okAll = true
+	for i in grid.islands do
+		local ok, data = pcall(function()
+			return (ds :: DataStore):GetAsync(saveKey(i))
+		end)
+		if not ok then
+			okAll = false
+			warn(`[Island] 월드 저장본 읽기 실패 ({saveKey(i)}): {data}`)
+			continue
+		end
+		if type(data) ~= "table" or type(data.b) ~= "string" then
+			continue
+		end
+		if data.cs ~= freshSum[i] then
+			print(`[Island] {saveKey(i)} 저장본은 예전 섬 모양이라 버리고 처음 모습으로`)
+			dirty[i] = true -- 다음 저장 때 새 모습 기준으로 덮어씀
+			continue
+		end
+		local b = fromBase64(data.b)
+		local isl = grid.islands[i]
+		local cells = isl.grid.W * isl.grid.H * isl.grid.D
+		for k = 0, buffer.len(b) - 4, 4 do
+			local li = buffer.readu32(b, k)
+			if li < cells then
+				local idx = grid:globalIdx(i, li)
+				if grid:getIdx(idx) ~= 0 then
+					grid:setIdx(idx, 0)
+					table.insert(removed, idx)
+					removedPer[i] = (removedPer[i] or 0) + 1
+					total += 1
+				end
+			end
+		end
+	end
+	if okAll then
+		loadedFor = theme
+	end
+	print(`[Island] 월드 저장본 불러옴: 사라진 칸 {total}개 ({math.floor((os.clock() - t0) * 1000 + 0.5)}ms){if okAll then "" else " · 일부 실패라 이번 서버는 저장 안 함"}`)
+end
+
+-- 바뀐 섬만 저장 (all 이면 바뀐 게 없어도 모두)
+local function saveWorld(all: boolean?)
+	if not persistOn() or loadedFor ~= theme then
+		return
+	end
+	local ds = getStore()
+	if not ds then
+		return
+	end
+	local want: { [number]: { number } } = {}
+	for i in grid.islands do
+		if all or dirty[i] then
+			want[i] = {}
+		end
+	end
+	if next(want) == nil then
+		return
+	end
+	for _, idx in removed do
+		local i, li = grid:split(idx)
+		local list = i and want[i]
+		if list then
+			table.insert(list, li)
+		end
+	end
+	for i, list in want do
+		dirty[i] = nil
+		local b = buffer.create(#list * 4)
+		for k, li in list do
+			buffer.writeu32(b, (k - 1) * 4, li)
+		end
+		local value = { v = 1, cs = freshSum[i], n = #list, b = toBase64(b), at = os.time() }
+		local key = saveKey(i)
+		local ok, err = pcall(function()
+			(ds :: DataStore):SetAsync(key, value)
+		end)
+		if not ok then
+			dirty[i] = true -- 다음에 다시
+			warn(`[Island] 월드 저장 실패 ({key}): {err}`)
+		end
+	end
 end
 
 -- 첫 사람이 가져온 테마 (텔레포트 데이터 theme). 첫 섬(초보)은 늘 기본 테마.
@@ -303,6 +500,7 @@ local function decideTheme(player: Player)
 	elseif not ok then
 		warn(`[Island] 섬 테마를 못 읽어서 기본 테마로: {t}`)
 	end
+	pcall(loadSaved) -- 넓은 월드: 지난 서버에서 깨진 블록 이어받기
 	themeReady = true
 	ReplicatedStorage:SetAttribute("IslandReady", true)
 end
@@ -315,6 +513,7 @@ function IslandService:SetWorld(on: boolean)
 	end
 	isWorld = on
 	build()
+	pcall(loadSaved)
 	IslandService.Rebuilt:Fire()
 	Net.event("WorldRebuilt"):FireAllClients()
 end
@@ -341,6 +540,7 @@ local function regenerate(i: number)
 		end
 	end
 	removedPer[i] = 0
+	dirty[i] = true
 	IslandService.Regenerated:Fire(i)
 	Net.event("IslandRegen"):FireAllClients("done", i)
 	Net.event("Notify"):FireAllClients(`{islandName(i)}이 다시 채워졌어요`)
@@ -399,7 +599,7 @@ end
 
 function IslandService:Init(services)
 	DataService = services.DataService
-	seed = if Islands.FIXED_SEED ~= 0 then Islands.FIXED_SEED else Random.new():NextInteger(1, 2 ^ 30)
+	baseSeed = if Islands.FIXED_SEED ~= 0 then Islands.FIXED_SEED else Random.new():NextInteger(1, 2 ^ 30)
 	clearDefaults()
 	build() -- 기본 테마로 먼저 (첫 사람이 오면 테마에 맞게 다시)
 end
@@ -457,6 +657,18 @@ function IslandService:Start()
 			task.wait(World.REGEN_CHECK)
 			regenTick()
 		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(World.SAVE_EVERY)
+			local ok, err = pcall(saveWorld)
+			if not ok then
+				warn(`[Island] 월드 저장 오류: {err}`)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		pcall(saveWorld)
 	end)
 end
 

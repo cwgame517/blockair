@@ -19,7 +19,7 @@ local WorldGrid = {}
 WorldGrid.__index = WorldGrid
 
 -- 섬 하나의 배치: 지름(칸)·씨앗·가운데 위치(월드 가운데에서 칸 수, 16 의 배수)
-export type Spot = { diameter: number, seed: number, cx: number, cz: number }
+export type Spot = { diameter: number, seed: number, cx: number, cz: number, outer: boolean? }
 
 export type Island = {
 	grid: IslandGrid.Grid,
@@ -56,13 +56,23 @@ local function countSolid(g: IslandGrid.Grid): number
 	return n
 end
 
+-- 바깥 섬은 랜드마크 없이 큰 나무 여러 그루 (world1-5, 사용자: 섬 5개가 다 똑같은 큰나무라 재미없음)
+function WorldGrid.options(s: Spot): IslandGenerator.Options?
+	if not s.outer then
+		return nil
+	end
+	local n = Config.World.OUTER_BIG_TREES
+	local count = n[1] + (s.seed % (n[2] - n[1] + 1)) -- 씨앗으로 정함 (서버·클라이언트 같게)
+	return { noLandmark = true, bigTrees = count }
+end
+
 -- 배치 목록으로 월드를 만든다 (서버·클라이언트가 똑같이 만듦)
 function WorldGrid.build(spots: { Spot }, theme: string?): World
 	local grids: { IslandGrid.Grid } = {}
 	local half = 0
 	local H = 1
 	for i, s in spots do
-		local g = IslandGenerator.generate(s.diameter, s.seed, theme)
+		local g = IslandGenerator.generate(s.diameter, s.seed, theme, WorldGrid.options(s))
 		grids[i] = g
 		half = math.max(half, math.abs(s.cx) + g.W / 2, math.abs(s.cz) + g.D / 2)
 		H = math.max(H, g.H)
@@ -211,7 +221,7 @@ end
 function WorldGrid.regenerate(self: World, i: number, theme: string?)
 	local isl = self.islands[i]
 	local s = isl.spot
-	local fresh = IslandGenerator.generate(s.diameter, s.seed, theme)
+	local fresh = IslandGenerator.generate(s.diameter, s.seed, theme, WorldGrid.options(s))
 	buffer.copy(isl.grid.data, 0, fresh.data, 0, buffer.len(fresh.data))
 end
 
@@ -242,6 +252,7 @@ function WorldGrid.layout(world: boolean, seed: number, singleDiameter: number):
 			seed = (seed + (i - 1) * 7919) % 1073741823 + 1,
 			cx = at[1] * step,
 			cz = at[2] * step,
+			outer = i > 1, -- 가운데 섬(1번)만 테마 랜드마크
 		})
 	end
 	return spots

@@ -67,4 +67,25 @@ return {
 
 	-- 구름: 넓어진 만큼 뭉게구름 무더기를 늘린다 (최대)
 	SEA_CLUSTERS_MAX = 220,
+
+	-- 바깥 섬 4개 (world1-5): 랜드마크 대신 큰 나무 몇 그루 (가운데 섬만 테마 랜드마크)
+	OUTER_BIG_TREES = { 4, 7 },
+
+	-- 월드 유지 (world1-5): 사람이 다 나가 서버가 닫혀도 깨진 블록을 기억했다가 다음 서버가 그대로 이어받는다.
+	-- 씨앗은 테마마다 고정(SEEDS, 바꾸면 그 월드가 처음 모습으로). 저장은 섬마다 DataStore 키 하나.
+	-- 섬 코드(만드는 법)가 바뀌어 섬 모양이 달라지면 저장해 둔 것은 버리고 처음 모습으로 시작한다.
+	PERSIST = true,
+	STORE = "WorldState_v1", -- Studio 는 뒤에 _studio
+	SEEDS = { meadow = 517001, snow = 517002, palace = 517003, volcano = 517004 },
+	SAVE_EVERY = 60, -- 바뀐 섬만 이 간격(초)마다 저장 + 서버가 닫힐 때
+
+	-- 몹 다시 나오기 (world1-5, 늘 열린 월드라 계속 나와야 함). 섬 하나에서는 예전 값(Config.Mobs)
+	MOB_DRONE_RESPAWN = 25, -- 드론 격추 뒤 다음 드론까지 (초, 섬 하나: 90)
+	MOB_DRONE_GAP = 10, -- 드론 여러 마리가 나오는 간격 (초, 섬 하나: 45)
+	MOB_DRONE_FIRST = 10, -- 서버 시작 뒤 첫 드론 (초)
+	MOB_DRONES_MIN = 5, -- 사람이 적어도 이만큼은 날아다님 (사람 수 × MOB_DRONES_PER_PLAYER 와 큰 쪽, 밀도 상한)
+	MOB_DRONES_PER_PLAYER = 2,
+	MOB_TURRET_RESPAWN = 20, -- 터렛이 처음 수보다 적으면 이 간격(초)마다 하나씩 다시 세움
+	MOB_THIEF_RESPAWN = 45, -- 광석 도둑 (섬마다 하나 정도까지)
+	MOB_SHIELD_RESPAWN = 60, -- 보호막 드론 (섬 2개마다 하나 정도까지)
 }

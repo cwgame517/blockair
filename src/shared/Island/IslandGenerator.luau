@@ -22,16 +22,26 @@ local function idOf(key: string): number
 	return info.id
 end
 
+-- 넓은 월드 바깥 섬 (world1-5): 랜드마크 대신 "비교적 큰 나무" 여러 그루
+export type Options = { noLandmark: boolean?, bigTrees: number? }
+
+local BIG_TREE_MAX_H = 20 -- 큰 나무 꼭대기까지 표면에서 칸 (섬 공간 높이 계산용)
+
 -- theme: Config.Themes 의 key (없으면 기본 테마). 땅 층·광맥·나무·언덕·랜드마크가 테마마다 다르다
-function IslandGenerator.generate(diameter: number, seed: number, theme: string?): IslandGrid.Grid
+function IslandGenerator.generate(diameter: number, seed: number, theme: string?, opts: Options?): IslandGrid.Grid
 	local T = Config.Themes.get(theme)
 	local chunk = Islands.CHUNK
 	local W = math.ceil(diameter / chunk) * chunk
 	local D = W
 	local H = Islands.HEIGHT
-	local lm = Landmark.current(seed, theme)
+	local lm = if opts and opts.noLandmark then nil else Landmark.current(seed, theme)
 	if lm then
 		H = math.max(H, Landmark.neededHeight(lm, T.hill)) -- 키 큰 건축물이 들어가도록 섬 공간을 높인다
+	end
+	local bigTrees = if opts and opts.bigTrees then opts.bigTrees else 0
+	if bigTrees > 0 then
+		local need = Islands.TOP + T.hill * 2 + 2 + BIG_TREE_MAX_H
+		H = math.max(H, math.ceil(need / chunk) * chunk)
 	end
 	local grid = IslandGrid.new(W, H, D)
 	local rng = Random.new(seed)
@@ -170,6 +180,73 @@ function IslandGenerator.generate(diameter: number, seed: number, theme: string?
 	local MARGIN = 2
 	local woodId, leafId = idOf("wood"), idOf(T.leaf or "tree")
 	local groundId = idOf(T.layers[1].block) -- 나무는 테마 표면 블록 위에만
+
+	-- 5-1) 큰 나무 (바깥 섬): 2×2 원목 기둥 + 둥근 잎 뭉치 + 곁가지 잎. 서로 14칸 넘게 떨어뜨린다
+	local bigSpots: { Vector3 } = {}
+	for _ = 1, bigTrees do
+		for _try = 1, 40 do
+			local col = cols[rng:NextInteger(1, #cols)]
+			if radii[col] > 0.7 then
+				continue
+			end
+			local x, z = col % W, col // W
+			if x + 1 >= W or z + 1 >= D then
+				continue
+			end
+			local far = true
+			for _, b in bigSpots do
+				if math.abs(b.X - x) + math.abs(b.Z - z) < 14 then
+					far = false
+					break
+				end
+			end
+			local top = tops[col]
+			if not far or grid:get(x, top, z) ~= groundId then
+				continue
+			end
+			local trunk = rng:NextInteger(8, 12)
+			local rH = rng:NextInteger(4, 5)
+			local rV = rH - 1
+			if top + trunk + rV + 1 >= H then
+				continue
+			end
+			table.insert(bigSpots, Vector3.new(x, top, z))
+			-- 기둥 (2×2, 바닥이 낮은 칸은 땅까지 메움)
+			for dx = 0, 1 do
+				for dz = 0, 1 do
+					local base = tops[(x + dx) + W * (z + dz)] or top
+					for y = math.min(base, top) + 1, top + trunk do
+						if grid:inside(x + dx, y, z + dz) then
+							grid:set(x + dx, y, z + dz, woodId)
+						end
+					end
+				end
+			end
+			local function blob(cx: number, cy: number, cz: number, rh: number, rv: number)
+				for y = cy - rv, cy + rv do
+					for lx = math.floor(cx - rh), math.ceil(cx + rh) do
+						for lz = math.floor(cz - rh), math.ceil(cz + rh) do
+							local ex, ey, ez = (lx - cx) / rh, (y - cy) / rv, (lz - cz) / rh
+							if ex * ex + ey * ey + ez * ez <= 1 and grid:inside(lx, y, lz) and grid:get(lx, y, lz) == 0 then
+								grid:set(lx, y, lz, leafId)
+							end
+						end
+					end
+				end
+			end
+			local cx, cz = x + 0.5, z + 0.5
+			local cy = top + trunk
+			blob(cx, cy, cz, rH, rV)
+			-- 곁가지 잎 뭉치 2~3개 (나무마다 모양이 조금씩 다르게)
+			for _ = 1, rng:NextInteger(2, 3) do
+				local a = rng:NextNumber(0, math.pi * 2)
+				local d = rH * 0.8
+				blob(cx + math.cos(a) * d, cy - rng:NextInteger(1, 2), cz + math.sin(a) * d, rH * 0.6, rV * 0.7)
+			end
+			break
+		end
+	end
+
 	local trees = math.floor((T.trees or 0) * scale + 0.5)
 	for _ = 1, trees do
 		for _try = 1, 20 do
@@ -188,7 +265,7 @@ function IslandGenerator.generate(diameter: number, seed: number, theme: string?
 				continue
 			end
 			local top = tops[col]
-			if grid:get(x, top, z) ~= groundId or top + 7 >= H then
+			if grid:get(x, top, z) ~= groundId or top + 7 >= H or grid:get(x, top + 1, z) ~= 0 then
 				continue
 			end
 			local trunk = rng:NextInteger(3, 5)
