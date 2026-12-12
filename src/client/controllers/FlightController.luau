@@ -11,9 +11,11 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local FlightModel = require(ReplicatedStorage.Shared.FlightModel)
 local Combat = require(ReplicatedStorage.Shared.Combat)
 local FlightHUD = require(script.Parent.Parent.ui.FlightHUD)
+local Reveal = require(script.Parent.Parent.util.Reveal)
 
 local Flight = Config.Flight
 local Fuel = Config.Fuel
+local Onboard = Config.Onboard
 local player = Players.LocalPlayer
 
 local FlightController = {}
@@ -73,6 +75,9 @@ end
 
 -- 타기/내리기 버튼·F 키
 function FlightController:RequestToggle()
+	if session and Reveal.Active() then
+		return -- onboard1: 첫 비행 안내 중엔 내리기 없음
+	end
 	if requestPending then
 		return
 	end
@@ -243,6 +248,11 @@ local function start(plane: Model)
 		stats.minSpeed = plane:GetAttribute("MinSpeed") :: number? or stats.minSpeed
 		-- 오토 봇이 켜져 있으면 사람 입력 대신 봇의 명령 (테스트용)
 		local cmd = (AutoBotController and AutoBotController:GetCommand(dt, state, root)) or InputController:GetCommand(dt, state.hover, FlightModel.turnMul(state, stats))
+		-- onboard1: 첫 비행 안내 중에는 속도 막대가 숨겨져 있고 아주 느린 속도로 고정 (PC Shift/Ctrl 도)
+		if not Reveal.Shows("throttle") then
+			cmd.throttleSet = Onboard.THROTTLE
+			cmd.throttleAxis = 0
+		end
 		local orientation, velocity
 		if inHangarZone(root.Position) then
 			if dockArmed and not docked then
@@ -412,7 +422,7 @@ local function start(plane: Model)
 		end
 		local aim = FlightModel.aimDirection(state)
 		local range = stats.maxSpeed - stats.minSpeed
-		local ratio = if range > 0 then (state.speed - stats.minSpeed) / range else 0
+		local ratio = if range > 0 then math.clamp((state.speed - stats.minSpeed) / range, 0, 1) else 0 -- onboard1: 느린 칸은 최저 속도 아래
 		-- 화면 표시도 같은 타이밍에 갱신
 		local camera = workspace.CurrentCamera
 		local function toScreen(dir: Vector3): Vector2?

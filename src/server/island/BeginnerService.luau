@@ -31,6 +31,7 @@ local ProgressService: any
 local ExpeditionService: any
 local TutorialService: any
 local FunnelService: any
+local OnboardService: any
 
 type State = {
 	goal: number, -- 지금 목표 번호 (GOALS 를 넘으면 끝)
@@ -150,7 +151,7 @@ local function setupGoal(player: Player, s: State)
 	if not g then
 		return
 	end
-	if (g.kind == "hover" or g.kind == "mine") and not s.beacon then
+	if g.kind == "hover" and not s.beacon then -- onboard1: 캐기는 어디서든 (폭탄이 앞으로 날아가 빛기둥 위에 멈출 필요 없음)
 		s.beacon = groundSpot(angleOf(player), 0.35)
 	end
 	if g.kind == "drone" and not (s.turret and s.turret.Parent) then
@@ -188,6 +189,9 @@ local function finish(player: Player, s: State)
 			TutorialService:Set(player, Config.Tutorial.DONE) -- 예전 섬 안내(캐기·맡기기)도 끝난 것으로
 		end
 	end
+	if OnboardService then
+		OnboardService:Set(player, Config.Onboard.DONE) -- 첫 비행 안내 끝: 모든 화면이 돌아옴
+	end
 	if allDone() then
 		MobService:SetCalm(false) -- 이제 드론·도둑이 나온다 (약하게, 보스 없음)
 	end
@@ -210,6 +214,9 @@ local function advance(player: Player, s: State)
 	FunnelService:BeginnerGoal(player, s.goal, #GOALS)
 	if g.kind == "mine" then
 		s.beacon = nil
+		if OnboardService then
+			OnboardService:Set(player, Config.Onboard.DEPOSIT)
+		end
 	end
 	s.goal += 1
 	if s.goal > #GOALS then
@@ -240,8 +247,12 @@ local function startFor(player: Player, startGoal: number?)
 	if not on or not player.Parent or not data then
 		return
 	end
+	local onboarding = OnboardService and OnboardService:IsActive(player)
+	if onboarding and OnboardService:Get(player) < Config.Onboard.MINE then
+		OnboardService:Set(player, Config.Onboard.MINE) -- 첫 섬 도착: 폭탄 버튼 등장
+	end
 	local first = startGoal or ((data.beginner or 0) + 1)
-	if not startGoal and data.level > B.MAX_LEVEL then
+	if not startGoal and data.level > B.MAX_LEVEL and not onboarding then
 		first = #GOALS + 1 -- 따라온 친구(레벨 3 이상)는 목표 없이 함께 놀기
 	end
 	first = math.clamp(first, 1, #GOALS + 1)
@@ -495,6 +506,7 @@ function BeginnerService:Init(services)
 	ExpeditionService = services.ExpeditionService
 	TutorialService = services.TutorialService
 	FunnelService = services.FunnelService
+	OnboardService = services.OnboardService
 end
 
 function BeginnerService:Start()
@@ -531,7 +543,8 @@ function BeginnerService:Start()
 			return
 		end
 		if key == "mined" then
-			addProgress(player, "mine", n)
+			FunnelService:Step(player, Config.Funnel.FIRST_BLOCK)
+			addProgress(player, "mine", 1) -- onboard1: 블록을 얻은 폭탄 하나 = 1
 		elseif key == "deposited" then
 			addProgress(player, "deposit", 1)
 		end

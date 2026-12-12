@@ -35,6 +35,7 @@ local MatchService = {}
 local TravelService: any
 local DataService: any
 local RoomService: any
+local OnboardService: any
 local last: { [Player]: number } = {}
 local queue: { Player } = {}
 local queuedAt: { [Player]: number } = {}
@@ -475,7 +476,11 @@ local function onSortie(player: Player, mode: any, theme: any)
 		if not data then
 			return
 		end
-		if Bg.needs(data.level, data.beginner) then
+		local onboarding = OnboardService and OnboardService:IsActive(player) -- onboard1: 첫 비행 안내 중이면 늘 첫 섬
+		if onboarding and OnboardService:Get(player) < Config.Onboard.TO_ISLAND then
+			return -- 아직 허브 하늘 안내 중 (버튼이 안 보이는 단계)
+		end
+		if onboarding or Bg.needs(data.level, data.beginner) then
 			sendBeginner(player)
 		else
 			local t = checkTheme(player, data, theme)
@@ -508,6 +513,7 @@ function MatchService:Init(services)
 	TravelService = services.TravelService
 	DataService = services.DataService
 	RoomService = services.RoomService
+	OnboardService = services.OnboardService
 end
 
 function MatchService:Start()

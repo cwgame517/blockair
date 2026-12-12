@@ -39,6 +39,7 @@
 --   ── 에디터·허브 묶음 ──
 --   /like         (허브) 내 비행기에 좋아요 하나 (이름표 ❤·코인 시험. 10개면 ⭐)
 --   ── 소프트 런칭 ──
+--   /onboard      (onboard1) 첫 비행 안내를 처음부터 (허브 하늘에서 시작). /onboard N = N단계부터, /onboard 0 = 끝
 --   /funnel       유저 측정 퍼널에서 지금 몇 단계인지 출력. /funnel 0 = 처음 온 사람처럼 다시 세기
 --                 (Studio 는 분석으로 보내지 않고 출력 창에 [Funnel] 줄만 찍는다)
 --   ── 에디터 새 구조 ──
@@ -90,6 +91,7 @@ local PerfService
 local ExpeditionService
 local BeginnerService
 local FunnelService
+local OnboardService
 local DonationService
 local MissionService
 local SettingsService: any
@@ -363,6 +365,11 @@ local function onChat(player: Player, message: string)
 		end
 	elseif cmd == "funnel" then
 		FunnelService:Dev(player, arg ~= "" and n <= 0)
+	elseif cmd == "onboard" then
+		-- onboard1: /onboard = 처음 온 사람처럼 첫 비행 안내 처음부터 (레벨 1·XP 0), /onboard N = N단계부터, /onboard 0 = 안내 끝
+		local stage = if arg == "" then Config.Onboard.MOVE else n
+		OnboardService:Force(player, stage)
+		print(`[Dev] 첫 비행 안내 단계 {if stage <= 0 then "끝" else tostring(stage)} (1 움직이기 · 2 고리 · 3 드론1 · 4 드론2 · 5 첫 섬 버튼 · 6 캐기 · 7 맡기기)`)
 	elseif cmd == "beginner" then
 		if not BeginnerService then
 			print("[Dev] /beginner 는 원정 섬에서만 됩니다")
@@ -507,6 +514,7 @@ function DevService:Init(services)
 	ExpeditionService = services.ExpeditionService -- 섬에만 있음
 	BeginnerService = services.BeginnerService -- 섬에만 있음
 	FunnelService = services.FunnelService
+	OnboardService = services.OnboardService
 	DonationService = services.DonationService -- 허브에만 있음
 	HallService = services.HallService -- 허브에만 있음
 	HubAiService = services.HubAiService -- 허브에만 있음

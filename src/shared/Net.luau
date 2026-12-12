@@ -37,6 +37,7 @@ local EVENTS = {
 	"Boss", -- 서버 → 모두 (섬): 보스 소식 ("appear" | "dead", 이름)
 	"FuelCrystal", -- 서버 → 먹은 사람 (섬): 연료 결정을 먹음 (위치, 채운 양 0~1)
 	"Tutorial", -- 클라 → 서버: 안내 단계를 마침 (다음 단계 번호)
+	"Onboard", -- 첫 비행 안내 (onboard1). 클라 → 서버: "ready" | "moved". 서버 → 클라: ("stage", 단계, XP) | ("rings", {CFrame}, 통과 수) | ("drones", {Model}) | ("progress", 지금, 필요)
 	"ControlHints", -- 클라 → 서버: 첫 출격 조작 안내 중 해 본 것 (비트: 1 방향, 2 속도, 4 공격·폭탄) | 서버 → 클라: Studio /hints 로 되돌림
 	"PerfToggle", -- 서버 → 클라: 성능 표시 켜기/끄기 (Studio /perf)
 	"AutoBot", -- 서버 → 클라: 오토 봇 켜기(true)/끄기(false)/바꾸기(nil) (Studio /autobot)

@@ -174,6 +174,9 @@ function TutorialController:BindStartScreen(screen: any, theHud: any)
 	startScreen = screen
 	local player = Players.LocalPlayer
 	local function check()
+		if not Config.Art.START_SCREEN then
+			return -- onboard1: 시작 화면 없이 바로
+		end
 		if player:GetAttribute("FreshJoin") == true and not screen.IsShown() then
 			theHud.Hide()
 			screen.Show(level)

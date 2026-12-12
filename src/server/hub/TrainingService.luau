@@ -34,6 +34,8 @@ type Drone = {
 	damagers: { [Player]: number },
 	humanHitAt: number,
 	dead: boolean,
+	owner: Player?, -- onboard1: 첫 비행 안내용 내 드론 (주인만 맞힘, XP·다시 나오기 없음)
+	follow: (() -> Vector3?)?, -- 주인 비행기 앞 자리 (매번 다시 계산)
 }
 
 local PlaneService: any
@@ -138,7 +140,7 @@ local function buildModel(kind: string, def: any, at: Vector3): (Model, BasePart
 	label.TextScaled = true
 	label.TextColor3 = Color3.fromRGB(255, 255, 255)
 	label.TextStrokeTransparency = 0.3
-	label.Text = `{def.name} +{def.xp}XP`
+	label.Text = if (def.xp or 0) > 0 then `{def.name} +{def.xp}XP` else def.name
 	label.Parent = tag
 	local back = Instance.new("Frame")
 	back.Size = UDim2.new(1, 0, 0, 6)
@@ -234,8 +236,10 @@ local function kill(d: Drone)
 			table.insert(list, p)
 		end
 	end
-	for _, p in list do
-		giveXp(p, d.def)
+	if not d.owner then
+		for _, p in list do
+			giveXp(p, d.def)
+		end
 	end
 	TrainingService.Killed:Fire(d.model, d.kind, list)
 	-- 펑! 색종이
@@ -267,6 +271,9 @@ local function kill(d: Drone)
 	pe:Emit(math.floor(20 + d.def.radius * 5))
 	Debris:AddItem(pop, 2)
 	d.model:Destroy()
+	if d.owner then
+		return
+	end
 	task.delay(d.def.respawn, function()
 		if enabled then
 			spawnDrone(d.kind)
@@ -291,7 +298,36 @@ local function nearestPlane(pos: Vector3, range: number): Vector3?
 	return best
 end
 
+-- 첫 비행 안내 드론: 주인 비행기 앞 자리에 붙어 다니며 주인을 쳐다본다 (맞으면 살짝 피했다가 돌아옴)
+local function updateFollow(d: Drone, now: number, dt: number)
+	local goal = d.follow and d.follow()
+	if goal then
+		local k = math.min(1, dt * Config.Onboard.DRONE_FOLLOW)
+		d.pos = d.pos:Lerp(goal, k)
+	end
+	if now < d.dodgeUntil then
+		d.pos += d.dodgeDir * 8 * dt
+	end
+	local owner = d.owner
+	local plane = owner and PlaneService:Get(owner)
+	local root = plane and plane.PrimaryPart
+	if root then
+		local want = root.Position - d.pos
+		if want.Magnitude > 0.1 then
+			d.look = d.look:Lerp(want.Unit, math.min(1, dt * 6))
+		end
+	end
+	local bob = math.sin(now * 2.2 + d.phase) * 1.5
+	local tilt = math.sin(now * 1.6 + d.phase) * math.rad(10)
+	local p = d.pos + Vector3.new(0, bob, 0)
+	d.root.CFrame = CFrame.lookAt(p, p + (if d.look.Magnitude > 0.1 then d.look.Unit else Vector3.new(0, 0, -1))) * CFrame.Angles(0, 0, tilt)
+end
+
 local function update(d: Drone, now: number, dt: number)
+	if d.follow then
+		updateFollow(d, now, dt)
+		return
+	end
 	local speed = d.def.speed
 	local goal = d.goal
 	local near = nearestPlane(d.pos, T.LOOK_RANGE)
@@ -358,6 +394,9 @@ function TrainingService:Damage(model: Model, amount: number, player: Player?, p
 	if not d or d.dead or amount <= 0 then
 		return
 	end
+	if d.owner and player ~= d.owner then
+		return -- 첫 비행 안내 드론은 주인만 맞힌다 (AI 비행사·다른 사람은 못 뺏음)
+	end
 	local now = os.clock()
 	d.hp -= amount
 	if player then
@@ -388,7 +427,7 @@ function TrainingService:AiTarget(origin: Vector3, nose: Vector3, range: number,
 	local bestD = range
 	local cosCone = math.cos(math.rad(cone))
 	for _, d in drones do
-		if d.dead or now - d.humanHitAt < T.AI_YIELD then
+		if d.dead or d.owner or now - d.humanHitAt < T.AI_YIELD then
 			continue
 		end
 		local to = d.pos - origin
@@ -398,6 +437,44 @@ function TrainingService:AiTarget(origin: Vector3, nose: Vector3, range: number,
 		end
 	end
 	return best
+end
+
+-- 첫 비행 안내 (onboard1): 주인만 맞히는 드론. follow() 가 돌려주는 자리에 붙어 다닌다. 격추되면 Killed(model, "onboard", {주인})
+function TrainingService:SpawnPersonal(owner: Player, hp: number, at: Vector3, follow: () -> Vector3?): Model
+	local base = T.KINDS.chick
+	local def = table.clone(base)
+	def.name = Config.Onboard.DRONE_NAME
+	def.hp = hp
+	def.xp = 0
+	def.radius = 4.5
+	local model, root, bar = buildModel("onboard", def, at)
+	model:SetAttribute("OwnerId", owner.UserId)
+	model:SetAttribute("Practice", true)
+	local d: Drone = {
+		kind = "onboard", def = def, model = model, root = root, bar = bar, hp = hp,
+		pos = at, goal = at, look = Vector3.new(0, 0, -1), phase = rng:NextNumber() * 6,
+		dodgeUntil = 0, dodgeDir = Vector3.zero, damagers = {}, humanHitAt = -100, dead = false,
+		owner = owner, follow = follow,
+	}
+	model.Parent = folder
+	table.insert(drones, d)
+	byModel[model] = d
+	return model
+end
+
+-- 내 첫 비행 안내 드론 모두 치우기
+function TrainingService:RemovePersonal(owner: Player)
+	for _, d in table.clone(drones) do
+		if d.owner == owner then
+			d.dead = true
+			byModel[d.model] = nil
+			local i = table.find(drones, d)
+			if i then
+				table.remove(drones, i)
+			end
+			d.model:Destroy()
+		end
+	end
 end
 
 function TrainingService:PositionOf(model: Model): Vector3?
@@ -432,7 +509,9 @@ end
 function TrainingService:Fill()
 	local count: { [string]: number } = {}
 	for _, d in drones do
-		count[d.kind] = (count[d.kind] or 0) + 1
+		if not d.owner then
+			count[d.kind] = (count[d.kind] or 0) + 1
+		end
 	end
 	for _, kind in T.ORDER do
 		for _ = (count[kind] or 0) + 1, T.KINDS[kind].count do
@@ -524,6 +603,7 @@ function TrainingService:Start()
 	TrainingService:Fill()
 	Players.PlayerRemoving:Connect(function(player)
 		hourXp[player] = nil
+		TrainingService:RemovePersonal(player)
 		for _, d in drones do
 			d.damagers[player] = nil
 		end
