@@ -48,8 +48,8 @@ local function render()
 		local sw = Instance.new("Frame")
 		sw.Size = UDim2.fromOffset(26, 26)
 		sw.Position = UDim2.new(0.5, -13, 0, 5)
-		sw.BackgroundColor3 = if info then info.color else Color3.new(1, 1, 1)
 		sw.Parent = b
+		Widgets.blockSwatch(sw, info)
 		Widgets.corner(sw, 5)
 		local n = Widgets.label(b, name, UDim2.new(1, -4, 0, 14), UDim2.fromOffset(2, 33), 11)
 		n.TextXAlignment = Enum.TextXAlignment.Center

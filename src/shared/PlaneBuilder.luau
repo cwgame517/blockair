@@ -32,7 +32,7 @@ local PlaneBuilder = {}
 -- shape: 틀에 정해진 칸 모양 "모양:회전" (없으면 사각형). mirror: 왼쪽 거울 칸인지
 export type Placed = { key: string, part: string, pos: Vector3, count: number, shape: string?, mirror: boolean }
 
-local BLOCK_TINT = 0.15 -- 부위 색에 블록 고유색을 섞는 비율 (좋은 블록이 눈에 보이게). color1: 0.3 → 0.15, 1티어(원목 등 기본 블록)는 안 섞음
+local BLOCK_TINT = 0.15 -- 부위 색에 블록 고유색을 섞는 비율 (좋은 블록이 눈에 보이게). color1: 0.3 → 0.15 (구리 이하만)
 
 local function vec(c: { number }): Vector3
 	return Vector3.new(c[1], c[2], c[3])
@@ -293,7 +293,9 @@ end
 -- 블록 하나의 겉모습: 부위 색에 블록 고유색을 조금 섞고, 재질은 블록 것
 function PlaneBuilder.blockLook(block: any, partHex: string): (Color3, Enum.Material)
 	local look = Looks.byKey[block.key] or Looks.byFamily[block.family] or Looks.DEFAULT
-	local tint = if (block.tier or 1) <= 1 then 0 else BLOCK_TINT -- 기본 블록이 칠한 색을 탁하게 만들지 않게
+	-- 기본 블록(1티어)·흰 금속(철 이상, 5티어+)은 섞지 않음: 칠한 색이 그대로 나오게, 금속은 재질 무늬로 구분
+	local tier = block.tier or 1
+	local tint = if tier <= 1 or tier >= 5 then 0 else BLOCK_TINT
 	local color = Color3.fromHex(partHex):Lerp(look.color, tint)
 	return color, look.material
 end

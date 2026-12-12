@@ -15,6 +15,8 @@ export type Info = {
 	material: Enum.Material,
 	coins: number?,
 	fuel: number?,
+	mark: string?, -- color1: 흰 금속 블록의 UI 무늬 기호 (BlockLooks)
+	accent: Color3?,
 }
 
 local Looks = Config.BlockLooks
@@ -29,7 +31,7 @@ end
 
 for _, b in Config.Blocks.list do
 	local look = Looks.byKey[b.key] or Looks.byFamily[b.family] or Looks.DEFAULT
-	add({ id = b.id, key = b.key, name = b.name, kind = "body", minePower = b.minePower, color = look.color, material = look.material })
+	add({ id = b.id, key = b.key, name = b.name, kind = "body", minePower = b.minePower, color = look.color, material = look.material, mark = (look :: any).mark, accent = (look :: any).accent })
 end
 for _, b in Config.MapBlocks.fuel do
 	local look = Looks.byKey[b.key] or Looks.DEFAULT

@@ -41,6 +41,30 @@ function Widgets.stroke(parent: Instance, color: Color3?, thickness: number?, tr
 	return s
 end
 
+-- color1: 블록 색 네모. 흰 금속(철 이상)은 색이 같아서 무늬 기호 + 테두리 색으로 구분
+function Widgets.blockSwatch(sw: GuiObject, info: any, fallback: Color3?)
+	sw.BackgroundColor3 = if info then info.color else (fallback or Color3.new(1, 1, 1))
+	if not (info and info.mark) then
+		return
+	end
+	local accent: Color3 = info.accent or Color3.fromRGB(120, 130, 150)
+	local m = Instance.new("TextLabel")
+	m.Name = "Mark"
+	m.BackgroundTransparency = 1
+	m.Size = UDim2.fromScale(1, 1)
+	m.Font = Enum.Font.GothamBold
+	m.TextScaled = true
+	m.Text = info.mark
+	m.TextColor3 = accent
+	m.ZIndex = sw.ZIndex + 1
+	m.Parent = sw
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0.12, 0)
+	pad.PaddingBottom = UDim.new(0.12, 0)
+	pad.Parent = m
+	Widgets.stroke(sw, accent, 2, 0)
+end
+
 local function gradient(parent: Instance, top: number, bottom: number)
 	local g = Instance.new("UIGradient")
 	g.Rotation = 90
