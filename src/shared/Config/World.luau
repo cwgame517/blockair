@@ -32,6 +32,37 @@ return {
 	DRAW_FAR = 2300,
 	DRAW_NEAR = 2000, -- 숨겨 둔 섬은 이보다 가까워지면 다시 보임 (깜빡임 방지)
 
+	-- AI 비행사 (3단계): 사람이 적을 때 하늘을 채운다. 사람 + AI 가 AI_WANT_TOTAL 쯤 되게 (0~AI_MAX).
+	-- 허브 AI 비행사(HubLife.AI)와 같은 방식: 서버가 길(점들)·빠르기·출발 시각만 적고, 화면이 같은 길로 그린다.
+	-- 이름표에 (AI), 플레이어 목록·서버 인원에 안 들어감. 맞지 않는다.
+	AI_WANT_TOTAL = 10,
+	AI_MAX = 6,
+	AI_CHECK_EVERY = 15,
+	AI_LIFE = { 180, 360 }, -- 한 비행사가 머무는 시간 (초)
+	AI_SPEED = { 55, 80 },
+	AI_TRAVEL_CHANCE = 0.4, -- 섬 두 개를 오가는 길일 확률 (나머지는 섬 하나 위를 돌며 캐기)
+	AI_CLEARANCE = 16, -- 길이 땅에서 이만큼은 떨어지게 (스터드)
+	AI_BOMB_EVERY = { 2.5, 4.5 }, -- 섬 위를 지날 때 채굴 폭탄 간격 (초)
+	AI_SHOT_EVERY = 0.35, -- 몹 쏘기 간격 (초)
+	AI_SHOT_DAMAGE = 14, -- 한 발 피해 (사람보다 약하게. 몹을 대신 다 잡아 버리지 않게)
+	AI_SHOT_RANGE = 170,
+	AI_SHOT_CONE = 35, -- 기수 앞 이 각도 안 (도)
+	AI_WEAPONS = { "laser", "cannon", "missile" },
+
+	-- 가운데 섬은 몹이 더 세다 (단계 +CENTER_STAGE). 바깥 섬 → 가운데 섬으로 가는 진행감
+	CENTER_STAGE = 2,
+	-- 보스(섬 수호자): 가운데 섬. 공동 목표를 이룰 때마다 + 마지막으로 나온 뒤 Mobs.BOSS_TIME 이 지나면 다시
+
+	-- 입장 (허브): 늘 열려 있는 월드 하나. 다 차면 대기표
+	MAX_PLAYERS = 30, -- 정원 (원정섬 플레이스 최대 방문자도 30 으로)
+	OPEN_THEMES = { "meadow" }, -- 지금 열린 테마 월드 (유저가 늘면 하나씩 추가: "snow", "palace", "volcano")
+	MAP = "Worlds_v1", -- MemoryStore: 테마 → { code, players }
+	QUEUE = "WorldQueue_v1", -- MemoryStore: 대기표 (시각_UserId → 테마)
+	TTL = 45, -- 월드 항목 수명 (초). 월드 서버가 REFRESH 마다 다시 적음
+	REFRESH = 5,
+	QUEUE_TTL = 30, -- 대기표 수명 (초). 기다리는 허브가 POLL 마다 다시 적음 (허브를 나가면 저절로 사라짐)
+	POLL = 3, -- 대기 중 자리 확인 간격 (초)
+
 	-- 구름: 넓어진 만큼 뭉게구름 무더기를 늘린다 (최대)
 	SEA_CLUSTERS_MAX = 220,
 }

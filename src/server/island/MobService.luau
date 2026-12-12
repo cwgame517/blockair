@@ -71,6 +71,7 @@ local byModel: { [Model]: Mob } = {}
 local startTime = 0
 local nextDroneAt = math.huge -- 다음 드론이 나올 수 있는 시각 (한 마리 나올 때마다, 격추될 때마다 늦춰짐)
 local bossSpawned = false
+local lastBossAt = 0 -- 마지막으로 보스가 나온 시각 (넓은 월드에서 되풀이, world1)
 local autoSpawn = true -- false 면 몹이 저절로 나오지 않음 (테스트 명령 /nomob)
 local survival = false -- 서바이벌 모드: 터렛만 (드론·도둑·보호막 드론·보스 없음)
 local beginner = false -- 첫 섬 (fix10): 몹이 약하게 쏘고, 보스 없음
@@ -245,7 +246,12 @@ end
 
 local function spawnMob(kind: string, pos: Vector3, extra: { base: Vector3? }?): Mob
 	local def = Mobs.TYPES[kind]
-	local scale = Mobs.scale(islandStage())
+	local stage = islandStage()
+	-- 넓은 월드 (world1): 가운데 섬은 몹이 더 세다 (바깥 섬 → 가운데 섬 진행감)
+	if IslandService:IsWorld() and not def.isBoss and IslandService:NearestIsland(pos) == IslandService:GetIslands()[1] then
+		stage += Config.World.CENTER_STAGE
+	end
+	local scale = Mobs.scale(stage)
 	local maxHp = if def.isBoss then Mobs.bossHp(math.max(#Players:GetPlayers(), 1)) else def.hp
 	maxHp = math.floor(maxHp * scale)
 	local model, root = buildModel(kind, def)
@@ -885,6 +891,7 @@ function MobService:SpawnBoss(): boolean
 		return false -- 이미 살아 있음 (잡은 뒤에는 테스트로 다시 부를 수 있음)
 	end
 	bossSpawned = true
+	lastBossAt = os.clock()
 	spawnMob("guardian", Vector3.new(0, 90, 0))
 	Net.event("Boss"):FireAllClients("appear", Mobs.TYPES.guardian.name)
 	return true
@@ -1022,7 +1029,13 @@ local function manage(now: number)
 			spawnMob("patrolDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
 		end
 	end
-	if not bossSpawned and not beginner and #Players:GetPlayers() > 0 then
+	if IslandService:IsWorld() then
+		-- 넓은 월드 (world1): 늘 열려 있으니 보스가 되풀이해서 나온다 (마지막으로 나온 뒤 BOSS_TIME 이 지나고 없으면).
+		-- 공동 목표를 이루면 MissionService 가 바로 부른다
+		if #Players:GetPlayers() > 0 and countKind("guardian") == 0 and now - lastBossAt >= Mobs.BOSS_TIME then
+			MobService:SpawnBoss()
+		end
+	elseif not bossSpawned and not beginner and #Players:GetPlayers() > 0 then
 		local elapsed = now - startTime
 		if elapsed >= Mobs.BOSS_TIME or IslandService:GetRemainRatio() <= Mobs.BOSS_REMAIN then
 			MobService:SpawnBoss()
@@ -1046,6 +1059,7 @@ function MobService:Start()
 	folder.Name = "Mobs"
 	folder.Parent = workspace
 	startTime = os.clock()
+	lastBossAt = startTime
 
 	-- 처음 배치: 터렛(밀도만큼), 드론 자리(밀도만큼, 동시엔 인원 수까지), 광석 도둑 2~3, 보호막 드론
 	local n = densityCount()

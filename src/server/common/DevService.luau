@@ -67,6 +67,7 @@
 --   /world        (섬) 섬 5개 넓은 월드로 다시 만들기 (/world 0 = 섬 하나). /survival·/beginner 는 저절로 섬 하나로
 --   /regen 2      (섬) 2번 섬(1 가운데·2 북·3 동·4 남·5 서)을 30초 예고 뒤 다시 채우기. /regen 2 now = 바로
 --   /where        (섬) 지금 내 위치·가장 가까운 섬·화면에 그린 섬 수 출력
+--   /worldai 6    (섬) 넓은 월드 AI 비행사를 6명으로 고정 (/worldai -1 = 사람 수에 따라 자동)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -99,6 +100,7 @@ local OnboardService
 local DonationService
 local MissionService
 local IslandService
+local WorldAiService
 local SettingsService: any
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
@@ -394,6 +396,13 @@ local function onChat(player: Player, message: string)
 			BeginnerService:Begin(goal)
 			print(`[Dev] 첫 섬 시작 (목표 {goal}부터)`)
 		end
+	elseif cmd == "worldai" then
+		if not WorldAiService then
+			print("[Dev] /worldai 는 원정 섬에서만 됩니다")
+			return
+		end
+		WorldAiService:SetCount(if arg ~= "" then n else -1)
+		print(`[Dev] 넓은 월드 AI 비행사 {WorldAiService:Count()}명 (협동 넓은 월드에서만 나옴)`)
 	elseif cmd == "world" or cmd == "regen" or cmd == "where" then
 		if not IslandService then
 			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
@@ -558,6 +567,7 @@ function DevService:Init(services)
 	TrainingService = services.TrainingService -- 허브에만 있음
 	MissionService = services.MissionService -- 섬에만 있음
 	IslandService = services.IslandService -- 섬에만 있음
+	WorldAiService = services.WorldAiService -- 섬에만 있음
 	SettingsService = services.SettingsService
 end
 

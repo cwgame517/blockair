@@ -20,6 +20,7 @@ local EVENTS = {
 	"BombExploded", -- 서버 → 모두: 폭탄이 터짐 (위치, 반지름 스터드)
 	"BlocksChanged", -- 서버 → 모두: 사라진 칸 번호 목록, 금 간 칸 번호·단계 목록
 	"IslandRegen", -- 서버 → 모두 (world1): ("warn", 섬 번호, 초) 다시 채우기 예고 / ("done", 섬 번호) 다시 채움
+	"WorldQueue", -- 서버 → 클라 (허브, world1): ("wait", 내 앞 순서, 정원) 대기표 | ("go") 출발 | ("off") 대기 끝 · 클라 → 서버: ("cancel")
 	"Pile", -- 서버 → 모두 (world1 블록 줍기): ("add", id, 위치, 블록 번호들, 개수, 주인 UserId, 우선권 초, 수명 초) | ("count", id, 개수, 블록 번호들) | ("remove", id)
 	"WorldRebuilt", -- 서버 → 모두 (world1, Studio): 섬 배치가 바뀜 → 섬 정보를 다시 받아 그림
 	"BlockLoot", -- 서버 → 캔 사람: 내가 얻은 블록 { {idx, id, ok} } (ok=false 면 화물칸이 가득 차 사라짐)

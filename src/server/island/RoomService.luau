@@ -24,6 +24,31 @@ local roomCode: string? = nil
 local theme = "meadow"
 local host = "?"
 local closed = false
+-- 넓은 원정 월드 (world1): 허브 WorldEntryService 가 보낸 사람이면 { world = 테마, worldCode = 예약 번호 }.
+-- World.REFRESH 초마다 World.MAP[테마] 에 { code, players, at } 를 적어 허브가 인원을 알게 한다
+local worldTheme: string? = nil
+local worldCode: string? = nil
+local worldMap: MemoryStoreSortedMap? = nil
+
+local function writeWorld()
+	if not worldMap or not worldTheme or not worldCode then
+		return
+	end
+	local n = #Players:GetPlayers()
+	if n == 0 then
+		return -- 비면 곧 서버가 닫힌다. 항목은 TTL 이 지나면 저절로 사라짐
+	end
+	local W = Config.World
+	pcall(function()
+		(worldMap :: MemoryStoreSortedMap):UpdateAsync(worldTheme :: string, function(old: any)
+			-- 다른 월드가 이미 적혀 있고 아직 살아 있으면 덮어쓰지 않는다 (동시에 둘이 열린 드문 경우)
+			if type(old) == "table" and old.code ~= worldCode and os.time() - (tonumber(old.at) or 0) < W.TTL then
+				return nil
+			end
+			return { code = worldCode, players = n, at = os.time() }
+		end, W.TTL)
+	end)
+end
 
 local function readJoin(player: Player)
 	if roomId or RunService:IsStudio() then
@@ -33,6 +58,18 @@ local function readJoin(player: Player)
 		return player:GetJoinData()
 	end)
 	local data = ok and join and join.TeleportData
+	if not worldTheme and type(data) == "table" and type(data.world) == "string" and type(data.worldCode) == "string" then
+		worldTheme = data.world
+		worldCode = data.worldCode
+		local okM, m = pcall(function()
+			return MemoryStoreService:GetSortedMap(Config.World.MAP)
+		end)
+		if okM then
+			worldMap = m
+		end
+		task.spawn(writeWorld)
+		return
+	end
 	if type(data) == "table" and (data.mode == "coop" or data.mode == "survival") and type(data.roomId) == "string" and type(data.roomCode) == "string" then
 		survival = data.mode == "survival"
 		roomId = data.roomId
@@ -125,6 +162,15 @@ function RoomService:Start()
 			task.wait(R.REFRESH)
 			write()
 		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(Config.World.REFRESH)
+			writeWorld()
+		end
+	end)
+	Players.PlayerRemoving:Connect(function()
+		task.defer(writeWorld) -- 자리가 났음을 허브에 빨리
 	end)
 	game:BindToClose(remove)
 end
