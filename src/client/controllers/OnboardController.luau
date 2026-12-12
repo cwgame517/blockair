@@ -60,8 +60,9 @@ local arriveUntil = 0
 local doneUntil = 0
 local goSent = false
 
+-- 진짜 터치 기기인가 (onboard1-2: Studio PC 의 화면 스틱 시험 모드는 PC 로 친다 → 키·마우스 안내)
 local function isTouch(): boolean
-	return InputController and InputController:UsesScreenStick() or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end
 
 ------------------------------------------------------------------ 문 달기 (조종 화면 숨기기)
