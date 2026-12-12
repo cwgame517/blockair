@@ -111,9 +111,27 @@ local function buildOne(index: number, center: Vector3, folder: Instance)
 end
 
 local function build()
+	local old = workspace:FindFirstChild("Hangars")
+	if old then
+		old:Destroy()
+	end
+	table.clear(centers)
+	table.clear(models)
+	table.clear(closed)
 	local folder = Instance.new("Folder")
 	folder.Name = "Hangars"
 	folder.Parent = workspace
+	if IslandService:IsWorld() then
+		-- 넓은 월드 (world1): 가운데 섬과 바깥 섬 사이마다 하나
+		local islands = IslandService:GetIslands()
+		local mid = islands[1].center
+		for i = 2, #islands do
+			local c = mid:Lerp(islands[i].center, Config.World.HANGAR_AT)
+			table.insert(centers, Vector3.new(c.X, Hangars.PAD_Y, c.Z))
+			buildOne(#centers, centers[#centers], folder)
+		end
+		return
+	end
 	-- 섬 가장자리(들쭉날쭉한 만큼 여유) + GAP 만큼 바깥
 	local edge = IslandService:GetDiameter() / 2 * Islands.BLOCK_SIZE * (1 + Islands.EDGE_WOBBLE)
 	local dist = edge + Hangars.GAP
@@ -266,6 +284,7 @@ end
 
 function HangarService:Start()
 	build()
+	IslandService.Rebuilt:Connect(build)
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt

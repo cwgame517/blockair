@@ -290,11 +290,9 @@ end
 
 -- 섬 위 무작위 땅 위치 (가장자리·격납고 쪽은 피함)
 local function randomGround(spread: number): Vector3?
-	local R = islandRadius() * spread
 	for _ = 1, 30 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local d = math.sqrt(rng:NextNumber()) * R
-		local x, z = math.cos(a) * d, math.sin(a) * d
+		local p = IslandService:RandomPoint(spread) -- 넓은 월드면 무작위 섬 (world1)
+		local x, z = p.X, p.Z
 		local y = IslandService:SurfaceY(x, z)
 		if y then
 			return Vector3.new(x, y, z)
@@ -339,7 +337,7 @@ end
 -- 64×64 칸마다 1마리
 local function densityCount(): number
 	local rCells = IslandService:GetDiameter() / 2
-	local area = math.pi * rCells * rCells
+	local area = math.pi * rCells * rCells * #IslandService:GetIslands()
 	return math.max(1, math.floor(area / (Mobs.DENSITY_AREA * Mobs.DENSITY_AREA) + 0.5))
 end
 
@@ -594,13 +592,8 @@ local function moveToward(mob: Mob, goal: Vector3, speed: number, dt: number)
 	if HangarService:InSafeZone(nextPos) then
 		return
 	end
-	-- 섬 바깥으로 너무 멀리 가지 않음
-	local flat = Vector3.new(nextPos.X, 0, nextPos.Z)
-	local limit = islandRadius() * 1.15
-	if flat.Magnitude > limit then
-		flat = flat.Unit * limit
-		nextPos = Vector3.new(flat.X, nextPos.Y, flat.Z)
-	end
+	-- 섬 바깥으로 너무 멀리 가지 않음 (넓은 월드면 가장 가까운 섬 기준)
+	nextPos = IslandService:Leash(nextPos, 1.15)
 	nextPos = Vector3.new(nextPos.X, math.min(nextPos.Y, Islands.CEILING - 20), nextPos.Z)
 	-- 땅·건축물 속으로 들어가지 않음 (island1-2): 가는 자리 아래 땅이 너무 높으면 앞으로 가지 않고 위로 올라간다.
 	-- (예전엔 목표 높이만 땅 위로 맞춰서, 가는 길에 화산 같은 랜드마크 벽을 뚫고 들어가 그 속에서 쏘았음)

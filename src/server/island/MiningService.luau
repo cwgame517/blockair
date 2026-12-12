@@ -203,6 +203,13 @@ end
 
 function MiningService:Start()
 	Net.event("BombDrop").OnServerEvent:Connect(onDrop)
+	-- 섬을 다시 채우거나 새로 만들면 금 간 기록을 지운다 (world1)
+	IslandService.Regenerated:Connect(function()
+		table.clear(damage)
+	end)
+	IslandService.Rebuilt:Connect(function()
+		table.clear(damage)
+	end)
 	PlaneService.Spawned:Connect(function(player: Player)
 		MiningService:PushStats(player)
 	end)

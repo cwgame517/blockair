@@ -19,6 +19,8 @@ local EVENTS = {
 	"BombDropped", -- 서버 → 모두: 누가 폭탄을 떨어뜨림 (주인 UserId, 시작 위치, 속도)
 	"BombExploded", -- 서버 → 모두: 폭탄이 터짐 (위치, 반지름 스터드)
 	"BlocksChanged", -- 서버 → 모두: 사라진 칸 번호 목록, 금 간 칸 번호·단계 목록
+	"IslandRegen", -- 서버 → 모두 (world1): ("warn", 섬 번호, 초) 다시 채우기 예고 / ("done", 섬 번호) 다시 채움
+	"WorldRebuilt", -- 서버 → 모두 (world1, Studio): 섬 배치가 바뀜 → 섬 정보를 다시 받아 그림
 	"BlockLoot", -- 서버 → 캔 사람: 내가 얻은 블록 { {idx, id, ok} } (ok=false 면 화물칸이 가득 차 사라짐)
 	"NewBlock", -- 서버 → 캔 사람 (섬): 처음 얻은 블록 (블록 id, 이름) → 잠깐 NEW 알림 (fix3)
 	"CargoChanged", -- 서버 → 클라: 화물칸 { count, cap }

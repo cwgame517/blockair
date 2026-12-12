@@ -916,3 +916,14 @@ Space = 폭탄! 앞쪽 땅으로 날아가요	Space = Bomb! It flies to the grou
 🖱 마우스나 W·A·S·D로 방향을 바꿔 봐요!	🖱 Steer with the mouse or W·A·S·D!
 🚨 적 드론 출현! 격추하세요!	🚨 Enemy drone! Shoot it down!
 🚨🚨 드론 2대가 몰려와요! 모두 격추!	🚨🚨 Two drones incoming! Take them all down!
+{1}이 {2}초 뒤 다시 채워져요!	{1} refills in {2}s!
+{1}이 다시 채워졌어요	{1} has been refilled
+가운데 섬	Center Island
+남쪽 섬	South Island
+동쪽 섬	East Island
+북쪽 섬	North Island
+새 공동 목표! 다 같이 블록 {1}개를 캐요	New team goal! Mine {1} blocks together
+서쪽 섬	West Island
+섬 {1}	Island {1}
+임무 완료! {1}초 뒤 새 공동 목표가 시작돼요	Mission complete! New team goal in {1}s
+임무 완료! 새 목표까지 {1}초	Mission complete! Next goal in {1}s

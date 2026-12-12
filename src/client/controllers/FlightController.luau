@@ -159,6 +159,29 @@ local function avoid(s: Session, velocity: Vector3, dt: number): Vector3
 	return velocity
 end
 
+-- 땅에 박힘 보정 (world1): 내려가는 중 땅이 곧 앞이면 기수(조준)를 저절로 든다
+local function noseUp(s: Session, dt: number)
+	if not Flight.ASSIST or s.state.hover then
+		return
+	end
+	local v = s.lastVel
+	local speed = v.Magnitude
+	if speed < 15 or v.Y > -speed * 0.05 then
+		return -- 거의 수평이거나 올라가는 중
+	end
+	local look = math.max(speed * Flight.ASSIST_LOOKAHEAD, Flight.ASSIST_MIN_DIST) + s.nose
+	local hit = workspace:Spherecast(s.root.Position, Flight.PROBE_RADIUS, v.Unit * look, s.params)
+	if not hit or hit.Normal.Y < Flight.ASSIST_GROUND_NY then
+		return
+	end
+	local urgency = math.clamp(1 - hit.Distance / look, 0, 1)
+	local floorPitch = math.rad(-Flight.ASSIST_MAX_DIVE) * (1 - urgency) + math.rad(Flight.ASSIST_LIFT) * urgency
+	local st = s.state
+	if st.aimPitch < floorPitch then
+		st.aimPitch += (floorPitch - st.aimPitch) * math.min(1, dt * Flight.ASSIST_RATE * (0.5 + urgency))
+	end
+end
+
 -- 격납고 빛나는 구역(원기둥) 안인가. 서버 HangarService.inZone 과 같은 기준
 local function inHangarZone(pos: Vector3): boolean
 	local hangars = workspace:FindFirstChild("Hangars")
@@ -330,6 +353,7 @@ local function start(plane: Model)
 			end
 			velocity = Vector3.new(flatV.X, vy, flatV.Z)
 		else
+			noseUp(s, dt)
 			orientation, velocity = FlightModel.step(state, cmd, stats, dt)
 		end
 		-- 끼임 감시: 지난 프레임에 빠르게 가라고 했는데 실제로는 거의 안 움직였으면 시간을 센다
