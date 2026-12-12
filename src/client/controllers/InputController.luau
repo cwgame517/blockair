@@ -17,6 +17,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 
 local Flight = Config.Flight
+local Reveal = require(script.Parent.Parent.util.Reveal)
 local TouchControls = require(script.Parent.Parent.ui.TouchFlightControls)
 
 local InputController = {}
@@ -35,6 +36,7 @@ local uiOpen = false -- 조작법 창처럼 마우스가 필요한 창이 떠 �
 
 local SINK_ACTION = "BlockAirFlightSink"
 local MOUSE_LOCK_STEP = "BlockAirMouseLock"
+local mouseCarry = Vector2.zero -- onboard1: 아직 반영하지 않은 마우스 움직임
 
 function InputController:IsMobile(): boolean
 	return mobile
@@ -104,7 +106,7 @@ function InputController:SetFlying(on: boolean, throttle: number?)
 		-- (조종석에서는 W/A/S/D 걷기가 원래 동작하지 않는다). 대신 Space 는 채굴 폭탄.
 		GuiService.TouchControlsEnabled = false
 		ContextActionService:BindActionAtPriority(SINK_ACTION, function(_, state)
-			if state == Enum.UserInputState.Begin then
+			if state == Enum.UserInputState.Begin and Reveal.Shows("bomb") then -- onboard1: 폭탄 버튼이 나오기 전엔 Space 도 안 됨
 				InputController.BombPressed:Fire()
 			end
 			return Enum.ContextActionResult.Sink
@@ -179,6 +181,14 @@ function InputController:GetCommand(dt: number, hover: boolean?, turnMul: number
 	local delta = UserInputService:GetMouseDelta()
 	if uiOpen then
 		delta = Vector2.zero
+		mouseCarry = Vector2.zero
+	end
+	-- onboard1: 마우스 조종을 부드럽게. 움직인 양을 조금씩 나눠 반영 (총량은 같아 감도는 그대로)
+	if Flight.MOUSE_SMOOTH and Flight.MOUSE_SMOOTH > 0 then
+		mouseCarry += delta
+		local k = 1 - math.exp(-dt / Flight.MOUSE_SMOOTH)
+		delta = mouseCarry * k
+		mouseCarry -= delta
 	end
 	return {
 		yaw = -delta.X * Flight.MOUSE_SENSITIVITY - right * yawRate,
@@ -215,11 +225,11 @@ function InputController:Start()
 		if processed then
 			return
 		end
-		if isFire(input) and flying then -- hublife1: 허브에서도 (드론 훈련장)
+		if isFire(input) and flying and Reveal.Shows("fire") then -- hublife1: 허브에서도 (드론 훈련장). onboard1: 공격 버튼이 나온 뒤부터
 			InputController.FireChanged:Fire(true)
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.F and not (onIsland and flying) then
+		if input.KeyCode == Enum.KeyCode.F and not (onIsland and flying) and not Reveal.Active() then -- onboard1: 첫 비행 안내 중엔 내리기 없음
 			InputController.ToggleRequested:Fire() -- 원정 섬에서 날 때는 F 로 내리지 않음
 		elseif input.KeyCode == Enum.KeyCode.H then
 			InputController.HelpRequested:Fire()

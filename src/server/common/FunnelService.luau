@@ -1,6 +1,6 @@
 --!strict
 -- 유저 측정 (소프트 런칭). 어디서 그만두는지 보는 퍼널과 몇 가지 커스텀 이벤트를 로블록스 분석으로 보낸다.
---   온보딩 퍼널: Config.Funnel.STEPS (접속 → 첫 섬 → 첫 협동 → 협동 1판 끝)
+--   온보딩 퍼널: Config.Funnel.STEPS (접속 → 하늘에서 시작 → … 첫 비행 안내 … → 첫 협동 → 협동 1판 끝)
 --   "Return": 다음 날 이후 다시 온 날 (그날 처음 들어왔을 때 한 번)
 --   "RunEnd": 원정 1판 끝 (모드·테마·레벨 구간, 값은 분)
 --   "Purchase" 반복 퍼널: 결제창 봄 → 구매
@@ -85,30 +85,17 @@ function FunnelService:Step(player: Player, n: number)
 	end)
 end
 
--- 첫 섬 목표 하나 해냄 (BeginnerService)
-function FunnelService:BeginnerGoal(player: Player, goal: number, total: number)
-	local step = F.BEGINNER_GOAL_STEP[goal]
-	if step then
-		FunnelService:Step(player, step)
-	end
-	if goal >= total then
-		FunnelService:Step(player, 6)
-	end
-end
+-- 첫 섬 목표 하나 해냄 (BeginnerService). onboard1: 단계는 OnboardService 가 남기므로 여기선 안 셈
+function FunnelService:BeginnerGoal(_player: Player, _goal: number, _total: number) end
 
--- 처음 온 사람 안내 단계 (TutorialService). 2 = 비행기 탐, 3 = 8초 날았음
-function FunnelService:Tutorial(player: Player, tutorialStep: number)
-	if tutorialStep >= 3 then
-		FunnelService:Step(player, 3)
-	elseif tutorialStep >= 2 then
-		FunnelService:Step(player, 2)
-	end
-end
+-- 예전 안내 단계 (TutorialService). onboard1: 단계 번호가 한 칸 밀려 기록되던 문제가 있었고,
+-- 새 유저는 첫 비행 안내(OnboardService)로 세니 여기선 안 셈
+function FunnelService:Tutorial(_player: Player, _tutorialStep: number) end
 
 -- 원정 1판 끝 (ExpeditionService:FinishRun)
 function FunnelService:RunEnd(player: Player, mode: string, seconds: number)
 	if mode == "coop" then
-		FunnelService:Step(player, 8)
+		FunnelService:Step(player, F.COOP_END)
 	end
 	local minutes = math.floor(seconds / 6 + 0.5) / 10
 	local theme = tostring(ReplicatedStorage:GetAttribute("Theme") or "-")
@@ -141,9 +128,9 @@ local function arrived(player: Player)
 	end
 	local mode = ReplicatedStorage:GetAttribute("Mode")
 	if mode == "beginner" then
-		FunnelService:Step(player, 4)
+		FunnelService:Step(player, F.ARRIVE_BEGINNER)
 	elseif mode == "coop" then
-		FunnelService:Step(player, 7)
+		FunnelService:Step(player, F.ARRIVE_COOP)
 	end
 end
 
