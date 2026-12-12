@@ -22,6 +22,7 @@ local DataService: any
 local PlaneService: any
 local ProgressService: any
 local ExpeditionService: any
+local IslandService: any
 local cargo: { [Player]: Cargo } = {}
 local markSeen: (Player, any, Cargo, number) -> ()
 
@@ -164,6 +165,11 @@ function CargoService:TakeFromPile(player: Player, raw: { number }, from: Vector
 	local cap = CargoService:GetCap(player)
 	local data = DataService:Get(player)
 	local level = data and data.level or 1
+	-- 섬 추천 레벨 상한 (world1-6): 낮은 섬에서는 고수도 그 섬 등급까지만 (높은 섬에 갈수록 좋은 블록)
+	local gradeCap = IslandService and IslandService:GradeCapAt(from)
+	if gradeCap then
+		level = math.min(level, gradeCap)
+	end
 	local left: { number } = {}
 	local fx = {}
 	local coins, taken = 0, 0
@@ -323,6 +329,7 @@ end
 
 function CargoService:Init(services)
 	DataService = services.DataService
+	IslandService = services.IslandService
 	PlaneService = services.PlaneService
 	ProgressService = services.ProgressService
 	ExpeditionService = services.ExpeditionService

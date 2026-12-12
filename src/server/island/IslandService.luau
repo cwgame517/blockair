@@ -78,6 +78,40 @@ function IslandService:NearestIsland(pos: Vector3): (WorldGrid.Island, number)
 	return grid.islands[i], d
 end
 
+-- 섬 구역 (world1-6): 위치가 들어 있는 섬 번호와 그 섬의 추천 레벨 정보 (Config.World.ZONES).
+-- 섬 반지름 + ZONE_EDGE 밖이면 nil (격납고 둘레·섬 사이 하늘). 섬 하나면 늘 nil
+function IslandService:ZoneAt(pos: Vector3): (number?, any)
+	if not isWorld then
+		return nil, nil
+	end
+	local i, d = grid:nearest(pos)
+	local isl = grid.islands[i]
+	if d > isl.radius + World.ZONE_EDGE then
+		return nil, nil
+	end
+	return i, World.ZONES[i]
+end
+
+-- 이 위치에서 캔(주운) 블록의 등급 상한 레벨 (섬 추천 레벨의 max). 상한이 없으면 nil
+function IslandService:GradeCapAt(pos: Vector3): number?
+	if not isWorld then
+		return nil
+	end
+	local i = grid:nearest(pos)
+	local z = World.ZONES[i]
+	return z and z.max or nil
+end
+
+-- 이 위치 섬의 몹 단계 최소값 (섬 추천 레벨 min 의 단계). 섬 하나면 nil
+function IslandService:ZoneStageAt(pos: Vector3): number?
+	if not isWorld then
+		return nil
+	end
+	local i = grid:nearest(pos)
+	local z = World.ZONES[i]
+	return if z then Config.Mobs.stageForLevel(z.min) else nil
+end
+
 -- 무작위 섬 위의 X·Z 위치 (섬 반지름 × spread 안, Y = 0). 섬 하나면 예전처럼 가운데 둘레
 function IslandService:RandomPoint(spread: number): Vector3
 	local list = grid.islands

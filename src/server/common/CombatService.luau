@@ -180,8 +180,20 @@ end
 -- 비행기(사람 또는 봇)가 PvP 피해를 받음. attacker = 쏜 사람(Player) 또는 봇 Model.
 -- PvP 가 꺼져 있거나, 맞는 쪽이 무적·안전(열린 격납고 안)이면 무시
 function CombatService:DamagePlane(model: Model, amount: number, attacker: any, pos: Vector3?)
-	if not Combat.pvpOn() or amount <= 0 or not model.Parent then
+	if amount <= 0 or not model.Parent then
 		return
+	end
+	if not Combat.pvpOn() then
+		-- 넓은 월드 위험 지역 (world1-6): 쏜 쪽·맞는 쪽 모두 위험 지역 안일 때만
+		local attackerModel: Model? = nil
+		if typeof(attacker) == "Instance" and attacker:IsA("Player") then
+			attackerModel = PlaneService:Get(attacker)
+		elseif typeof(attacker) == "Instance" and attacker:IsA("Model") then
+			attackerModel = attacker
+		end
+		if not (Combat.inPvpZone(model) and Combat.inPvpZone(attackerModel)) then
+			return
+		end
 	end
 	if model:GetAttribute("Invincible") == true or model:GetAttribute("Safe") == true then
 		return
@@ -216,7 +228,7 @@ end
 -- 쏜 사람이 지금 노릴 수 있는 대상 (몹 + PvP 면 다른 비행기)
 function CombatService:TargetsFor(model: Model?): { Combat.Target }
 	local list = MobService:GetTargets()
-	if Combat.pvpOn() and not (model and model:GetAttribute("Safe") == true) then
+	if Combat.pvpFor(model) and not (model and model:GetAttribute("Safe") == true) then
 		for _, t in Combat.planeTargets(model) do
 			table.insert(list, t)
 		end
@@ -305,7 +317,7 @@ local function updateMissiles(dt: number)
 			if hit then
 				MobService:Damage(hit, m.damage, m.owner, m.pos)
 				endMissile(id, m.pos, true)
-			elseif m.pvpDamage > 0 and Combat.pvpOn() then
+			elseif m.pvpDamage > 0 and (Combat.pvpOn() or Combat.inPvpZone(m.shooterModel)) then
 				local plane = planeAt(m.pos, m.hitRadius, m.shooterModel)
 				if plane then
 					CombatService:DamagePlane(plane, m.pvpDamage, m.owner or m.bot, m.pos)

@@ -937,3 +937,15 @@ Space = 폭탄! 앞쪽 땅으로 날아가요	Space = Bomb! It flies to the grou
 월드를 열지 못했어요. 잠시 후 다시 해 주세요	Couldn't open the world. Please try again soon
 자리가 났어요! 월드로 출발!	A spot opened! Heading to the world!
 취소	Cancel
+HP 수리 · 블록 맡기기	Repair HP · Store blocks
+{1} · {2} · 몹이 강해요!	{1} · {2} · Strong enemies!
+{1} 격추! 화물 {2}개가 떨어졌어요	Shot down {1}! {2} cargo blocks dropped
+{1} 격추!	Shot down {1}!
+{1} 에게 격추! 화물 {2}개를 떨어뜨렸어요	Shot down by {1}! You dropped {2} cargo blocks
+☠ 위험 지역 · PvP	☠ Danger Zone · PvP
+⚠ 위험 지역! 다른 비행기가 공격할 수 있어요. 격추되면 화물을 모두 떨어뜨려요	⚠ Danger Zone! Other planes can attack you. If shot down, you drop all your cargo
+⛔ 격납고 닫힘	⛔ Hangar closed
+위험 지역에서 나왔어요. 이제 안전해요	You left the Danger Zone. You're safe now
+추천 Lv {1}+	Recommended Lv {1}+
+추천 Lv {1}~{2}	Recommended Lv {1}-{2}
+🔧 격납고	🔧 Hangar

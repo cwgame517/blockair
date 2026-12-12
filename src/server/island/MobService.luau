@@ -248,9 +248,11 @@ end
 local function spawnMob(kind: string, pos: Vector3, extra: { base: Vector3? }?): Mob
 	local def = Mobs.TYPES[kind]
 	local stage = islandStage()
-	-- 넓은 월드 (world1): 가운데 섬은 몹이 더 세다 (바깥 섬 → 가운데 섬 진행감)
-	if IslandService:IsWorld() and not def.isBoss and IslandService:NearestIsland(pos) == IslandService:GetIslands()[1] then
-		stage += Config.World.CENTER_STAGE
+	-- 넓은 월드 (world1-6): 섬마다 추천 레벨이 있어 몹 세기도 섬마다 고정 (들어온 사람 레벨과 상관없이)
+	local zoneStage = IslandService:ZoneStageAt(pos)
+	if zoneStage then
+		local themeStage = Config.Themes.get(ReplicatedStorage:GetAttribute("Theme")).stage or 1
+		stage = math.max(zoneStage, themeStage)
 	end
 	local scale = Mobs.scale(stage)
 	local maxHp = if def.isBoss then Mobs.bossHp(math.max(#Players:GetPlayers(), 1)) else def.hp
@@ -371,8 +373,16 @@ local function reward(mob: Mob, players: { Player })
 		end
 	else
 		bonus = ExpeditionService:PartyBonus()
+		local world = IslandService:IsWorld()
 		for _, p in Players:GetPlayers() do
-			if hitter[p] or ExpeditionService:IsActive(p) then
+			local near = true
+			if world and not hitter[p] then
+				-- 넓은 월드: 멀리 다른 섬에 있는 사람까지 XP 를 받지 않게 (world1-6)
+				local pm = PlaneService:Get(p)
+				local root = pm and pm.PrimaryPart
+				near = root ~= nil and (root.Position - mob.pos).Magnitude <= Config.World.XP_SHARE_DIST
+			end
+			if hitter[p] or (near and ExpeditionService:IsActive(p)) then
 				table.insert(xpTo, p)
 			end
 		end
@@ -381,7 +391,9 @@ local function reward(mob: Mob, players: { Player })
 		-- XP 는 각자 레벨 기준 (섬 단계 대신 내 레벨의 단계 배율). 섬이 쉬워도 고수 XP 는 줄지 않는다
 		local data = DataService:Get(p)
 		local myScale = Mobs.scale(Mobs.stageForLevel(data and data.level or 1))
-		local xp = math.floor(mob.def.xp * math.max(myScale, mob.scale) * (1 + bonus) + 0.5)
+		-- 넓은 월드는 섬 세기 그대로 (고수가 낮은 섬에서 XP 를 많이 받지 않게, world1-6)
+		local xpScale = if IslandService:IsWorld() then mob.scale else math.max(myScale, mob.scale)
+		local xp = math.floor(mob.def.xp * xpScale * (1 + bonus) + 0.5)
 		ProgressService:AddXp(p, xp)
 		ExpeditionService:AddStat(p, "xp", xp)
 		if bonus > 0 then
