@@ -156,8 +156,8 @@ local function renderStorage()
 		local swatch = Instance.new("Frame")
 		swatch.Size = UDim2.fromOffset(32, 32)
 		swatch.Position = UDim2.fromOffset(10, 10)
-		swatch.BackgroundColor3 = if info then info.color else GRAY
 		swatch.Parent = f
+		Widgets.blockSwatch(swatch, info, GRAY)
 		Widgets.corner(swatch, 6)
 		Widgets.label(f, if info then info.name else `블록 {b.id}`, UDim2.new(0.4, -52, 1, 0), UDim2.fromOffset(52, 0), 16)
 		local n = Widgets.label(f, `{comma(b.count)}개`, UDim2.new(0.2, 0, 1, 0), UDim2.new(0.4, 0, 0, 0), 16)

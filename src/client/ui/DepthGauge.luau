@@ -42,10 +42,12 @@ local function drawIcons(zone: Strata.Zone)
 		local sw = Instance.new("Frame")
 		sw.Size = UDim2.fromOffset(16, 16)
 		sw.Position = UDim2.fromOffset(0, 2)
-		sw.BackgroundColor3 = if info then info.color else Color3.new(1, 1, 1)
 		sw.Parent = row
+		Widgets.blockSwatch(sw, info)
 		Widgets.corner(sw, 4)
-		Widgets.stroke(sw, Color3.new(0, 0, 0), 1, 0.5)
+		if not (info and info.mark) then
+			Widgets.stroke(sw, Color3.new(0, 0, 0), 1, 0.5)
+		end
 		local l = Widgets.label(row, if info then info.name else "?", UDim2.fromOffset(106, 20), UDim2.fromOffset(22, 0), 14)
 		l.TextStrokeTransparency = 0.4
 	end

@@ -20,6 +20,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local BlockTexture = require(ReplicatedStorage.Shared.BlockTexture)
 
 local Flight = Config.Flight
 local Blocks = Config.Blocks
@@ -32,7 +33,7 @@ local PlaneBuilder = {}
 -- shape: 틀에 정해진 칸 모양 "모양:회전" (없으면 사각형). mirror: 왼쪽 거울 칸인지
 export type Placed = { key: string, part: string, pos: Vector3, count: number, shape: string?, mirror: boolean }
 
-local BLOCK_TINT = 0.3 -- 부위 색에 블록 고유색을 섞는 비율 (좋은 블록이 눈에 보이게)
+local BLOCK_TINT = 0.15 -- 부위 색에 블록 고유색을 섞는 비율 (좋은 블록이 눈에 보이게). color1: 0.3 → 0.15 (구리 이하만)
 
 local function vec(c: { number }): Vector3
 	return Vector3.new(c[1], c[2], c[3])
@@ -197,7 +198,7 @@ function PlaneBuilder.sanitize(design: any): any
 	local colors = {}
 	for partName, hex in shape.defaultColors do
 		local c = type(d.colors) == "table" and d.colors[partName]
-		colors[partName] = if validHex(c) then c else hex
+		colors[partName] = if validHex(c) then (Config.Editor.OLD_COLORS[c] or c) else hex
 	end
 	local free = nil
 	if (shape :: any).free then
@@ -291,10 +292,18 @@ function PlaneBuilder.frameOf(design: any): any
 end
 
 -- 블록 하나의 겉모습: 부위 색에 블록 고유색을 조금 섞고, 재질은 블록 것
-function PlaneBuilder.blockLook(block: any, partHex: string): (Color3, Enum.Material)
+function PlaneBuilder.blockLook(block: any, partHex: string): (Color3, Enum.Material, string?)
 	local look = Looks.byKey[block.key] or Looks.byFamily[block.family] or Looks.DEFAULT
-	local color = Color3.fromHex(partHex):Lerp(look.color, BLOCK_TINT)
-	return color, look.material
+	-- 기본 블록(1티어)·흰 금속(철 이상, 5티어+)은 섞지 않음: 칠한 색이 그대로 나오게, 금속은 재질 무늬로 구분
+	local tier = block.tier or 1
+	local tint = if tier <= 1 or tier >= 5 then 0 else BLOCK_TINT
+	local color = Color3.fromHex(partHex):Lerp(look.color, tint)
+	-- color1: 원작 금속 무늬 (Config.Materials 에 이미지 ID 가 있을 때만) → 면마다 Texture (BlockTexture)
+	local mv = Config.Materials[block.key]
+	if mv then
+		return color, Enum.Material.SmoothPlastic, mv.image
+	end
+	return color, look.material, nil
 end
 
 -- 칸의 색: 한 칸 색이 있으면 그것, 없으면 부위 색
@@ -355,7 +364,9 @@ function PlaneBuilder.applyCellPaint(model: Instance, cellColors: { [string]: st
 		end
 		local id = p:GetAttribute("BlockId")
 		local block = (type(id) == "number" and Blocks.byId[id]) or Blocks.byKey[Flight.DEFAULT_BLOCK]
-		p.Color = (PlaneBuilder.blockLook(block, hex))
+		local c = (PlaneBuilder.blockLook(block, hex))
+		p.Color = c
+		BlockTexture.recolor(p, c)
 	end
 	paint(model) -- 부품 하나만 넘겨도 된다 (늦게 들어온 부품)
 	for _, d in model:GetDescendants() do
@@ -524,9 +535,20 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 	end
 
 	local void = PlaneBuilder.voidKeys(design)
-	for _, placed in PlaneBuilder.layout(design) do
+	local layout = PlaneBuilder.layout(design)
+	-- color1: 꽉 찬 정육면체 칸 자리 (무늬 Texture 를 맞닿은 면에 안 붙이려고)
+	local function posKey(v: Vector3): string
+		return `{math.round(v.X)},{math.round(v.Y)},{math.round(v.Z)}`
+	end
+	local cubeAt: { [string]: boolean } = {}
+	for _, placed in layout do
+		if not void[placed.key] and PlaneBuilder.cellShape(design, placed.key, placed.shape) == "cube" then
+			cubeAt[posKey(placed.pos)] = true
+		end
+	end
+	for _, placed in layout do
 		local block = PlaneBuilder.blockAt(design, placed.key)
-		local color, material = PlaneBuilder.blockLook(block, PlaneBuilder.cellHex(design, placed.key, placed.part))
+		local color, material, texImage = PlaneBuilder.blockLook(block, PlaneBuilder.cellHex(design, placed.key, placed.part))
 		local isVoid = void[placed.key] == true
 		local shapeId, rot = PlaneBuilder.cellShape(design, placed.key, placed.shape)
 		local cellCf = CFrame.new(placed.pos * cell) * shapeRotation(shapeId, rot, placed.mirror)
@@ -540,6 +562,22 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 				material,
 				if piece.wedge then "WedgePart" else nil
 			)
+			if texImage and not isVoid then
+				-- 정육면체끼리 맞닿은 면은 안 보이니 무늬를 안 붙임 (Texture 수 줄이기)
+				local skip: { [Enum.NormalId]: boolean }? = nil
+				if shapeId == "cube" then
+					local sk = {}
+					for _, face in BlockTexture.FACES do
+						local dir = cellCf:VectorToWorldSpace(Vector3.FromNormalId(face))
+						local n = placed.pos + Vector3.new(math.round(dir.X), math.round(dir.Y), math.round(dir.Z))
+						if cubeAt[posKey(n)] then
+							sk[face] = true
+						end
+					end
+					skip = sk
+				end
+				BlockTexture.apply(p, texImage, color, nil, skip)
+			end
 			p:SetAttribute("Cell", placed.key)
 			p:SetAttribute("Part", placed.part)
 			p:SetAttribute("BlockId", block.id)
