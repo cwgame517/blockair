@@ -245,8 +245,8 @@ local function blockCell(id: number, order: number, count: string, countColor: C
 	sw.Size = UDim2.fromOffset(40, 34)
 	sw.Position = UDim2.new(0.5, -20, 0, 5)
 	local info = BlockInfo.byId[id]
-	sw.BackgroundColor3 = if info then info.color else GRAY
 	sw.Parent = b
+	Widgets.blockSwatch(sw, info, GRAY)
 	Widgets.corner(sw, 6)
 	local blk = Config.Blocks.byId[id]
 	local badge = Widgets.label(b, if blk then blk.grade else "", UDim2.fromOffset(30, 14), UDim2.new(1, -31, 0, 1), 12)

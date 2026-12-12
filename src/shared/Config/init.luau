@@ -18,6 +18,7 @@ return {
 	Rooms = require(script.Rooms),
 	BlockLooks = require(script.BlockLooks),
 	Mining = require(script.Mining),
+	Materials = require(script.Materials), -- color1: 원작 금속 무늬 사용자 재질 (자동 생성)
 	Places = require(script.Places),
 	Hangars = require(script.Hangars),
 	Editor = require(script.Editor),

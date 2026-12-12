@@ -32,7 +32,7 @@ local PlaneBuilder = {}
 -- shape: 틀에 정해진 칸 모양 "모양:회전" (없으면 사각형). mirror: 왼쪽 거울 칸인지
 export type Placed = { key: string, part: string, pos: Vector3, count: number, shape: string?, mirror: boolean }
 
-local BLOCK_TINT = 0.3 -- 부위 색에 블록 고유색을 섞는 비율 (좋은 블록이 눈에 보이게)
+local BLOCK_TINT = 0.15 -- 부위 색에 블록 고유색을 섞는 비율 (좋은 블록이 눈에 보이게). color1: 0.3 → 0.15 (구리 이하만)
 
 local function vec(c: { number }): Vector3
 	return Vector3.new(c[1], c[2], c[3])
@@ -197,7 +197,7 @@ function PlaneBuilder.sanitize(design: any): any
 	local colors = {}
 	for partName, hex in shape.defaultColors do
 		local c = type(d.colors) == "table" and d.colors[partName]
-		colors[partName] = if validHex(c) then c else hex
+		colors[partName] = if validHex(c) then (Config.Editor.OLD_COLORS[c] or c) else hex
 	end
 	local free = nil
 	if (shape :: any).free then
@@ -291,10 +291,18 @@ function PlaneBuilder.frameOf(design: any): any
 end
 
 -- 블록 하나의 겉모습: 부위 색에 블록 고유색을 조금 섞고, 재질은 블록 것
-function PlaneBuilder.blockLook(block: any, partHex: string): (Color3, Enum.Material)
+function PlaneBuilder.blockLook(block: any, partHex: string): (Color3, Enum.Material, string?)
 	local look = Looks.byKey[block.key] or Looks.byFamily[block.family] or Looks.DEFAULT
-	local color = Color3.fromHex(partHex):Lerp(look.color, BLOCK_TINT)
-	return color, look.material
+	-- 기본 블록(1티어)·흰 금속(철 이상, 5티어+)은 섞지 않음: 칠한 색이 그대로 나오게, 금속은 재질 무늬로 구분
+	local tier = block.tier or 1
+	local tint = if tier <= 1 or tier >= 5 then 0 else BLOCK_TINT
+	local color = Color3.fromHex(partHex):Lerp(look.color, tint)
+	-- color1: 원작 금속 무늬 사용자 재질 (Config.Materials 에 이미지 ID 가 있을 때만)
+	local mv = Config.Materials[block.key]
+	if mv then
+		return color, Enum.Material.Metal, mv.plane
+	end
+	return color, look.material, nil
 end
 
 -- 칸의 색: 한 칸 색이 있으면 그것, 없으면 부위 색
@@ -526,7 +534,7 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 	local void = PlaneBuilder.voidKeys(design)
 	for _, placed in PlaneBuilder.layout(design) do
 		local block = PlaneBuilder.blockAt(design, placed.key)
-		local color, material = PlaneBuilder.blockLook(block, PlaneBuilder.cellHex(design, placed.key, placed.part))
+		local color, material, variant = PlaneBuilder.blockLook(block, PlaneBuilder.cellHex(design, placed.key, placed.part))
 		local isVoid = void[placed.key] == true
 		local shapeId, rot = PlaneBuilder.cellShape(design, placed.key, placed.shape)
 		local cellCf = CFrame.new(placed.pos * cell) * shapeRotation(shapeId, rot, placed.mirror)
@@ -540,6 +548,9 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 				material,
 				if piece.wedge then "WedgePart" else nil
 			)
+			if variant then
+				p.MaterialVariant = variant
+			end
 			p:SetAttribute("Cell", placed.key)
 			p:SetAttribute("Part", placed.part)
 			p:SetAttribute("BlockId", block.id)

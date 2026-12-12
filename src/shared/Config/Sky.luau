@@ -55,4 +55,9 @@ return {
 	FOG_DENSITY = 0.75,
 	FOG_COLOR = Color3.fromRGB(235, 240, 250),
 	FOG_TWEEN = 0.6,
+
+	-- color1: 화면 전체 색 보정 (Lighting 의 ColorCorrection). 파스텔 → 진한 원색.
+	-- 너무 세면 SATURATION 을 0.1 쯤으로 낮춘다 (0 = 보정 없음)
+	SATURATION = 0.2,
+	CONTRAST = 0.08,
 }

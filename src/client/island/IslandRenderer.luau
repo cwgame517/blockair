@@ -76,6 +76,10 @@ local function makePart(grid: any, id: number, x: number, y: number, z: number, 
 	if info then
 		p.Color = info.color
 		p.Material = info.material
+		if info.variant then -- color1: 원작 금속 무늬
+			p.Material = Enum.Material.Metal
+			p.MaterialVariant = info.variant
+		end
 	end
 	p.Parent = parent
 end
