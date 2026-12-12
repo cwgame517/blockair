@@ -16,6 +16,7 @@
         "place": { "$path": "src/server/island" }
       }
     },
+    "MaterialService": { "$path": "src/materials" },
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "Client": { "$path": "src/client" }

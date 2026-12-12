@@ -44,6 +44,20 @@ end
 -- color1: 블록 색 네모. 흰 금속(철 이상)은 색이 같아서 무늬 기호 + 테두리 색으로 구분
 function Widgets.blockSwatch(sw: GuiObject, info: any, fallback: Color3?)
 	sw.BackgroundColor3 = if info then info.color else (fallback or Color3.new(1, 1, 1))
+	if info and info.image then -- color1: 원작 금속 무늬 그림 (흰 바탕)
+		local img = Instance.new("ImageLabel")
+		img.Name = "Mark"
+		img.BackgroundTransparency = 1
+		img.Size = UDim2.fromScale(1, 1)
+		img.Image = info.image
+		img.ResampleMode = Enum.ResamplerMode.Pixelated
+		img.ZIndex = sw.ZIndex + 1
+		img.Parent = sw
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 5)
+		c.Parent = img
+		return
+	end
 	if not (info and info.mark) then
 		return
 	end
