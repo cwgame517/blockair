@@ -170,10 +170,12 @@ local function makeCard(parent: Instance, key: string, order: number)
 		local sw = Instance.new("Frame")
 		sw.Size = UDim2.fromOffset(26, 26)
 		sw.Position = UDim2.new(0.5, -13, 0, 0)
-		sw.BackgroundColor3 = info.color
 		sw.Parent = cell
+		Widgets.blockSwatch(sw, info)
 		Widgets.corner(sw, 6)
-		Widgets.stroke(sw, Color3.new(0, 0, 0), 1, 0.4)
+		if not (info and info.mark) then
+			Widgets.stroke(sw, Color3.new(0, 0, 0), 1, 0.4)
+		end
 		local l = Widgets.label(cell, info.name, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 28), 12)
 		l.TextXAlignment = Enum.TextXAlignment.Center
 		l.TextScaled = true

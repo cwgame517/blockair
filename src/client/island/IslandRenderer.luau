@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local BlockInfo = require(ReplicatedStorage.Shared.Island.BlockInfo)
+local BlockTexture = require(ReplicatedStorage.Shared.BlockTexture)
 
 local CH = Config.Islands.CHUNK
 local REBUILDS_PER_FRAME = 6
@@ -76,6 +77,10 @@ local function makePart(grid: any, id: number, x: number, y: number, z: number, 
 	if info then
 		p.Color = info.color
 		p.Material = info.material
+		if info.image then -- color1: 원작 금속 무늬 (블록 한 칸에 한 장)
+			p.Material = Enum.Material.SmoothPlastic
+			BlockTexture.apply(p, info.image, info.color, bs)
+		end
 	end
 	p.Parent = parent
 end
