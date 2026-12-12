@@ -39,6 +39,16 @@ function FlightModel.direction(yaw: number, pitch: number): Vector3
 	return Vector3.new(-math.sin(yaw) * c, math.sin(pitch), -math.cos(yaw) * c)
 end
 
+-- 레버 위쪽 구간 t(0~1)의 목표 속도. onboard1: 아래 SLOW_BAND 구간(10칸 중 3칸)은 아주 느리게,
+-- 그 위는 원래대로 최저~최고 속도 (원래 속도표 그대로라 4칸째부터는 예전과 같은 속도)
+function FlightModel.targetSpeed(t: number, stats: Stats): number
+	local band = Flight.SLOW_BAND or 0
+	if t < band then
+		return Flight.SLOW_MIN_SPEED + (Flight.SLOW_MAX_SPEED - Flight.SLOW_MIN_SPEED) * math.clamp(t / band, 0, 1)
+	end
+	return stats.minSpeed + (stats.maxSpeed - stats.minSpeed) * t
+end
+
 function FlightModel.newState(cf: CFrame, stats: Stats): State
 	local look = cf.LookVector
 	local maxPitch = math.rad(Flight.MAX_AIM_PITCH)
@@ -51,7 +61,7 @@ function FlightModel.newState(cf: CFrame, stats: Stats): State
 		forward = FlightModel.direction(yaw, pitch),
 		roll = 0,
 		throttle = throttle,
-		speed = stats.minSpeed + (stats.maxSpeed - stats.minSpeed) * throttle,
+		speed = FlightModel.targetSpeed((throttle - Flight.HOVER_ZONE) / (1 - Flight.HOVER_ZONE), stats),
 		hover = false,
 	}
 end
@@ -125,7 +135,7 @@ function FlightModel.step(state: State, cmd: Command, stats: Stats, dt: number):
 
 	-- 레버 위쪽 구간을 최저~최고 속도에 맞춘다
 	local t = (state.throttle - Flight.HOVER_ZONE) / (1 - Flight.HOVER_ZONE)
-	local target = stats.minSpeed + (stats.maxSpeed - stats.minSpeed) * t
+	local target = FlightModel.targetSpeed(t, stats)
 	local accel = Flight.ACCELERATION * dt
 	local brake = Flight.BRAKE_DECELERATION * dt -- combat1: 줄일 때는 더 빨리 (급선회하려고 레버를 내리면 바로 느껴지게)
 	state.speed += math.clamp(target - state.speed, -brake, accel)

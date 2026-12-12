@@ -11,6 +11,11 @@ return {
 	ACCELERATION = 45, -- 1초에 바뀌는 속도
 	THROTTLE_RATE = 0.7, -- Shift/Ctrl 을 1초 누르면 바뀌는 속도 레버 (0~1)
 	START_THROTTLE = 0.35,
+	-- onboard1: 레버 10칸 중 아래 3칸(레버 위쪽 구간의 30%)은 아주 느리게, 나머지 7칸은 원래 속도 그대로
+	SLOW_BAND = 0.3,
+	SLOW_MIN_SPEED = 10, -- 1칸째 (제자리 비행 바로 위)
+	SLOW_MAX_SPEED = 22, -- 3칸째 끝
+	MOUSE_SMOOTH = 0.07, -- onboard1: 마우스 조종을 부드럽게 (움직인 양을 이 시간(초)에 걸쳐 나눠 반영, 총량은 같음)
 	BRAKE_DECELERATION = 90, -- combat1: 레버를 내렸을 때 1초에 줄어드는 속도 (올릴 때 ACCELERATION 보다 빠름)
 
 	-- 제자리 비행 (블록 캐기용): 속도 레버를 맨 아래(이 값 미만)로 내리면 드론처럼 멈춰 떠 있다
