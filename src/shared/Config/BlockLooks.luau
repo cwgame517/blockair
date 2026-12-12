@@ -34,28 +34,28 @@ return {
 		-- 철 이상(티어 5+)은 모두 흰색 + 재질 무늬로 구분 (사용자 결정: 칠한 색이 블록 색과 섞이지 않게).
 		-- mark·accent 는 UI 네모(Widgets.blockSwatch)에 그리는 무늬 기호·테두리 색. 섬·비행기에선 흰 블록 + 재질 무늬.
 		-- 철: 금속 결
-		Iron_1 = { color = rgb(246, 246, 250), material = M.Metal, mark = "≡", accent = rgb(120, 135, 160) },
-		Iron_2 = { color = rgb(246, 246, 250), material = M.Metal, mark = "≡", accent = rgb(120, 135, 160) },
-		Iron_3 = { color = rgb(246, 246, 250), material = M.Metal, mark = "≡", accent = rgb(120, 135, 160) },
-		Iron_4 = { color = rgb(246, 246, 250), material = M.Metal, mark = "≡", accent = rgb(120, 135, 160) },
+		Iron_1 = { color = rgb(246, 246, 250), material = M.Metal, mark = "■", accent = rgb(120, 135, 160) },
+		Iron_2 = { color = rgb(246, 246, 250), material = M.Metal, mark = "■", accent = rgb(120, 135, 160) },
+		Iron_3 = { color = rgb(246, 246, 250), material = M.Metal, mark = "■", accent = rgb(120, 135, 160) },
+		Iron_4 = { color = rgb(246, 246, 250), material = M.Metal, mark = "■", accent = rgb(120, 135, 160) },
 		-- 니켈: 다이아몬드 무늬 판
 		nikel_1 = { color = rgb(246, 246, 250), material = M.DiamondPlate, mark = "◆", accent = rgb(10, 175, 110) },
 		nikel_2 = { color = rgb(246, 246, 250), material = M.DiamondPlate, mark = "◆", accent = rgb(10, 175, 110) },
 		nikel_3 = { color = rgb(246, 246, 250), material = M.DiamondPlate, mark = "◆", accent = rgb(10, 175, 110) },
 		nikel_4 = { color = rgb(246, 246, 250), material = M.DiamondPlate, mark = "◆", accent = rgb(10, 175, 110) },
 		-- 티타늄: 구겨진 은박 무늬
-		titanium_1 = { color = rgb(246, 246, 250), material = M.Foil, mark = "≋", accent = rgb(92, 72, 235) },
-		titanium_2 = { color = rgb(246, 246, 250), material = M.Foil, mark = "≋", accent = rgb(92, 72, 235) },
-		titanium_3 = { color = rgb(246, 246, 250), material = M.Foil, mark = "≋", accent = rgb(92, 72, 235) },
-		titanium_4 = { color = rgb(246, 246, 250), material = M.Foil, mark = "≋", accent = rgb(92, 72, 235) },
+		titanium_1 = { color = rgb(246, 246, 250), material = M.Foil, mark = "▲", accent = rgb(92, 72, 235) },
+		titanium_2 = { color = rgb(246, 246, 250), material = M.Foil, mark = "▲", accent = rgb(92, 72, 235) },
+		titanium_3 = { color = rgb(246, 246, 250), material = M.Foil, mark = "▲", accent = rgb(92, 72, 235) },
+		titanium_4 = { color = rgb(246, 246, 250), material = M.Foil, mark = "▲", accent = rgb(92, 72, 235) },
 		-- 볼트리움: 얼음 금 (번개)
 		crystal = { color = rgb(246, 246, 250), material = M.Ice, mark = "ϟ", accent = rgb(240, 190, 0) },
 		-- 셀레스티움: 유리 반짝임
-		valyrian = { color = rgb(246, 246, 250), material = M.Glass, mark = "✦", accent = rgb(40, 180, 240) },
+		valyrian = { color = rgb(246, 246, 250), material = M.Glass, mark = "◇", accent = rgb(40, 180, 240) },
 		-- 그라비움: 화강 알갱이 (무거움)
 		Gundarium = { color = rgb(246, 246, 250), material = M.Granite, mark = "●", accent = rgb(140, 20, 240) },
-		-- 노바리움: 빛남 (칠한 색으로 빛남)
-		Vibranium = { color = rgb(246, 246, 250), material = M.Neon, mark = "★", accent = rgb(255, 30, 140) },
+		-- 노바리움: 대리석 결 (빛나지 않게, 사용자 요청)
+		Vibranium = { color = rgb(246, 246, 250), material = M.Marble, mark = "★", accent = rgb(255, 30, 140) },
 		coal = { color = rgb(40, 40, 46), material = M.Slate },
 		oil = { color = rgb(30, 24, 40), material = M.SmoothPlastic },
 		uranium = { color = rgb(100, 235, 90), material = M.Neon },
