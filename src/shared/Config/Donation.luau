@@ -52,8 +52,8 @@ Donation.BANNER_NAMES = 40 -- 완성 건물 팻말에 올리는 이름 수 (기�
 -- 완성 건물 색칠 (낙서 대신 색만: 글자는 로블록스 필터를 거쳐야 해서 쓰지 않는다)
 Donation.MEMORIAL_COLOR = Color3.fromRGB(245, 245, 240) -- 완성된 탑의 처음 색 (하양)
 Donation.PAINT_COLORS = {
-	"#F5F5F0", "#2B2B30", "#E04848", "#F28C28", "#F2C230", "#7BC043",
-	"#2E9E5B", "#3DC6D9", "#3D7FD9", "#6A4FD9", "#D94FB0", "#8B5A2B",
+	"#F5F5F0", "#1E1E24", "#F02828", "#FF7A00", "#FFC800", "#78D21E",
+	"#14B43C", "#00C8E6", "#1E78FF", "#7A3CFF", "#FF2D9B", "#8C4A1E",
 }
 Donation.PAINT_COOLDOWN = 0.15 -- 한 사람이 칸 하나를 칠하는 간격 (초)
 -- paint1: 칸 하나가 아니라 이만큼 높이(칸 수)의 층을 통째로 칠한다.
