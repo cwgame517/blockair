@@ -19,6 +19,7 @@ local FuelCrystalService: any
 local PlaneService: any
 local IslandService: any
 local CargoService: any
+local PickupService: any
 
 type Damage = { progress: number, by: { [number]: number } }
 
@@ -144,9 +145,21 @@ local function explode(uid: number, pos: Vector3, radius: number, power: number,
 
 	IslandService:Apply(removedNow, dIdx, dStage)
 	Net.event("BombExploded"):FireAllClients(pos, radius * grid.BS, big == true)
+	-- 넓은 월드 (world1): 바로 화물칸이 아니라 폭발 자리에 블록 더미 (가까이 지나가면 빨아들임, 남도 주울 수 있음)
+	local piles = PickupService ~= nil and PickupService:Active()
+	local rest = if piles then PickupService:RestPos(pos) else pos
 	for owner, items in loot do
 		local p = Players:GetPlayerByUserId(owner)
-		if p then
+		if p and piles then
+			local raw = {}
+			for _, it in items do
+				table.insert(raw, it[2])
+			end
+			PickupService:Drop(owner, rest, raw)
+			if MissionService then
+				MissionService:AddMined(p, #items)
+			end
+		elseif p then
 			CargoService:AddLoot(p, items)
 			if MissionService then
 				MissionService:AddMined(p, #items) -- 협동 공동 목표 (donate1): 부순 블록 수
@@ -198,6 +211,7 @@ function MiningService:Init(services)
 	PlaneService = services.PlaneService
 	IslandService = services.IslandService
 	CargoService = services.CargoService
+	PickupService = services.PickupService
 	MissionService = services.MissionService
 end
 

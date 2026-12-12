@@ -868,6 +868,7 @@ return {
 	["화물 {1}개가 상자로 떨어졌어요\n"] = "{1} cargo dropped as a crate\n",
 	["화물 {1}개는 격납고에 맡겨야 가져가요! 그냥 가려면 한 번 더 누르세요"] = "Store your {1} cargo at a hangar to keep it! Tap again to leave anyway",
 	["화물칸"] = "Cargo Hold",
+	["화물칸이 가득 찼어요! 격납고에 맡기고 다시 와서 주워요"] = "Cargo full! Drop it off at a hangar, then come back for the rest",
 	["화물칸이 가득 찼어요! 블록이 사라져요"] = "Cargo full! Blocks will be lost",
 	["화산"] = "Volcano",
 	["화산재"] = "Volcanic Ash",
