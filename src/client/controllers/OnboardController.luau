@@ -139,6 +139,9 @@ local function mount()
 	gui.Name = "OnboardUI"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
+	pcall(function()
+		(gui :: any).ScreenInsets = Enum.ScreenInsets.None
+	end)
 	gui.DisplayOrder = 30
 	gui.Enabled = false
 
@@ -366,11 +369,9 @@ local function pulseOn(obj: GuiObject?, pointerText: string?, left: boolean?)
 	end
 	local size = obj.AbsoluteSize + Vector2.new(18, 18)
 	local center = obj.AbsolutePosition + obj.AbsoluteSize / 2
-	-- 이 화면은 화면 끝 기준(IgnoreGuiInset). 메뉴 줄 아래 기준인 화면의 버튼이면 그 높이를 더한다
-	local holder = obj:FindFirstAncestorOfClass("ScreenGui")
-	if holder and not holder.IgnoreGuiInset and holder.ScreenInsets ~= Enum.ScreenInsets.None then
-		center += Vector2.new(0, game:GetService("GuiService"):GetGuiInset().Y)
-	end
+	-- AbsolutePosition 은 화면마다 원점(메뉴 줄·기기 여백)이 달라도 같은 좌표계라,
+	-- 이 화면 원점(gui.AbsolutePosition)을 빼면 어느 기기에서나 버튼 위에 겹친다
+	center -= gui.AbsolutePosition
 	local m = math.max(size.X, size.Y)
 	pulse.Size = UDim2.fromOffset(m, m)
 	pulse.Position = UDim2.fromOffset(center.X, center.Y)
