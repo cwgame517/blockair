@@ -56,7 +56,13 @@ function StartScreen.Mount(playerGui: Instance)
 	limit.MaxSize = Vector2.new(720, 300)
 	limit.Parent = center
 
-	if Art.LOGO ~= "" then
+	local bakedTitle = (Art :: any).BACKGROUND_HAS_TITLE == true and Art.START_BACKGROUND ~= ""
+	if bakedTitle then
+		-- 그림 왼쪽 위에 제목이 있으니 버튼만 그 아래 왼쪽에
+		center.AnchorPoint = Vector2.new(0, 0)
+		center.Position = UDim2.fromScale(0.055, 0.54)
+		center.Size = UDim2.fromOffset(280, 100)
+	elseif Art.LOGO ~= "" then
 		local logo = Instance.new("ImageLabel")
 		logo.Size = UDim2.new(1, 0, 0, 170)
 		logo.BackgroundTransparency = 1
@@ -79,7 +85,8 @@ function StartScreen.Mount(playerGui: Instance)
 		sub.TextStrokeTransparency = 0.3
 	end
 
-	local play = Widgets.button(center, "플레이", Widgets.ORANGE, UDim2.fromOffset(240, 72), UDim2.new(0.5, -120, 0, 196), 34)
+	local playPos = if bakedTitle then UDim2.fromOffset(20, 0) else UDim2.new(0.5, -120, 0, 196)
+	local play = Widgets.button(center, "플레이", Widgets.ORANGE, UDim2.fromOffset(240, 72), playPos, 34)
 	play.Activated:Connect(function()
 		StartScreen.Hide()
 		for _, fn in onPlay do

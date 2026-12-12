@@ -7,6 +7,8 @@ return {
 	-- onboard1 (2026-12-12): 시작 화면(로고+플레이 버튼) 끔. 아이콘과 같은 장면(하늘의 비행기)을 바로 보여 주려고.
 	-- 새 유저는 허브 하늘에서 비행기에 탄 채, 기존 유저는 바로 허브. true 로 바꾸면 예전처럼 처음 접속 때 뜸
 	START_SCREEN = false,
+	-- 배경 그림에 제목(BLOCK WINGS)이 이미 그려져 있으면 true: 글자 제목을 빼고 플레이 버튼을 왼쪽 제목 아래로 (art/key-art/v2)
+	BACKGROUND_HAS_TITLE = false,
 	TITLE = "BLOCK WINGS", -- 로고 그림이 없을 때 쓰는 글자
 	SUBTITLE = "블록 윙즈",
 }

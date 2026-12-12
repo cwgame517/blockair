@@ -40,6 +40,7 @@ local EVENTS = {
 	"Onboard", -- 첫 비행 안내 (onboard1). 클라 → 서버: "ready" | "moved". 서버 → 클라: ("stage", 단계, XP) | ("rings", {CFrame}, 통과 수) | ("drones", {Model}) | ("progress", 지금, 필요)
 	"ControlHints", -- 클라 → 서버: 첫 출격 조작 안내 중 해 본 것 (비트: 1 방향, 2 속도, 4 공격·폭탄) | 서버 → 클라: Studio /hints 로 되돌림
 	"PerfToggle", -- 서버 → 클라: 성능 표시 켜기/끄기 (Studio /perf)
+	"Film", -- 서버 → 클라: 촬영 모드 (모드 문자열, 숫자). Studio /film (숏폼 영상 찍기)
 	"AutoBot", -- 서버 → 클라: 오토 봇 켜기(true)/끄기(false)/바꾸기(nil) (Studio /autobot)
 	"Survival", -- 서버 → 클라 (섬): 서바이벌 소식 ("start" | "pvp" | "kill", 격추한 이름, 격추된 이름 | "respawn", 초 | "spectate" | "respawned" | "end", 순위표, 허브까지 초)
 	"JoinSurvivalRoom", -- 클라 → 서버 (허브, survival1): 목록의 서바이벌 방에 들어가기 (방 id)
