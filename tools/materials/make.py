@@ -3,12 +3,11 @@
 쓰는 법
   python tools/materials/make.py            그림 만들기 (assets/materials/*.png, 512px, 픽셀 그대로 크게)
   python tools/materials/make.py --sync     data/materials.json 의 이미지 ID 로
-                                            src/materials/*.model.json(MaterialService) 과
-                                            src/shared/Config/Materials.luau 를 다시 씀
+                                                                                        src/shared/Config/Materials.luau 를 다시 씀
 
 순서: 그림 만들기 → Studio 애셋 관리자로 assets/materials/*.png 7장 가져오기 → 각 ID 를
 data/materials.json 에 적기 → --sync → rojo serve.
-ColorMap 은 스크립트로 못 바꾸는(PluginSecurity) 속성이라 Rojo 프로젝트 파일에 적어야 한다.
+처음엔 MaterialVariant 를 썼지만 무늬가 칸과 어긋나서(반 칸 밀림) 면마다 Texture 로 바꿈 (color1-6).
 """
 import json, os, sys
 from PIL import Image, ImageOps
@@ -27,8 +26,6 @@ FAMILIES = {
     "Gundarium": ["Gundarium"],
     "Vibranium": ["Vibranium"],
 }
-# 크기별 재질: 비행기 칸 2스터드, 섬 블록 4스터드 → 블록 한 면에 무늬 한 장
-SIZES = {"": 2, "_I": 4}
 SCALE = 16  # 32px → 512px
 
 
@@ -52,35 +49,20 @@ def sync():
     ids = json.load(open(DATA, encoding="utf-8"))
     variants = {}
     lines = ["--!strict", "-- 자동 생성 파일: tools/materials/make.py --sync 로 다시 만든다. 직접 고치지 말 것.",
-             "-- 원작 금속 무늬 사용자 재질 (MaterialService). 블록 key → 재질 이름(비행기 2스터드)·섬 재질 이름(4스터드)·UI 그림",
+             "-- 원작 금속 무늬. 블록 key → 무늬 그림 (블록 면마다 Texture 로 붙임: shared/BlockTexture)",
              "return {"]
     for name, keys in FAMILIES.items():
         img = (ids.get(name) or "").strip()
         if img and not img.startswith("rbxassetid://"):
             img = "rbxassetid://" + img
         if img:
-            for suf, studs in SIZES.items():
-                variants[f"BW_{name}{suf}"] = {
-                    "$className": "MaterialVariant",
-                    "$properties": {"BaseMaterial": "Metal", "ColorMap": img, "StudsPerTile": studs},
-                }
+            variants[name] = img
         for k in keys:
             if img:
-                lines.append(f'\t{k} = {{ plane = "BW_{name}", island = "BW_{name}_I", image = "{img}" }},')
-    lines.append("} :: { [string]: { plane: string, island: string, image: string } }")
+                lines.append(f'\t{k} = {{ image = "{img}" }},')
+    lines.append("} :: { [string]: { image: string } }")
     open(os.path.join(ROOT, "src", "shared", "Config", "Materials.luau"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
-    # MaterialService 는 프로젝트 파일에서 src/materials 폴더를 가리킨다 → 재질 하나당 .model.json 하나
-    mdir = os.path.join(ROOT, "src", "materials")
-    os.makedirs(mdir, exist_ok=True)
-    for f in os.listdir(mdir):
-        if f.endswith(".model.json"):
-            os.remove(os.path.join(mdir, f))
-    for vname, v in variants.items():
-        model = {"className": v["$className"], "properties": v["$properties"]}
-        json.dump(model, open(os.path.join(mdir, vname + ".model.json"), "w", encoding="utf-8"), indent=2)
-    keep = os.path.join(mdir, "README.md")
-    open(keep, "w", encoding="utf-8").write("자동 생성: tools/materials/make.py --sync (원작 금속 무늬 MaterialVariant)\n")
-    print("synced", len(variants), "variants")
+    print("synced", len(variants), "textures")
 
 
 if __name__ == "__main__":

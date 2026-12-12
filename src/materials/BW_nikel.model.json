@@ -1,8 +1,0 @@
-{
-  "className": "MaterialVariant",
-  "properties": {
-    "BaseMaterial": "Metal",
-    "ColorMap": "rbxassetid://70853492904158",
-    "StudsPerTile": 2
-  }
-}

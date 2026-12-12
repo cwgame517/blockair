@@ -20,6 +20,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local BlockTexture = require(ReplicatedStorage.Shared.BlockTexture)
 
 local Flight = Config.Flight
 local Blocks = Config.Blocks
@@ -297,10 +298,10 @@ function PlaneBuilder.blockLook(block: any, partHex: string): (Color3, Enum.Mate
 	local tier = block.tier or 1
 	local tint = if tier <= 1 or tier >= 5 then 0 else BLOCK_TINT
 	local color = Color3.fromHex(partHex):Lerp(look.color, tint)
-	-- color1: 원작 금속 무늬 사용자 재질 (Config.Materials 에 이미지 ID 가 있을 때만)
+	-- color1: 원작 금속 무늬 (Config.Materials 에 이미지 ID 가 있을 때만) → 면마다 Texture (BlockTexture)
 	local mv = Config.Materials[block.key]
 	if mv then
-		return color, Enum.Material.Metal, mv.plane
+		return color, Enum.Material.SmoothPlastic, mv.image
 	end
 	return color, look.material, nil
 end
@@ -363,7 +364,9 @@ function PlaneBuilder.applyCellPaint(model: Instance, cellColors: { [string]: st
 		end
 		local id = p:GetAttribute("BlockId")
 		local block = (type(id) == "number" and Blocks.byId[id]) or Blocks.byKey[Flight.DEFAULT_BLOCK]
-		p.Color = (PlaneBuilder.blockLook(block, hex))
+		local c = (PlaneBuilder.blockLook(block, hex))
+		p.Color = c
+		BlockTexture.recolor(p, c)
 	end
 	paint(model) -- 부품 하나만 넘겨도 된다 (늦게 들어온 부품)
 	for _, d in model:GetDescendants() do
@@ -532,9 +535,20 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 	end
 
 	local void = PlaneBuilder.voidKeys(design)
-	for _, placed in PlaneBuilder.layout(design) do
+	local layout = PlaneBuilder.layout(design)
+	-- color1: 꽉 찬 정육면체 칸 자리 (무늬 Texture 를 맞닿은 면에 안 붙이려고)
+	local function posKey(v: Vector3): string
+		return `{math.round(v.X)},{math.round(v.Y)},{math.round(v.Z)}`
+	end
+	local cubeAt: { [string]: boolean } = {}
+	for _, placed in layout do
+		if not void[placed.key] and PlaneBuilder.cellShape(design, placed.key, placed.shape) == "cube" then
+			cubeAt[posKey(placed.pos)] = true
+		end
+	end
+	for _, placed in layout do
 		local block = PlaneBuilder.blockAt(design, placed.key)
-		local color, material, variant = PlaneBuilder.blockLook(block, PlaneBuilder.cellHex(design, placed.key, placed.part))
+		local color, material, texImage = PlaneBuilder.blockLook(block, PlaneBuilder.cellHex(design, placed.key, placed.part))
 		local isVoid = void[placed.key] == true
 		local shapeId, rot = PlaneBuilder.cellShape(design, placed.key, placed.shape)
 		local cellCf = CFrame.new(placed.pos * cell) * shapeRotation(shapeId, rot, placed.mirror)
@@ -548,8 +562,21 @@ function PlaneBuilder.build(rawDesign: any, options: BuildOptions?): Model
 				material,
 				if piece.wedge then "WedgePart" else nil
 			)
-			if variant then
-				p.MaterialVariant = variant
+			if texImage and not isVoid then
+				-- 정육면체끼리 맞닿은 면은 안 보이니 무늬를 안 붙임 (Texture 수 줄이기)
+				local skip: { [Enum.NormalId]: boolean }? = nil
+				if shapeId == "cube" then
+					local sk = {}
+					for _, face in BlockTexture.FACES do
+						local dir = cellCf:VectorToWorldSpace(Vector3.FromNormalId(face))
+						local n = placed.pos + Vector3.new(math.round(dir.X), math.round(dir.Y), math.round(dir.Z))
+						if cubeAt[posKey(n)] then
+							sk[face] = true
+						end
+					end
+					skip = sk
+				end
+				BlockTexture.apply(p, texImage, color, nil, skip)
 			end
 			p:SetAttribute("Cell", placed.key)
 			p:SetAttribute("Part", placed.part)

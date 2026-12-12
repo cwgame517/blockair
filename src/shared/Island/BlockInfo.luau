@@ -17,8 +17,7 @@ export type Info = {
 	fuel: number?,
 	mark: string?, -- color1: 흰 금속 블록의 UI 무늬 기호 (BlockLooks)
 	accent: Color3?,
-	variant: string?, -- color1: 섬 블록 사용자 재질 이름 (Config.Materials, 4스터드)
-	image: string?, -- color1: UI 네모에 보일 무늬 그림
+	image: string?, -- color1: 원작 금속 무늬 그림 (섬 블록 면·UI 네모)
 }
 
 local Looks = Config.BlockLooks
@@ -34,7 +33,7 @@ end
 for _, b in Config.Blocks.list do
 	local mv = Config.Materials[b.key]
 	local look = Looks.byKey[b.key] or Looks.byFamily[b.family] or Looks.DEFAULT
-	add({ id = b.id, key = b.key, name = b.name, kind = "body", minePower = b.minePower, color = look.color, material = look.material, mark = (look :: any).mark, accent = (look :: any).accent, variant = mv and mv.island, image = mv and mv.image })
+	add({ id = b.id, key = b.key, name = b.name, kind = "body", minePower = b.minePower, color = look.color, material = look.material, mark = (look :: any).mark, accent = (look :: any).accent, image = mv and mv.image })
 end
 for _, b in Config.MapBlocks.fuel do
 	local look = Looks.byKey[b.key] or Looks.DEFAULT

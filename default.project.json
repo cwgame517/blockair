@@ -16,7 +16,6 @@
         "place": { "$path": "src/server/hub" }
       }
     },
-    "MaterialService": { "$path": "src/materials" },
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "Client": { "$path": "src/client" }
