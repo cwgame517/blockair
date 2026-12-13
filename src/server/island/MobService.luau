@@ -343,6 +343,9 @@ local function droneSpot(): Vector3
 end
 
 local function spawnTurret(): Mob?
+	if beginner then
+		return nil -- refit1-3 (사용자): 첫 섬엔 터렛 없음
+	end
 	local grid = IslandService:GetGrid()
 	for _ = 1, 20 do
 		local g = randomGround(0.7)
