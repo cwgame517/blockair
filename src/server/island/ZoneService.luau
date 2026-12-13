@@ -247,7 +247,7 @@ end
 
 -- 들어올 때 내 레벨에 맞는 섬 앞 격납고에서 시작 (격납고 i 는 i번 섬 바로 앞, world1-10)
 -- 위험 지역(PvP) 섬 레벨이면 그 앞 섬의 격납고 (바로 PvP 에 떨어지지 않게)
-local function startHangar(player: Player)
+local function startHangar(player: Player, move: boolean?)
 	if not IslandService:IsWorld() then
 		return
 	end
@@ -266,7 +266,7 @@ local function startHangar(player: Player)
 	if spawn and spawn:IsA("SpawnLocation") then
 		player.RespawnLocation = spawn
 		local char = player.Character
-		if char and not PlaneService:Get(player) then
+		if move and char and not PlaneService:Get(player) then
 			char:PivotTo(spawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
@@ -274,7 +274,7 @@ end
 
 -- 들어와서 비행기를 타기 직전에 부름 (ExpeditionService): 레벨 맞는 격납고로 캐릭터를 옮김 (world1-12)
 function ZoneService:PlaceAtStart(player: Player)
-	local ok, err = pcall(startHangar, player)
+	local ok, err = pcall(startHangar, player, true)
 	if not ok then
 		warn(`[Zone] 시작 격납고 오류: {err}`)
 	end
@@ -309,13 +309,6 @@ function ZoneService:Start()
 			local ok, err = pcall(startHangar, p)
 			if not ok then
 				warn(`[Zone] 시작 격납고 오류: {err}`)
-			end
-		end)
-		p.CharacterAdded:Connect(function(char)
-			task.wait(0.2)
-			local spawn = p.RespawnLocation
-			if spawn and spawn.Parent and IslandService:IsWorld() and not PlaneService:Get(p) then
-				char:PivotTo(spawn.CFrame + Vector3.new(0, 4, 0))
 			end
 		end)
 	end
