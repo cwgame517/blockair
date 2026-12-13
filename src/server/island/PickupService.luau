@@ -108,7 +108,11 @@ local function tick()
 		local pos = root.Position
 		local uid = player.UserId
 		for _, p in table.clone(piles) do
-			if (p.pos - pos).Magnitude > reach then
+			-- 옆 거리 reach 안 + 더미 위 PICK_HEIGHT 안 (원기둥). 내 더미는 OWNER_MAGNET 안이면 어디서든
+			local d = pos - p.pos
+			local flat = math.sqrt(d.X * d.X + d.Z * d.Z)
+			local near = flat <= reach and d.Y <= P.PICK_HEIGHT and d.Y >= -reach
+			if not near and not (p.owner == uid and d.Magnitude <= P.OWNER_MAGNET) then
 				continue
 			end
 			if p.owner ~= uid and now < p.ownerUntil then
