@@ -46,5 +46,7 @@ return {
 	Sounds = require(script.Sounds),
 	HubLife = require(script.HubLife),
 	Onboard = require(script.Onboard),
+	Unlocks = require(script.Unlocks),
+	Refit = require(script.Refit),
 	Build = require(script.Build),
 }

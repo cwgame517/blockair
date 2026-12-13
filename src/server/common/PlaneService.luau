@@ -450,6 +450,73 @@ function PlaneService:Repair(player: Player)
 	pushHp(player, entry)
 end
 
+-- 타고 있는 비행기의 블록만 새 설계대로 바꿔 끼운다 (refit1: 격납고 강화).
+-- 내렸다 다시 태우면 카메라·조종 화면이 깜빡이니, 몸체(Root·좌석·비행 구속)는 그대로 두고 칸 부품만 갈아 낀다.
+-- 최대 HP 가 오른 만큼 지금 HP 도 오른다. 돌려줌: (예전 능력치, 새 능력치) 또는 nil
+function PlaneService:Refit(player: Player): (any, any)
+	local entry = planes[player]
+	if not entry then
+		return nil, nil
+	end
+	local model = entry.model
+	local root = model.PrimaryPart
+	if not root then
+		return nil, nil
+	end
+	local design = PlaneBuilder.sanitize(designOf(player))
+	local pdata = DataService and DataService:Get(player)
+	design.blockCap = Config.Frames.capForLevel(if pdata then pdata.level else 1)
+	local stats = PlaneStats.compute(design)
+	stats.maxSpeed *= speedMul
+	stats.minSpeed *= speedMul
+	local public, hidden = design, false
+	if PaintReviewService then
+		public, hidden = PaintReviewService:PublicDesign(design)
+	end
+	local fresh = PlaneBuilder.build(public)
+	fresh:PivotTo(root.CFrame)
+	local function swappable(p: Instance): boolean
+		return p:IsA("BasePart") and (string.sub(p.Name, 1, 2) == "C_" or p.Name == "Booster" or p.Name == "Flame" or string.sub(p.Name, 1, 7) == "Weapon_")
+	end
+	for _, p in model:GetChildren() do
+		if swappable(p) then
+			p:Destroy()
+		end
+	end
+	for _, p in fresh:GetChildren() do
+		if swappable(p) then
+			local bp = p :: BasePart
+			for _, w in bp:GetChildren() do
+				if w:IsA("WeldConstraint") then
+					w:Destroy()
+				end
+			end
+			bp.Parent = model
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = root
+			w.Part1 = bp
+			w.Parent = bp
+		end
+	end
+	fresh:Destroy()
+	if PaintReviewService then
+		PaintReviewService:Track(model, player.UserId, design, hidden)
+	end
+	model:SetAttribute("MaxSpeed", stats.maxSpeed)
+	model:SetAttribute("MinSpeed", stats.minSpeed)
+	model:SetAttribute("TurnRate", stats.turnRate)
+	local before = entry.stats
+	entry.stats = stats
+	entry.maxSpeed = stats.maxSpeed
+	if not isSurvival() then
+		local newMax = math.floor(stats.hp)
+		entry.hp = math.clamp(entry.hp + math.max(newMax - entry.maxHp, 0), 1, newMax)
+		entry.maxHp = newMax
+		pushHp(player, entry)
+	end
+	return before, stats
+end
+
 -- (HP, 최대 HP, 마지막으로 맞은 시각 os.clock). 비행기가 없으면 nil
 function PlaneService:GetHp(player: Player): (number?, number?, number?)
 	local entry = planes[player]

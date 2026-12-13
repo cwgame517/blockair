@@ -527,6 +527,21 @@ end
 function MatchService:Start()
 	Net.event("Sortie").OnServerEvent:Connect(onSortie)
 	Net.event("BeginnerReply").OnServerEvent:Connect(onBeginnerReply)
+	-- refit1: 첫 섬에서 「🌍 넓은 하늘 월드로 출발!」을 누르고 온 사람은 허브에 내리자마자 월드로 (한 번만)
+	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
+		if data.nextWorld ~= true then
+			return
+		end
+		data.nextWorld = nil
+		task.delay(3, function()
+			if not player.Parent then
+				return
+			end
+			notify(player, "🌍 넓은 하늘 월드로 출발!")
+			last[player] = nil
+			onSortie(player, "coop", nil)
+		end)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		last[player] = nil
 		leaveQueue(player)

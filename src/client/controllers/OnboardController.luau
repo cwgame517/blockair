@@ -56,6 +56,8 @@ local ringsDone = 0
 local ringModels: { Model } = {}
 local ringFolder: Folder? = nil
 local mineProgress, mineNeed = 0, O.MINE_NEED
+local beginnerKind: string? = nil -- 첫 섬 지금 목표 종류 (refit1: 맡긴 뒤 "upgrade")
+local inHangarNow = false
 local arriveUntil = 0
 local doneUntil = 0
 local goSent = false
@@ -580,8 +582,14 @@ local function update(dt: number)
 			hideArrow()
 		else
 			setGoButton(false)
-			setTitle(TX.deposit, TX.depositSub, nil)
-			pointAt(nearestHangar(), "📦")
+			if beginnerKind == "upgrade" then
+				-- refit1: 맡겼으면 격납고 강화 창의 「강화!」 (격납고를 나갔으면 다시 격납고로)
+				setTitle(TX.upgrade, TX.upgradeSub, nil)
+				pointAt(if inHangarNow then nil else nearestHangar(), "🔧")
+			else
+				setTitle(TX.deposit, TX.depositSub, nil)
+				pointAt(nearestHangar(), "📦")
+			end
 		end
 	end
 end
@@ -668,6 +676,7 @@ function OnboardController:Start()
 			return
 		end
 		local g = Config.Beginner.GOALS[st.goal or 0]
+		beginnerKind = if g and not st.done then g.kind else nil
 		if g and g.kind == "mine" then
 			if (st.progress or 0) > mineProgress then
 				cheer(TX.mineNice)
@@ -676,6 +685,15 @@ function OnboardController:Start()
 			mineNeed = st.need or O.MINE_NEED
 		elseif g and g.kind == "deposit" and (st.xp or 0) > 0 then
 			cheer(TX.mineNice, st.xp) -- 캐기 목표 끝
+		elseif g and g.kind == "upgrade" and (st.xp or 0) > 0 then
+			cheer(TX.depositNice, st.xp) -- 맡기기 목표 끝 (refit1)
+		end
+	end)
+	Net.event("Hangar").OnClientEvent:Connect(function(what: string)
+		if what == "enter" then
+			inHangarNow = true
+		elseif what == "leave" then
+			inHangarNow = false
 		end
 	end)
 	FlightController.FlyingChanged:Connect(function(on: boolean)

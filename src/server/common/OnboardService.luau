@@ -25,7 +25,7 @@ local FUNNEL_AT = {
 	[O.DRONE1] = 4, -- 고리 통과
 	[O.DRONES2] = 5, -- 드론 1대 격추
 	[O.TO_ISLAND] = 6, -- 드론 2대 격추
-	[O.DONE] = 9, -- 격납고 맡기기 (안내 끝)
+	[O.DONE] = 10, -- 비행기 강화 (안내 끝, refit1. 격납고 맡기기 9 는 BeginnerService 가 셈)
 }
 
 local function init(player: Player, data: any)

@@ -43,6 +43,8 @@ local hangarHome: TextButton
 local hangarHint: TextLabel
 local flyingNow = false
 local inHangar = false
+local myLevel = 1 -- refit1: 「허브로 귀환」은 Unlocks.HOME 레벨부터
+local refitBusy = false -- refit1: 강화 창·연출 중엔 허브 버튼을 숨김 (할 일 하나만 보이게)
 local bombButton: TextButton
 local bombShade: Frame
 local flyCallback: (() -> ())? = nil
@@ -536,8 +538,17 @@ function IslandHUD.SetBoss(name: string?, hp: number?, maxHp: number?)
 end
 
 local function refreshHome()
-	hangarHome.Visible = flyingNow and inHangar
-	hangarHint.Visible = flyingNow and inHangar
+	local here = flyingNow and inHangar and not refitBusy
+	hangarHome.Visible = here and Config.Unlocks.has(myLevel, "HOME")
+	hangarHint.Visible = here
+end
+
+-- 격납고 강화 창(RefitController)이 떠 있는 동안: 허브 버튼·출발 안내를 숨긴다
+function IslandHUD.SetRefitBusy(on: boolean)
+	refitBusy = on
+	if hangarHome then
+		refreshHome()
+	end
 end
 
 -- 격납고 빛나는 구역 안인지 (서버가 알려 줌)
@@ -631,6 +642,12 @@ end
 
 function IslandHUD.SetStats(stats: { level: number, xp: number, xpToNext: number, coins: number })
 	levelLabel.Text = `Lv {stats.level}`
+	if stats.level ~= myLevel then
+		myLevel = stats.level
+		if hangarHome then
+			refreshHome()
+		end
+	end
 	coinLabel.Text = comma(stats.coins) .. " 코인"
 	if stats.xpToNext <= 0 then
 		xpLabel.Text = "최고 레벨"

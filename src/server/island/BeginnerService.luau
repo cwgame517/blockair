@@ -32,6 +32,7 @@ local ExpeditionService: any
 local TutorialService: any
 local FunnelService: any
 local OnboardService: any
+local RefitService: any
 
 type State = {
 	goal: number, -- 지금 목표 번호 (GOALS 를 넘으면 끝)
@@ -179,10 +180,14 @@ local function allDone(): boolean
 	return true
 end
 
-local function finish(player: Player, s: State)
+local function finish(player: Player, s: State, fresh: boolean?)
 	s.done = true
 	s.beacon = nil
 	local data = DataService:Get(player)
+	-- refit1: 방금 마지막 목표(비행기 강화)를 해서 레벨 3 → 「🌍 새 섬 열림」 카드 (출발 버튼 = GoWorld)
+	if fresh and data and Config.Unlocks.has(data.level, "WORLD") then
+		Net.event("Refit"):FireClient(player, "world")
+	end
 	if data then
 		data.beginner = #GOALS
 		if (data.tutorial or 0) < Config.Tutorial.DONE then
@@ -212,6 +217,9 @@ local function advance(player: Player, s: State)
 		data.beginner = math.max(data.beginner or 0, s.goal)
 	end
 	FunnelService:BeginnerGoal(player, s.goal, #GOALS)
+	if g.kind == "deposit" then
+		FunnelService:Step(player, Config.Funnel.DEPOSIT) -- 격납고 맡기기 (refit1: 안내 끝은 이제 강화 뒤라 여기서 따로 셈)
+	end
 	if g.kind == "mine" then
 		s.beacon = nil
 		if OnboardService then
@@ -220,7 +228,7 @@ local function advance(player: Player, s: State)
 	end
 	s.goal += 1
 	if s.goal > #GOALS then
-		finish(player, s)
+		finish(player, s, true)
 	else
 		setupGoal(player, s)
 	end
@@ -507,6 +515,7 @@ function BeginnerService:Init(services)
 	TutorialService = services.TutorialService
 	FunnelService = services.FunnelService
 	OnboardService = services.OnboardService
+	RefitService = services.RefitService
 end
 
 function BeginnerService:Start()
@@ -549,6 +558,14 @@ function BeginnerService:Start()
 			addProgress(player, "deposit", 1)
 		end
 	end)
+	-- refit1: 격납고에서 「강화!」
+	if RefitService then
+		RefitService.Upgraded:Connect(function(player: Player)
+			if on then
+				addProgress(player, "upgrade", 1)
+			end
+		end)
+	end
 	MobService.Killed:Connect(function(model: Model, kind: string, list: { Player })
 		if not on or kind ~= "patrolDrone" then
 			return

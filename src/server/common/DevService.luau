@@ -102,6 +102,7 @@ local MissionService
 local IslandService
 local WorldAiService
 local SettingsService: any
+local RefitService: any
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -287,6 +288,19 @@ local function onChat(player: Player, message: string)
 		end
 		print(`[Dev] {player.Name} 창고에 블록 {count}개`)
 		refreshEditor(player)
+	elseif cmd == "refit" then
+		-- refit1: /refit = 강화 창 다시 · /refit clear = 지금 비행기 블록을 모두 창고로 (다시 시험하려고)
+		local d = DataService:Get(player)
+		if not d or not RefitService then
+			return
+		end
+		if arg == "clear" and type(d.planes) == "table" and d.planes[d.activePlane or 1] then
+			local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
+			local n = PlaneEdit.clearAll(d.planes[d.activePlane or 1], d.inventory)
+			PlaneService:Refit(player)
+			print(`[Dev] {player.Name} 비행기 블록 {n}개를 창고로`)
+		end
+		RefitService:Offer(player)
 	elseif cmd == "allblocks" then
 		local d = DataService:Get(player)
 		if not d then
@@ -586,6 +600,7 @@ function DevService:Init(services)
 	IslandService = services.IslandService -- 섬에만 있음
 	WorldAiService = services.WorldAiService -- 섬에만 있음
 	SettingsService = services.SettingsService
+	RefitService = services.RefitService -- 섬에만 있음 (refit1)
 end
 
 function DevService:Start()

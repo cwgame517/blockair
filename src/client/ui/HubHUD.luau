@@ -40,6 +40,7 @@ local weaponPanel: Frame
 local weaponLabel: TextLabel
 local weaponBar: { set: (number) -> (), fill: Frame }
 local modeLabels: { [string]: { TextLabel } } = {} -- 모드 버튼 [제목, 설명] (첫 섬이면 협동 버튼 글을 바꿈, fix10)
+local modeActions: { [string]: () -> () } = {} -- refit1: 모드 버튼을 누른 것과 같은 일 (서바이벌 전엔 출격 = 바로 협동)
 
 local function button(parent: Instance, text: string, color: Color3, order: number): TextButton
 	local b = Instance.new("TextButton")
@@ -148,6 +149,11 @@ function HubHUD.Mount(playerGui: Instance)
 		if IslandPicker.IsOpen() or RoomList.IsOpen() then
 			IslandPicker.Close()
 			RoomList.Close()
+			return
+		end
+		-- refit1: 서바이벌이 아직 안 열렸으면(레벨 5 전) 고를 게 없으니 바로 협동(첫 섬·넓은 월드)으로
+		if not Config.Unlocks.has(myLevel, "SURVIVAL") and modeActions.coop then
+			modeActions.coop()
 			return
 		end
 		modePanel.Visible = not modePanel.Visible
@@ -267,7 +273,7 @@ function HubHUD.Mount(playerGui: Instance)
 		st.TextWrapped = true
 		st.TextColor3 = Color3.fromRGB(235, 240, 250)
 		modeLabels[mode] = { t, st }
-		b.Activated:Connect(function()
+		local function go()
 			modePanel.Visible = false
 			-- 협동 (레벨 3부터): 섬 그림 카드로 갈 섬을 고른다. 첫 섬(레벨 2 이하)은 바로 출발
 			-- donate1-18: 먼저 열린 협동 섬 목록 → 「새 섬 만들기」면 섬 고르기 카드
@@ -309,7 +315,9 @@ function HubHUD.Mount(playerGui: Instance)
 			if sortieCallback then
 				sortieCallback(mode)
 			end
-		end)
+		end
+		modeActions[mode] = go
+		b.Activated:Connect(go)
 	end
 	modeButton(
 		"협동",

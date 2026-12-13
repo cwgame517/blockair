@@ -23,6 +23,7 @@ local CargoService: any
 local ProgressService: any
 local ExpeditionService: any
 local FuelService: any
+local RefitService: any
 local centers: { Vector3 } = {} -- 각 격납고 발판 윗면 가운데
 local states: { [Player]: State } = {}
 local closed: { [number]: boolean } = {} -- 서바이벌 섬 붕괴로 닫힌 격납고 (맡기기·수리·보호 안 됨)
@@ -349,10 +350,12 @@ local function tick()
 			stopRepair(player, st)
 			continue
 		end
-		if not st.inside then
+		local entered = not st.inside
+		if entered then
 			Net.event("Hangar"):FireClient(player, "enter") -- 격납고 안: 허브로 버튼이 보임
 		end
 		st.inside = true
+		local deposited = false
 
 		-- 화물 맡기기: 구역 안에 있는 동안 화물이 생기면 바로 맡긴다
 		if CargoService:GetCount(player) > 0 then
@@ -363,7 +366,12 @@ local function tick()
 				ProgressService:AddXp(player, xp)
 				ExpeditionService:AddStat(player, "deposited", n)
 				ExpeditionService:AddStat(player, "xp", xp)
+				deposited = true
 			end
+		end
+		-- refit1: 들어오자마자·맡기자마자 강화 창 (창고에 지금 비행기보다 좋은 블록이 있을 때만 뜸)
+		if (entered or deposited) and RefitService then
+			RefitService:Offer(player)
 		end
 
 		-- 연료: 최소량까지 무료로 (갇히지 않게)
@@ -416,6 +424,7 @@ function HangarService:Init(services)
 	ProgressService = services.ProgressService
 	ExpeditionService = services.ExpeditionService
 	FuelService = services.FuelService
+	RefitService = services.RefitService
 end
 
 function HangarService:Start()
