@@ -311,6 +311,7 @@ return {
 	["다시 오신 걸 환영해요! 레벨 {1}"] = "Welcome back! Level {1}",
 	["다시 요청"] = "Ask Again",
 	["다시 출격! {1}초 무적"] = "Back in action! {1}s invincible",
+	["다음 Play 부터 넓은 월드로 시작해요. Studio 를 멈추고 다시 Play 해 주세요"] = "From the next Play you start in the wide world. Stop Studio and press Play again",
 	["다음 목표로 넘어가요"] = "On to the next goal",
 	["당신은 이제 하늘 섬 탐험대원이에요!"] = "You're now an official Sky Island explorer!",
 	["대"] = "kills",

@@ -410,6 +410,23 @@ local function onChat(player: Player, message: string)
 		end
 		if cmd == "world" then
 			local on = not (arg ~= "" and n <= 0)
+			-- 이 서버의 모두에게 「다음 Play 도 협동(넓은 월드)」을 기억시킨다 (world1-7).
+			-- Studio 테스트 계정(Player1·2)은 예전 서바이벌 시험의 studioMode 가 남아 늘 서바이벌로 시작했음
+			for _, p in Players:GetPlayers() do
+				local d = DataService:Get(p)
+				if d then
+					d.settings = d.settings or {}
+					d.settings.studioMode = if on then "coop" else nil
+				end
+			end
+			if ReplicatedStorage:GetAttribute("Mode") == "survival" then
+				-- 서바이벌(대기방 포함)은 그 자리에서 협동으로 되돌리기 어려워서, 기억만 바꾸고 다시 Play 하게 한다
+				for _, p in Players:GetPlayers() do
+					Net.event("Notify"):FireClient(p, "다음 Play 부터 넓은 월드로 시작해요. Studio 를 멈추고 다시 Play 해 주세요", true)
+				end
+				print("[Dev] 모두 다음 Play 부터 넓은 월드(협동). 지금은 서바이벌이라 멈췄다가 다시 Play 하세요")
+				return
+			end
 			if SurvivalService and SurvivalService:IsActive() then
 				SurvivalService:EndNow()
 			end
