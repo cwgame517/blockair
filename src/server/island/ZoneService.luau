@@ -290,13 +290,37 @@ function ZoneService:Start()
 	end)
 	IslandService.Rebuilt:Connect(build)
 	PlaneService.ShotDown:Connect(onShotDown)
-	Players.PlayerAdded:Connect(function(p)
+	-- 시작 격납고 (world1-11: Studio 는 서비스보다 사람이 먼저 들어와 PlayerAdded 를 놓쳤음 → 지금 있는 사람도.
+	-- 첫 캐릭터가 아무 격납고에나 먼저 나타날 수 있어서 캐릭터가 생길 때마다 정한 격납고로 옮김)
+	local function onPlayer(p: Player)
 		task.spawn(function()
 			while ReplicatedStorage:GetAttribute("IslandReady") ~= true do
 				ReplicatedStorage.AttributeChanged:Wait()
 			end
 			task.wait(0.5) -- 격납고가 다 놓일 때까지
-			pcall(startHangar, p)
+			local ok, err = pcall(startHangar, p)
+			if not ok then
+				warn(`[Zone] 시작 격납고 오류: {err}`)
+			end
+		end)
+		p.CharacterAdded:Connect(function(char)
+			task.wait(0.2)
+			local spawn = p.RespawnLocation
+			if spawn and spawn.Parent and IslandService:IsWorld() and not PlaneService:Get(p) then
+				char:PivotTo(spawn.CFrame + Vector3.new(0, 4, 0))
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in Players:GetPlayers() do
+		onPlayer(p)
+	end
+	-- 섬 배치가 바뀌면(Studio /world) 격납고가 새로 생기므로 다시 정함
+	IslandService.Rebuilt:Connect(function()
+		task.delay(0.5, function()
+			for _, p in Players:GetPlayers() do
+				pcall(startHangar, p)
+			end
 		end)
 	end)
 	Players.PlayerRemoving:Connect(function(p)
