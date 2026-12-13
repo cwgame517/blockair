@@ -154,8 +154,10 @@ local function angleOf(player: Player): number
 end
 
 -- 목표를 시작할 때 필요한 것을 놓는다 (빛기둥·터렛)
-local function setupGoal(player: Player, s: State)
-	s.progress = 0
+local function setupGoal(player: Player, s: State, keepProgress: boolean?)
+	if not keepProgress then
+		s.progress = 0 -- refit2 버그 수정: 연습 드론을 다시 놓을 때마다 0 으로 돌아가 「(0/3)」 에서 안 올랐음
+	end
 	s.hoverFor = 0
 	s.prevZ = nil
 	local g = GOALS[s.goal]
@@ -355,7 +357,7 @@ local function checkPlayers(dt: number)
 			end
 		elseif g.kind == "drone" and not (s.turret and s.turret.Parent) and os.clock() >= s.retryAt then
 			s.retryAt = os.clock() + 2
-			setupGoal(player, s) -- 연습 드론이 없어졌으면(/killall 등) 다시 놓는다
+			setupGoal(player, s, true) -- 연습 드론이 없어졌으면(격추·/killall 등) 다시 놓는다 (진행은 그대로)
 			push(player)
 		end
 	end
@@ -726,7 +728,9 @@ function BeginnerService:Start()
 		for player, s in states do
 			local g = GOALS[s.goal]
 			if g and g.kind == "drone" and (s.turret == model or table.find(list, player)) then
-				s.turret = nil
+				if s.turret == model then
+					s.turret = nil -- 연습 드론만 다시 놓는다 (순찰 드론을 잡아도 셈. 예전엔 그때도 연습 드론이 하나씩 더 생겼음)
+				end
 				addProgress(player, "drone", 1)
 			end
 		end
