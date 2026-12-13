@@ -110,7 +110,14 @@ function WorldGrid.build(spots: { Spot }, theme: string?): World
 		BS = BS,
 		corner = corner,
 		islands = list,
-		landmark = landmarks[1] or nil,
+		landmark = (function()
+			for _, lm in landmarks do
+				if lm then
+					return lm
+				end
+			end
+			return nil
+		end)(),
 		landmarks = landmarks,
 	}, WorldGrid)
 end
@@ -252,7 +259,7 @@ function WorldGrid.layout(world: boolean, seed: number, singleDiameter: number):
 			seed = (seed + (i - 1) * 7919) % 1073741823 + 1,
 			cx = at[1] * step,
 			cz = at[2] * step,
-			outer = i > 1, -- 가운데 섬(1번)만 테마 랜드마크
+			outer = i ~= (W.LANDMARK_SPOT or 1), -- 랜드마크 섬 하나만 테마 랜드마크, 나머지는 큰 나무
 		})
 	end
 	return spots

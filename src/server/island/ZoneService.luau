@@ -245,7 +245,8 @@ local function onShotDown(player: Player, attacker: any, pos: Vector3?)
 	end
 end
 
--- 들어올 때 내 레벨에 맞는 섬 옆 격납고에서 시작 (격납고 i 는 가운데 섬과 바깥 섬 i+1 사이)
+-- 들어올 때 내 레벨에 맞는 섬 앞 격납고에서 시작 (격납고 i 는 i번 섬 바로 앞, world1-10)
+-- 위험 지역(PvP) 섬 레벨이면 그 앞 섬의 격납고 (바로 PvP 에 떨어지지 않게)
 local function startHangar(player: Player)
 	if not IslandService:IsWorld() then
 		return
@@ -253,22 +254,11 @@ local function startHangar(player: Player)
 	DataService:Wait(player)
 	local data = DataService:Get(player)
 	local level = data and data.level or 1
-	local best: number? = nil
-	for i = 2, #World.ZONES do
-		local z = World.ZONES[i]
-		if level >= z.min and (z.max == nil or level <= z.max) then
-			best = i - 1
+	local best = 1
+	for i, z in World.ZONES do
+		if not z.pvp and level >= z.min then
+			best = i
 		end
-	end
-	if not best then
-		-- 가운데(고수) 레벨이면 가장 높은 바깥 섬 쪽 격납고
-		local top, topMin = 1, -1
-		for i = 2, #World.ZONES do
-			if World.ZONES[i].min > topMin then
-				top, topMin = i - 1, World.ZONES[i].min
-			end
-		end
-		best = top
 	end
 	local hangars = workspace:FindFirstChild("Hangars")
 	local model = hangars and hangars:FindFirstChild("Hangar" .. tostring(best))

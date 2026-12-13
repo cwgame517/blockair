@@ -202,6 +202,8 @@ local function boundaryRadius(): number
 		local far = 0
 		for _, isl in grid.islands do
 			far = math.max(far, isl.center.Magnitude + isl.radius * (1 + Islands.EDGE_WOBBLE))
+			-- 한 줄 배치 (world1-10): 1번 섬 앞 격납고까지 들어오게
+			far = math.max(far, isl.center.Magnitude + World.SPREAD * World.HANGAR_AT + Config.Hangars.ZONE_RADIUS)
 		end
 		return far + World.WALL_MARGIN
 	end

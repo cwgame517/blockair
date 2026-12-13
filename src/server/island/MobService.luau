@@ -905,7 +905,32 @@ function MobService:SpawnBoss(): boolean
 	end
 	bossSpawned = true
 	lastBossAt = os.clock()
-	spawnMob("guardian", Vector3.new(0, 90, 0))
+	local at = Vector3.new(0, 90, 0)
+	if IslandService:IsWorld() then
+		-- 넓은 월드 (world1-10): 사람이 가장 많은 섬(위험 지역 제외)에. 세기는 그 섬 추천 레벨대로
+		local count: { [number]: number } = {}
+		for _, p in Players:GetPlayers() do
+			local m = PlaneService:Get(p)
+			local root = m and m.PrimaryPart
+			if root then
+				local i, z = IslandService:ZoneAt(root.Position)
+				if i and not (z and z.pvp) then
+					count[i] = (count[i] or 0) + 1
+				end
+			end
+		end
+		local best, bestN = 1, -1
+		for i, n in count do
+			if n > bestN then
+				best, bestN = i, n
+			end
+		end
+		local isl = IslandService:GetIslands()[best]
+		if isl then
+			at = isl.center + Vector3.new(0, 90, 0)
+		end
+	end
+	spawnMob("guardian", at)
 	Net.event("Boss"):FireAllClients("appear", Mobs.TYPES.guardian.name)
 	return true
 end

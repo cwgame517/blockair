@@ -98,14 +98,14 @@ end
 
 local function makePath(role: string): { Vector3 }
 	local islands = IslandService:GetIslands()
-	local a = islands[rng:NextInteger(1, #islands)]
+	local ia = rng:NextInteger(1, #islands)
+	local a = islands[ia]
 	for lift = 0, 60, 12 do
 		local pts: { Vector3 }
 		if role == "travel" and #islands > 1 then
-			local b = a
-			while b == a do
-				b = islands[rng:NextInteger(1, #islands)]
-			end
+			-- 한 줄로 놓인 섬 (world1-10): 바로 옆 섬과 오간다
+			local ib = if ia == 1 then 2 elseif ia == #islands then ia - 1 elseif rng:NextNumber() < 0.5 then ia - 1 else ia + 1
+			local b = islands[ib]
 			local y = math.max(ringTop(a, 0.5, 0.85), ringTop(b, 0.5, 0.85)) + 28 + lift
 			-- A 섬 반 바퀴 → B 섬 반 바퀴 (서로 마주 보는 쪽에서 빠져나감)
 			local ab = math.atan2(b.center.Z - a.center.Z, b.center.X - a.center.X)

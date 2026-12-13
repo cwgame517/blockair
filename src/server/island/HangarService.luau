@@ -78,13 +78,14 @@ local function sign(parent: BasePart, face: Enum.NormalId, lines: { string }, co
 	end
 end
 
-local function buildOne(index: number, center: Vector3, folder: Instance)
+local function buildOne(index: number, center: Vector3, folder: Instance, lookAt: Vector3?)
 	local model = Instance.new("Model")
 	model.Name = "Hangar" .. index
 	model.Parent = folder
 	models[index] = model
 
-	local toIsland = Vector3.new(-center.X, 0, -center.Z)
+	local target = lookAt or Vector3.zero
+	local toIsland = Vector3.new(target.X - center.X, 0, target.Z - center.Z)
 	toIsland = if toIsland.Magnitude > 0.01 then toIsland.Unit else Vector3.new(0, 0, -1)
 	local facing = CFrame.lookAt(center, center + toIsland) -- 섬 쪽을 본다 (앞 = -Z)
 	local s = Hangars.PAD_SIZE
@@ -251,13 +252,15 @@ local function build()
 	folder.Name = "Hangars"
 	folder.Parent = workspace
 	if IslandService:IsWorld() then
-		-- 넓은 월드 (world1): 가운데 섬과 바깥 섬 사이마다 하나
+		-- 넓은 월드 (world1-10): 섬마다 하나, 그 섬 바로 앞 (앞 섬과의 사이. 1번 섬은 같은 간격만큼 앞)
+		-- 격납고 i 는 i번 섬을 바라본다
 		local islands = IslandService:GetIslands()
-		local mid = islands[1].center
-		for i = 2, #islands do
-			local c = mid:Lerp(islands[i].center, Config.World.HANGAR_AT)
+		for i = 1, #islands do
+			local here = islands[i].center
+			local prev = if i > 1 then islands[i - 1].center else here - (islands[2].center - here)
+			local c = here:Lerp(prev, Config.World.HANGAR_AT)
 			table.insert(centers, Vector3.new(c.X, Hangars.PAD_Y, c.Z))
-			buildOne(#centers, centers[#centers], folder)
+			buildOne(#centers, centers[#centers], folder, here)
 		end
 		return
 	end
