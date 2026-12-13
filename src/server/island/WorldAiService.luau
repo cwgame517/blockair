@@ -192,6 +192,9 @@ local function addPilot()
 	core.Parent = hitbox
 	hitbox.PrimaryPart = core
 	hitbox:SetAttribute("WorldAi", nextId)
+	hitbox:SetAttribute("Npc", true) -- refit1-3: 어디서나 맞힐 수 있는 NPC (Combat.npcTargets)
+	cfg:SetAttribute("HP", W.AI_HP)
+	cfg:SetAttribute("MaxHP", W.AI_HP)
 	hitbox:SetAttribute("Name", name)
 	hitbox:SetAttribute("HP", W.AI_HP)
 	hitbox:SetAttribute("MaxHP", W.AI_HP)
@@ -259,11 +262,15 @@ local function act(p: Pilot, now: number, serverNow: number)
 	if core then
 		core.CFrame = cf
 	end
-	-- 위험 지역에서 나를 쏜 사람에게 잠깐 되쏜다 (둘 다 위험 지역 안일 때만)
-	if p.aggro and now < p.aggroUntil and p.hitbox:GetAttribute("PvPZone") == true and now >= p.nextShot then
+	-- NPC (refit1-3): 나를 쏜 사람에게 잠깐 반격 (어디서나. 열린 격납고 안이면 안 쏨)
+	if p.aggro and now >= p.aggroUntil then
+		p.aggro = nil
+		p.config:SetAttribute("Angry", nil)
+	end
+	if p.aggro and now >= p.nextShot then
 		local model = PlaneService:Get(p.aggro)
 		local root = model and model.PrimaryPart
-		if model and root and model:GetAttribute("PvPZone") == true and model:GetAttribute("Safe") ~= true
+		if model and root and model:GetAttribute("Safe") ~= true
 			and (root.Position - pos).Magnitude <= W.AI_SHOT_RANGE then
 			p.nextShot = now + W.AI_PVP_SHOT_EVERY
 			Net.event("AiShot"):FireAllClients(p.id, root.Position, p.weapon)
@@ -314,7 +321,7 @@ function WorldAiService:Count(): number
 	return #pilots
 end
 
--- 위험 지역에서 유저가 AI 를 맞힘 (CombatService:DamagePlane 이 부름, 위험 지역 확인은 그쪽에서)
+-- 유저가 AI NPC 를 맞힘 (CombatService:DamagePlane 이 부름, 어디서나)
 function WorldAiService:Damage(hitbox: Model, amount: number, attacker: any, at: Vector3)
 	local p: Pilot? = nil
 	for _, q in pilots do
@@ -329,10 +336,15 @@ function WorldAiService:Damage(hitbox: Model, amount: number, attacker: any, at:
 	local shooter = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker else nil
 	p.hp = math.max(0, p.hp - amount)
 	hitbox:SetAttribute("HP", p.hp)
+	p.config:SetAttribute("HP", p.hp)
 	Net.event("Hit"):FireAllClients(hitbox, at, math.floor(amount + 0.5), if shooter then shooter.UserId else 0)
 	if shooter then
 		p.aggro = shooter
 		p.aggroUntil = os.clock() + W.AI_AGGRO_TIME
+		if p.config:GetAttribute("Angry") ~= shooter.UserId then
+			p.config:SetAttribute("Angry", shooter.UserId)
+			p.nextShot = math.max(p.nextShot, os.clock() + 0.6) -- 화났다는 표시가 먼저 보이게
+		end
 	end
 	if p.hp > 0 then
 		return
@@ -348,7 +360,7 @@ function WorldAiService:Damage(hitbox: Model, amount: number, attacker: any, at:
 	if shooter then
 		ProgressService:AddCoins(shooter, W.AI_KILL_COINS)
 		ProgressService:AddXp(shooter, W.AI_KILL_XP)
-		Net.event("Notify"):FireClient(shooter, `{name} (AI) 격추! +{W.AI_KILL_COINS} 코인`)
+		Net.event("Notify"):FireClient(shooter, `💥 {name} 격추! +{W.AI_KILL_COINS} 코인`)
 	end
 	removePilot(p)
 end

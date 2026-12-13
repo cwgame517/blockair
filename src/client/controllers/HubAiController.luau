@@ -12,6 +12,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 local HubAiPath = require(ReplicatedStorage.Shared.HubAiPath)
+local NpcTag = require(ReplicatedStorage.Shared.NpcTag)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
 
 local A = Config.HubLife.AI
@@ -139,7 +140,12 @@ local function show(cfg: Configuration)
 	model.Name = "AI_" .. tostring(cfg:GetAttribute("Name"))
 	model:SetAttribute("Weapon", design.weapon)
 	local _, size = model:GetBoundingBox()
-	nameTag(root, `{cfg:GetAttribute("Name")} {A.TAG}`, size.Y / 2 + 4)
+	if cfg:GetAttribute("MaxHP") ~= nil then
+		-- 넓은 월드 NPC (refit1-3): 맞힐 수 있음 → HP 막대 + 화나면 「반격!」
+		NpcTag.create(root, tostring(cfg:GetAttribute("Name")), size.Y / 2 + 5, cfg)
+	else
+		nameTag(root, `{cfg:GetAttribute("Name")} {A.TAG}`, size.Y / 2 + 4)
+	end
 	contrail(model, root)
 	local path = HubAiPath.new(points)
 	local speed = cfg:GetAttribute("Speed") :: number? or 50

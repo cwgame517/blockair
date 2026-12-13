@@ -316,6 +316,32 @@ local function randomAir(lo: number, hi: number): Vector3
 	return base + Vector3.new(0, rng:NextNumber(lo, hi), 0)
 end
 
+-- 드론 나올 자리 (refit1-3): 넓은 월드면 열에 일곱은 사람이 있는 섬 위 (빈 섬에만 몰려 있지 않게)
+local function droneSpot(): Vector3
+	if IslandService:IsWorld() and rng:NextNumber() < 0.7 then
+		local list = {}
+		for _, p in Players:GetPlayers() do
+			local m = PlaneService:Get(p)
+			if m then
+				table.insert(list, m:GetPivot().Position)
+			end
+		end
+		if #list > 0 then
+			local isl = IslandService:NearestIsland(list[rng:NextInteger(1, #list)])
+			for _ = 1, 10 do
+				local a = rng:NextNumber() * math.pi * 2
+				local d = math.sqrt(rng:NextNumber()) * isl.radius * 0.85
+				local x, z = isl.center.X + math.cos(a) * d, isl.center.Z + math.sin(a) * d
+				local y = IslandService:SurfaceY(x, z)
+				if y then
+					return Vector3.new(x, y + rng:NextNumber(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]), z)
+				end
+			end
+		end
+	end
+	return randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2])
+end
+
 local function spawnTurret(): Mob?
 	local grid = IslandService:GetGrid()
 	for _ = 1, 20 do
@@ -323,6 +349,13 @@ local function spawnTurret(): Mob?
 		-- 랜드마크(화산·궁전…) 위·속에는 놓지 않는다 (분화구 속에서 벽 너머로 쏘지 않게, island1-2)
 		if g and IslandService:InLandmark(g.X, g.Z, 3) then
 			g = nil
+		end
+		-- refit1-3 (사용자): 초보 섬(넓은 월드 1번 섬)에는 터렛 없음 — 맞히기 너무 힘듦. 대신 드론을 늘림
+		if g and IslandService:IsWorld() then
+			local _, zone = IslandService:ZoneAt(g)
+			if zone and zone.noTurret then
+				g = nil
+			end
 		end
 		if g then
 			-- 다른 터렛과 너무 붙지 않게
@@ -497,7 +530,7 @@ local function kill(mob: Mob, nearestFallback: boolean)
 			dropOres(mob, who)
 		end
 	elseif mob.kind == "patrolDrone" then
-		nextDroneAt = math.max(nextDroneAt, now + (if IslandService:IsWorld() then Config.World.MOB_DRONE_RESPAWN else Mobs.DRONE_RESPAWN))
+		nextDroneAt = math.max(nextDroneAt, now + (if IslandService:IsWorld() or beginner then Config.World.MOB_DRONE_RESPAWN else Mobs.DRONE_RESPAWN)) -- refit1-3: 첫 섬도 넓은 월드처럼 빨리
 	elseif mob.def.isBoss then
 		Net.event("Boss"):FireAllClients("dead", mob.def.name)
 		coopRare(mob, list)
@@ -899,6 +932,17 @@ local function countKind(kind: string): number
 	return n
 end
 
+-- 연습 드론(첫 섬 목표 등)은 일반 드론 수에 안 셈
+local function countPractice(): number
+	local n = 0
+	for _, m in mobs do
+		if m.kind == "patrolDrone" and not m.dead and m.model:GetAttribute("Practice") == true then
+			n += 1
+		end
+	end
+	return n
+end
+
 function MobService:SpawnBoss(): boolean
 	if bossSpawned and countKind("guardian") > 0 then
 		return false -- 이미 살아 있음 (잡은 뒤에는 테스트로 다시 부를 수 있음)
@@ -1018,7 +1062,7 @@ function MobService:SetCalm(on: boolean)
 	end
 	calm = on
 	if not on and autoSpawn and not survival then
-		nextDroneAt = os.clock() + Mobs.DRONE_FIRST
+		nextDroneAt = os.clock() + (if beginner then Config.World.MOB_DRONE_FIRST else Mobs.DRONE_FIRST)
 		for _ = 1, Mobs.THIEVES[1] do
 			spawnMob("oreThief", randomAir(10, 16))
 		end
@@ -1072,11 +1116,15 @@ local function manage(now: number)
 			cap = 0
 		end
 	end
-	local alive = countKind("patrolDrone")
+	if beginner then
+		-- refit1-3 (사용자): 첫 섬은 터렛 없이 드론을 더 (섬이 작아 밀도 상한을 넘겨도 됨)
+		cap = if players > 0 then math.max(Config.Beginner.DRONES, players * 2) else 0
+	end
+	local alive = countKind("patrolDrone") - countPractice()
 	if alive < cap then
 		if now >= nextDroneAt then
-			nextDroneAt = now + (if world then W.MOB_DRONE_GAP else Mobs.DRONE_SPAWN_GAP) -- 여러 마리가 한꺼번에 나오지 않게
-			spawnMob("patrolDrone", randomAir(Mobs.FLY_HEIGHT[1], Mobs.FLY_HEIGHT[2]))
+			nextDroneAt = now + (if world or beginner then W.MOB_DRONE_GAP else Mobs.DRONE_SPAWN_GAP) -- 여러 마리가 한꺼번에 나오지 않게
+			spawnMob("patrolDrone", droneSpot())
 		end
 	end
 	if world and players > 0 then

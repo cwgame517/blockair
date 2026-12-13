@@ -57,13 +57,13 @@ return {
 	AI_SHOT_CONE = 35, -- 기수 앞 이 각도 안 (도)
 	AI_WEAPONS = { "laser", "cannon", "missile" },
 	-- 위험 지역(가운데 섬)에서는 유저가 AI 비행사도 쏠 수 있다 (world1-7, 사용자 요청). 쏘면 잠깐 되쏜다
-	AI_HP = 900,
+	AI_HP = 600, -- refit1-3: NPC. 어디서나 맞힐 수 있고, 맞으면 반격
 	AI_HIT_RADIUS = 7,
 	AI_KILL_COINS = 120,
 	AI_KILL_XP = 40,
 	AI_AGGRO_TIME = 15, -- 맞은 뒤 쏜 사람을 되쏘는 시간 (초)
-	AI_PVP_SHOT_EVERY = 0.7,
-	AI_PVP_DAMAGE = 18, -- 되쏘는 한 발 (AI 에게 격추돼도 화물은 안 떨어뜨림)
+	AI_PVP_SHOT_EVERY = 0.6,
+	AI_PVP_DAMAGE = 25, -- 되쏘는 한 발 (AI 에게 격추돼도 화물은 안 떨어뜨림)
 
 	-- (world1-6 부터 안 씀: 몹 세기는 ZONES 의 섬 추천 레벨로)
 	CENTER_STAGE = 2,
@@ -86,7 +86,7 @@ return {
 	-- 막지는 않고 표지·안내만. 몹 세기는 섬마다 고정(min 레벨의 단계), 블록 등급은 min(내 레벨, max)까지.
 	-- pvp = 위험 지역: 이 섬 둘레(섬 반지름 + ZONE_EDGE) 안에서는 유저끼리 공격 가능, 격추되면 화물 전부 떨어뜨림
 	ZONES = {
-		{ min = 1, max = 5 }, -- 1번 섬
+		{ min = 1, max = 5, noTurret = true }, -- 1번 섬 (refit1-3 사용자: 초보 섬은 터렛 없음, 드론이 사람 있는 섬에 더 많이)
 		{ min = 6, max = 10 },
 		{ min = 11, max = 15 },
 		{ min = 16, max = 20 },
@@ -114,8 +114,8 @@ return {
 	MOB_DRONE_RESPAWN = 25, -- 드론 격추 뒤 다음 드론까지 (초, 섬 하나: 90)
 	MOB_DRONE_GAP = 10, -- 드론 여러 마리가 나오는 간격 (초, 섬 하나: 45)
 	MOB_DRONE_FIRST = 10, -- 서버 시작 뒤 첫 드론 (초)
-	MOB_DRONES_MIN = 5, -- 사람이 적어도 이만큼은 날아다님 (사람 수 × MOB_DRONES_PER_PLAYER 와 큰 쪽, 밀도 상한)
-	MOB_DRONES_PER_PLAYER = 2,
+	MOB_DRONES_MIN = 6, -- refit1-3: 5 → 6 -- 사람이 적어도 이만큼은 날아다님 (사람 수 × MOB_DRONES_PER_PLAYER 와 큰 쪽, 밀도 상한)
+	MOB_DRONES_PER_PLAYER = 3, -- refit1-3: 2 → 3 (터렛 대신 드론)
 	MOB_TURRET_RESPAWN = 20, -- 터렛이 처음 수보다 적으면 이 간격(초)마다 하나씩 다시 세움
 	MOB_THIEF_RESPAWN = 45, -- 광석 도둑 (섬마다 하나 정도까지)
 	MOB_SHIELD_RESPAWN = 60, -- 보호막 드론 (섬 2개마다 하나 정도까지)

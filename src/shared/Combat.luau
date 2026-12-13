@@ -175,7 +175,7 @@ end
 function Combat.planeTargets(mine: Model?): { Target }
 	local list: { Target } = {}
 	local zoneOnly = not Combat.pvpOn()
-	for _, name in { "Planes", "Bots", "WorldAiTargets" } do -- WorldAiTargets: 넓은 월드 AI 비행사 (위험 지역에서만 맞음)
+	for _, name in { "Planes", "Bots" } do -- AI 비행사(NPC)는 npcTargets 로 따로 (어디서나 맞음)
 		local folder = workspace:FindFirstChild(name)
 		if not folder then
 			continue
@@ -191,9 +191,38 @@ function Combat.planeTargets(mine: Model?): { Target }
 	return list
 end
 
--- 내가 노릴 수 있는 모든 적 (몹 + PvP 가 켜져 있으면 다른 비행기)
+-- AI 비행사 NPC (refit1-3): 넓은 월드(workspace.WorldAiTargets)·첫 섬(workspace.AiPlanes).
+-- PvP 와 상관없이 어디서나 맞힐 수 있다. 맞으면 쏜 사람에게 잠깐 반격
+Combat.NPC_FOLDERS = { "WorldAiTargets", "AiPlanes" }
+function Combat.npcTargets(mine: Model?): { Target }
+	local list: { Target } = {}
+	if mine and mine:GetAttribute("Safe") == true then
+		return list
+	end
+	for _, name in Combat.NPC_FOLDERS do
+		local folder = workspace:FindFirstChild(name)
+		if not folder then
+			continue
+		end
+		for _, m in folder:GetChildren() do
+			if m:IsA("Model") and m.PrimaryPart and m:GetAttribute("Npc") == true and (m:GetAttribute("HP") :: number? or 0) > 0 then
+				table.insert(list, { model = m, pos = m.PrimaryPart.Position, radius = m:GetAttribute("HitRadius") :: number? or 6 })
+			end
+		end
+	end
+	return list
+end
+
+function Combat.isNpc(m: Model?): boolean
+	return m ~= nil and m:GetAttribute("Npc") == true
+end
+
+-- 내가 노릴 수 있는 모든 적 (몹 + NPC + PvP 가 켜져 있으면 다른 비행기)
 function Combat.enemyTargets(mine: Model?): { Target }
 	local list = Combat.mobTargets()
+	for _, t in Combat.npcTargets(mine) do
+		table.insert(list, t)
+	end
 	if Combat.pvpFor(mine) and not (mine and mine:GetAttribute("Safe") == true) then
 		for _, t in Combat.planeTargets(mine) do
 			table.insert(list, t)

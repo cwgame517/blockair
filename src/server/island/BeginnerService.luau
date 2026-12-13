@@ -5,7 +5,8 @@
 --   · 사람마다 목표 5개: 고리 3개 통과 → 멈추기 → 블록 3개 캐기 → 격납고에 맡기기 → 터렛 격추
 --     해낼 때마다 XP. 해낸 목표 수는 저장 데이터 beginner 에 남아 다음 첫 섬에서 이어서 한다
 --   · 판정은 서버가 한다 (XP 를 주니까). 고리·빛기둥 그림은 클라이언트(BeginnerController)가 자기 것만 그린다
---   · 멀리서 AI 비행기 몇 대가 날다가 멈춰서 블록을 캔다. AI 는 쏘지도, 맞지도 않는다 (workspace.AiPlanes)
+--   · 멀리서 AI 비행기(NPC) 몇 대가 날다가 멈춰서 블록을 캔다 (workspace.AiPlanes).
+--     refit1-3: 맞힐 수 있고, 맞으면 쏜 사람에게 잠깐 반격. 격추하면 코인·XP, 잠시 뒤 다시 나온다
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +15,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
+local NpcTag = require(ReplicatedStorage.Shared.NpcTag)
 
 local B = Config.Beginner
 local GOALS = B.GOALS
@@ -54,6 +56,12 @@ type Ai = {
 	goal: Vector3?,
 	hoverUntil: number, -- 0 이면 날고 있음
 	nextBomb: number,
+	name: string,
+	hp: number,
+	aggro: Player?, -- 나를 쏜 사람 (반격 대상)
+	aggroUntil: number,
+	nextShot: number,
+	deadUntil: number, -- 0 이면 살아 있음
 }
 
 local on = false
@@ -327,27 +335,6 @@ end
 
 ------------------------------------------------------------------ 멀리 나는 AI 비행기
 
-local function aiTag(model: Model, text: string)
-	local root = model.PrimaryPart :: BasePart
-	local tag = Instance.new("BillboardGui")
-	tag.Name = "NameTag"
-	tag.Size = UDim2.fromOffset(120, 22)
-	tag.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
-	tag.AlwaysOnTop = true
-	tag.MaxDistance = 500
-	tag.LightInfluence = 0
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
-	label.TextScaled = true
-	label.TextColor3 = Color3.fromRGB(150, 220, 255)
-	label.TextStrokeTransparency = 0.3
-	label.Text = text
-	label.Parent = tag
-	tag.Parent = root
-end
-
 local function nearestPlayerDist(pos: Vector3): number
 	local best = math.huge
 	for _, model in PlaneService:GetAll() do
@@ -410,13 +397,20 @@ local function spawnAi(i: number)
 	end
 	local name = B.AI_NAMES[((i - 1) % #B.AI_NAMES) + 1]
 	model.Name = "AI_" .. name
-	aiTag(model, `{name} (AI)`)
+	model:SetAttribute("Npc", true) -- Combat.npcTargets: 어디서나 맞힐 수 있음
+	model:SetAttribute("HP", B.AI_HP)
+	model:SetAttribute("MaxHP", B.AI_HP)
+	model:SetAttribute("HitRadius", B.AI_HIT_RADIUS)
+	NpcTag.create(model.PrimaryPart :: BasePart, name, 7, model)
 	local a = (i / B.AI_PLANES) * math.pi * 2
 	local R = islandRadius()
 	local pos = Vector3.new(math.cos(a) * R, 60, math.sin(a) * R)
 	model:PivotTo(CFrame.new(pos))
 	model.Parent = aiFolder
-	table.insert(ais, { model = model, pos = pos, facing = Vector3.new(0, 0, -1), goal = nil, hoverUntil = 0, nextBomb = 0 })
+	table.insert(ais, {
+		model = model, pos = pos, facing = Vector3.new(0, 0, -1), goal = nil, hoverUntil = 0, nextBomb = 0,
+		name = name, hp = B.AI_HP, aggro = nil, aggroUntil = 0, nextShot = 0, deadUntil = 0,
+	})
 end
 
 local function clearAi()
@@ -426,7 +420,78 @@ local function clearAi()
 	table.clear(ais)
 end
 
+-- 반격 총알 (서버가 그리는 짧은 빛줄기)
+local function tracer(from: Vector3, to: Vector3)
+	local d = (to - from).Magnitude
+	if d < 1 then
+		return
+	end
+	local beam = Instance.new("Part")
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CanTouch = false
+	beam.CastShadow = false
+	beam.Material = Enum.Material.Neon
+	beam.Color = Color3.fromRGB(255, 120, 90)
+	beam.Size = Vector3.new(0.4, 0.4, d)
+	beam.CFrame = CFrame.lookAt((from + to) / 2, to)
+	beam.Parent = workspace
+	game:GetService("Debris"):AddItem(beam, 0.12)
+end
+
+-- NPC 가 나를 쏜 사람에게 반격 (그쪽을 보며 쏨). 쐈으면 true
+local function retaliate(ai: Ai, now: number, dt: number): boolean
+	local player = ai.aggro
+	if not player then
+		return false
+	end
+	if now >= ai.aggroUntil or not player.Parent then
+		ai.aggro = nil
+		ai.model:SetAttribute("Angry", nil)
+		return false
+	end
+	local model = PlaneService:Get(player)
+	local root = model and model.PrimaryPart
+	if not (model and root) or model:GetAttribute("Safe") == true then
+		return false
+	end
+	local to = root.Position - ai.pos
+	if to.Magnitude > B.AI_SHOT_RANGE then
+		return false
+	end
+	ai.hoverUntil = 0
+	local look = flat(to)
+	if look.Magnitude > 0.1 then
+		ai.facing = ai.facing:Lerp(look.Unit, math.min(1, dt * 5))
+	end
+	if now >= ai.nextShot then
+		ai.nextShot = now + B.AI_SHOT_EVERY
+		tracer(ai.pos + ai.facing * 4, root.Position)
+		PlaneService:Damage(player, B.AI_SHOT_DAMAGE, false, nil)
+		Net.event("Hit"):FireAllClients(model, root.Position, B.AI_SHOT_DAMAGE, 0)
+	end
+	return true
+end
+
 local function updateAi(ai: Ai, now: number, dt: number)
+	if ai.deadUntil > 0 then
+		if now < ai.deadUntil then
+			return
+		end
+		-- 다시 나옴: 사람에게서 먼 곳
+		ai.deadUntil = 0
+		ai.hp = B.AI_HP
+		ai.model:SetAttribute("HP", ai.hp)
+		ai.model:SetAttribute("Angry", nil)
+		ai.pos = aiGoal() + Vector3.new(0, 30, 0)
+		ai.goal = nil
+		ai.hoverUntil = 0
+		ai.model.Parent = aiFolder
+	end
+	if retaliate(ai, now, dt) then
+		return
+	end
 	if ai.hoverUntil > 0 then
 		-- 멈춰서 캐기: 사람이 가까이 오면 그만두고 다른 곳으로
 		if now >= ai.hoverUntil or nearestPlayerDist(ai.pos) < B.AI_MIN_DIST * 0.6 then
@@ -462,6 +527,51 @@ local function updateAi(ai: Ai, now: number, dt: number)
 end
 
 ------------------------------------------------------------------ 바깥에서 부르는 것
+
+-- 유저가 AI NPC 를 맞힘 (CombatService:DamagePlane 이 부름)
+function BeginnerService:DamageAi(model: Model, amount: number, attacker: any, at: Vector3)
+	local ai: Ai? = nil
+	for _, a in ais do
+		if a.model == model then
+			ai = a
+			break
+		end
+	end
+	if not ai or ai.deadUntil > 0 or ai.hp <= 0 then
+		return
+	end
+	local shooter = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker else nil
+	ai.hp = math.max(0, ai.hp - amount)
+	model:SetAttribute("HP", ai.hp)
+	Net.event("Hit"):FireAllClients(model, at, math.floor(amount + 0.5), if shooter then shooter.UserId else 0)
+	local now = os.clock()
+	if shooter then
+		if ai.aggro ~= shooter then
+			ai.nextShot = math.max(ai.nextShot, now + 0.6) -- 「반격!」 이 먼저 보이게
+		end
+		ai.aggro = shooter
+		ai.aggroUntil = now + B.AI_AGGRO_TIME
+		model:SetAttribute("Angry", shooter.UserId)
+	end
+	if ai.hp > 0 then
+		return
+	end
+	local e = Instance.new("Explosion")
+	e.Position = at
+	e.BlastRadius = 10
+	e.BlastPressure = 0
+	e.DestroyJointRadiusPercent = 0
+	e.ExplosionType = Enum.ExplosionType.NoCraters
+	e.Parent = workspace
+	if shooter then
+		ProgressService:AddCoins(shooter, B.AI_KILL_COINS)
+		ProgressService:AddXp(shooter, B.AI_KILL_XP)
+		Net.event("Notify"):FireClient(shooter, `💥 {ai.name} 격추! +{B.AI_KILL_COINS} 코인`)
+	end
+	ai.aggro = nil
+	ai.deadUntil = now + B.AI_RESPAWN
+	model.Parent = nil
+end
 
 function BeginnerService:IsOn(): boolean
 	return on

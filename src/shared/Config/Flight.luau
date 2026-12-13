@@ -61,9 +61,10 @@ return {
 	KEY_TURN_RATE = 70, -- W/A/S/D 를 누르고 있을 때 1초에 도는 각도
 
 	-- 모바일 조작
-	STICK_TURN_RATE = 70, -- 스틱 끝까지 밀었을 때 1초에 도는 각도
-	STICK_DEAD_ZONE = 0.12,
-	TOUCH_AIM_SENSITIVITY = 0.006, -- 화면 드래그 조준: 손가락 1픽셀당 조준 회전 (라디안). 마우스(0.0035)보다 크게 (화면이 작음)
+	STICK_TURN_RATE = 58, -- 스틱 끝까지 밀었을 때 1초에 도는 각도 (refit1-3: 70 → 58, 사용자 "조이스틱이 너무 민감")
+	STICK_CURVE = 1.5, -- refit1-3: 스틱을 조금 밀 땐 더 천천히 (밀린 정도^이 값). 1 = 예전처럼 곧게
+	STICK_DEAD_ZONE = 0.15, -- refit1-3: 0.12 → 0.15
+	TOUCH_AIM_SENSITIVITY = 0.005, -- refit1-3: 0.006 → 0.005. -- 화면 드래그 조준: 손가락 1픽셀당 조준 회전 (라디안). 마우스(0.0035)보다 크게 (화면이 작음)
 
 	-- 카메라
 	CAMERA_DISTANCE = 30,

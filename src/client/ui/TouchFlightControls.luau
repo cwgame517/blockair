@@ -56,6 +56,10 @@ local function updateStick(pos: Vector3)
 	local v = offset / radius
 	if v.Magnitude < Flight.STICK_DEAD_ZONE then
 		v = Vector2.zero
+	else
+		-- refit1-3: 가운데 쪽은 덜 민감하게 (데드존 밖부터 0 에서 다시 시작해 곡선으로)
+		local m = math.clamp((v.Magnitude - Flight.STICK_DEAD_ZONE) / (1 - Flight.STICK_DEAD_ZONE), 0, 1)
+		v = v.Unit * (m ^ (Flight.STICK_CURVE or 1))
 	end
 	stick = Vector2.new(v.X, -v.Y) -- 화면은 아래가 + 라서 뒤집는다
 end

@@ -29,6 +29,7 @@ local IslandService: any
 local HangarService: any
 local BotService: any
 local WorldAiService: any
+local BeginnerService: any
 
 type GunState = {
 	weapon: string,
@@ -184,6 +185,18 @@ function CombatService:DamagePlane(model: Model, amount: number, attacker: any, 
 	if amount <= 0 or not model.Parent then
 		return
 	end
+	-- AI 비행사 NPC (refit1-3): PvP 와 상관없이 맞음 → 쏜 사람에게 반격
+	if Combat.isNpc(model) then
+		local at0 = pos or (model.PrimaryPart and model.PrimaryPart.Position) or model:GetPivot().Position
+		if model:GetAttribute("WorldAi") ~= nil then
+			if WorldAiService then
+				WorldAiService:Damage(model, amount, attacker, at0)
+			end
+		elseif BeginnerService and BeginnerService.DamageAi then
+			BeginnerService:DamageAi(model, amount, attacker, at0)
+		end
+		return
+	end
 	if not Combat.pvpOn() then
 		-- 넓은 월드 위험 지역 (world1-6): 쏜 쪽·맞는 쪽 모두 위험 지역 안일 때만
 		local attackerModel: Model? = nil
@@ -202,12 +215,6 @@ function CombatService:DamagePlane(model: Model, amount: number, attacker: any, 
 	local shooter = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker.UserId else 0
 	local root = model.PrimaryPart
 	local at = pos or (root and root.Position) or model:GetPivot().Position
-	if model:GetAttribute("WorldAi") ~= nil then
-		if WorldAiService then
-			WorldAiService:Damage(model, amount, attacker, at)
-		end
-		return
-	end
 	if BotService and BotService:IsBot(model) then
 		BotService:Damage(model, amount, attacker, at)
 		Net.event("Hit"):FireAllClients(model, at, math.floor(amount + 0.5), shooter)
@@ -223,7 +230,17 @@ function CombatService:DamagePlane(model: Model, amount: number, attacker: any, 
 end
 
 -- 위치에 닿은 비행기 (미사일 판정, 쏜 비행기는 뺌)
-local function planeAt(pos: Vector3, pad: number, except: Model?): Model?
+local function planeAt(pos: Vector3, pad: number, except: Model?, npcOnly: boolean?, withNpc: boolean?): Model?
+	if withNpc then
+		for _, t in Combat.npcTargets(nil) do
+			if (t.pos - pos).Magnitude <= t.radius + pad then
+				return t.model
+			end
+		end
+	end
+	if npcOnly then
+		return nil
+	end
 	for _, t in Combat.planeTargets(except) do
 		if (t.pos - pos).Magnitude <= t.radius + pad then
 			return t.model
@@ -235,6 +252,9 @@ end
 -- 쏜 사람이 지금 노릴 수 있는 대상 (몹 + PvP 면 다른 비행기)
 function CombatService:TargetsFor(model: Model?): { Combat.Target }
 	local list = MobService:GetTargets()
+	for _, t in Combat.npcTargets(model) do
+		table.insert(list, t)
+	end
 	if Combat.pvpFor(model) and not (model and model:GetAttribute("Safe") == true) then
 		for _, t in Combat.planeTargets(model) do
 			table.insert(list, t)
@@ -245,7 +265,7 @@ end
 
 local function isPlane(model: Model): boolean
 	local parent = model.Parent
-	return parent ~= nil and (parent.Name == "Planes" or parent.Name == "Bots" or parent.Name == "WorldAiTargets")
+	return parent ~= nil and (parent.Name == "Planes" or parent.Name == "Bots" or Combat.isNpc(model))
 end
 
 local function steer(m: Missile, goal: Vector3, dt: number)
@@ -324,8 +344,10 @@ local function updateMissiles(dt: number)
 			if hit then
 				MobService:Damage(hit, m.damage, m.owner, m.pos)
 				endMissile(id, m.pos, true)
-			elseif m.pvpDamage > 0 and (Combat.pvpOn() or Combat.inPvpZone(m.shooterModel)) then
-				local plane = planeAt(m.pos, m.hitRadius, m.shooterModel)
+			elseif m.pvpDamage > 0 and (m.owner or Combat.pvpOn() or Combat.inPvpZone(m.shooterModel)) then
+				-- 사람이 쏜 미사일은 NPC 에 어디서나 맞음, 비행기는 PvP 일 때만
+				local plane = planeAt(m.pos, m.hitRadius, m.shooterModel,
+					not (Combat.pvpOn() or Combat.inPvpZone(m.shooterModel)), m.owner ~= nil)
 				if plane then
 					CombatService:DamagePlane(plane, m.pvpDamage, m.owner or m.bot, m.pos)
 					endMissile(id, m.pos, true)
@@ -443,6 +465,7 @@ function CombatService:Init(services)
 	IslandService = services.IslandService
 	HangarService = services.HangarService
 	BotService = services.BotService
+	BeginnerService = services.BeginnerService
 	WorldAiService = services.WorldAiService
 end
 
