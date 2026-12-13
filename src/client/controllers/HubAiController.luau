@@ -13,6 +13,7 @@ local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 local HubAiPath = require(ReplicatedStorage.Shared.HubAiPath)
 local NpcTag = require(ReplicatedStorage.Shared.NpcTag)
+local NpcLook = require(ReplicatedStorage.Shared.NpcLook)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
 
 local A = Config.HubLife.AI
@@ -123,6 +124,17 @@ local function show(cfg: Configuration)
 		if d:IsA("Constraint") or d:IsA("Seat") or d:IsA("WeldConstraint") or d:IsA("JointInstance") or (d:IsA("Attachment") and d.Name == "Drive") then
 			d:Destroy()
 		end
+	end
+	-- refit2: NPC 크기 (큰 NPC 는 검붉고 눈이 빛남)
+	local tierKey = cfg:GetAttribute("Tier") :: string?
+	if tierKey then
+		local tier = Config.NpcTiers.get(tierKey)
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+			end
+		end
+		NpcLook.apply(model, tier.scale, tier.dark)
 	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then

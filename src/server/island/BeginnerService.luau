@@ -16,6 +16,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 local NpcTag = require(ReplicatedStorage.Shared.NpcTag)
+local NpcLook = require(ReplicatedStorage.Shared.NpcLook)
 
 local B = Config.Beginner
 local GOALS = B.GOALS
@@ -62,6 +63,7 @@ type Ai = {
 	aggroUntil: number,
 	nextShot: number,
 	deadUntil: number, -- 0 이면 살아 있음
+	tier: any, -- Config.NpcTiers (refit2)
 }
 
 local on = false
@@ -188,11 +190,22 @@ local function allDone(): boolean
 	return true
 end
 
+-- refit2: 모두가 비행기 강화(3번째 목표)까지 하면 조용함을 풀어 드론이 나온다 (그 뒤 목표는 미사일 강화·드론)
+local CALM_UNTIL = 3
+local function checkCalm()
+	for _, s in states do
+		if not s.done and s.goal <= CALM_UNTIL then
+			return
+		end
+	end
+	MobService:SetCalm(false)
+end
+
 local function finish(player: Player, s: State, fresh: boolean?)
 	s.done = true
 	s.beacon = nil
 	local data = DataService:Get(player)
-	-- refit1: 방금 마지막 목표(비행기 강화)를 해서 레벨 3 → 「🌍 새 섬 열림」 카드 (출발 버튼 = GoWorld)
+	-- refit2: 방금 마지막 목표(두 번째 미사일 강화)를 해서 레벨 5 → 「🏠 허브 열림」 카드 (버튼 = GoWorld → 허브)
 	if fresh and data and Config.Unlocks.has(data.level, "WORLD") then
 		Net.event("Refit"):FireClient(player, "world")
 	end
@@ -207,6 +220,16 @@ local function finish(player: Player, s: State, fresh: boolean?)
 	end
 	if allDone() then
 		MobService:SetCalm(false) -- 이제 드론·도둑이 나온다 (약하게, 보스 없음)
+	end
+end
+
+local function onboardDone(player: Player)
+	local data = DataService:Get(player)
+	if data and (data.tutorial or 0) < Config.Tutorial.DONE then
+		TutorialService:Set(player, Config.Tutorial.DONE)
+	end
+	if OnboardService then
+		OnboardService:Set(player, Config.Onboard.DONE) -- 첫 비행 안내 끝: 모든 화면이 돌아옴 (그다음 목표는 첫 섬 안내 상자가)
 	end
 end
 
@@ -234,7 +257,11 @@ local function advance(player: Player, s: State)
 			OnboardService:Set(player, Config.Onboard.DEPOSIT)
 		end
 	end
+	if g.kind == "upgrade" then
+		onboardDone(player) -- refit2: 비행기 강화까지가 첫 비행 안내. 미사일 강화부터는 첫 섬 목표 상자로
+	end
 	s.goal += 1
+	checkCalm()
 	if s.goal > #GOALS then
 		finish(player, s, true)
 	else
@@ -288,6 +315,7 @@ local function startFor(player: Player, startGoal: number?)
 	end
 	setupGoal(player, s)
 	push(player)
+	checkCalm() -- refit2: 비행기 강화까지 이미 한 사람(레벨 3~4)만 있으면 드론이 바로 나온다
 end
 
 -- 매 프레임: 고리 통과·멈추기 판정
@@ -395,13 +423,19 @@ local function spawnAi(i: number)
 			d.CanTouch = false
 		end
 	end
-	local name = B.AI_NAMES[((i - 1) % #B.AI_NAMES) + 1]
+	local tier = Config.NpcTiers.get(B.AI_TIERS[((i - 1) % #B.AI_TIERS) + 1])
+	NpcLook.apply(model, tier.scale, tier.dark)
+	local name = if tier.key == "small" then B.AI_NAMES[((i - 1) % #B.AI_NAMES) + 1] else tier.names[rng:NextInteger(1, #tier.names)]
+	local hp = tier.hp[1]
 	model.Name = "AI_" .. name
 	model:SetAttribute("Npc", true) -- Combat.npcTargets: 어디서나 맞힐 수 있음
-	model:SetAttribute("HP", B.AI_HP)
-	model:SetAttribute("MaxHP", B.AI_HP)
-	model:SetAttribute("HitRadius", B.AI_HIT_RADIUS)
-	NpcTag.create(model.PrimaryPart :: BasePart, name, 7, model)
+	model:SetAttribute("HP", hp)
+	model:SetAttribute("MaxHP", hp)
+	model:SetAttribute("HitRadius", B.AI_HIT_RADIUS * tier.scale)
+	model:SetAttribute("Icon", tier.icon)
+	model:SetAttribute("Scary", tier.dark)
+	local _, size = model:GetBoundingBox()
+	NpcTag.create(model.PrimaryPart :: BasePart, name, size.Y / 2 + 5, model)
 	local a = (i / B.AI_PLANES) * math.pi * 2
 	local R = islandRadius()
 	local pos = Vector3.new(math.cos(a) * R, 60, math.sin(a) * R)
@@ -409,7 +443,7 @@ local function spawnAi(i: number)
 	model.Parent = aiFolder
 	table.insert(ais, {
 		model = model, pos = pos, facing = Vector3.new(0, 0, -1), goal = nil, hoverUntil = 0, nextBomb = 0,
-		name = name, hp = B.AI_HP, aggro = nil, aggroUntil = 0, nextShot = 0, deadUntil = 0,
+		name = name, hp = hp, aggro = nil, aggroUntil = 0, nextShot = 0, deadUntil = 0, tier = tier,
 	})
 end
 
@@ -421,7 +455,7 @@ local function clearAi()
 end
 
 -- 반격 총알 (서버가 그리는 짧은 빛줄기)
-local function tracer(from: Vector3, to: Vector3)
+local function tracer(from: Vector3, to: Vector3, big: boolean?)
 	local d = (to - from).Magnitude
 	if d < 1 then
 		return
@@ -434,7 +468,7 @@ local function tracer(from: Vector3, to: Vector3)
 	beam.CastShadow = false
 	beam.Material = Enum.Material.Neon
 	beam.Color = Color3.fromRGB(255, 120, 90)
-	beam.Size = Vector3.new(0.4, 0.4, d)
+	beam.Size = if big then Vector3.new(0.9, 0.9, d) else Vector3.new(0.4, 0.4, d)
 	beam.CFrame = CFrame.lookAt((from + to) / 2, to)
 	beam.Parent = workspace
 	game:GetService("Debris"):AddItem(beam, 0.12)
@@ -466,10 +500,11 @@ local function retaliate(ai: Ai, now: number, dt: number): boolean
 		ai.facing = ai.facing:Lerp(look.Unit, math.min(1, dt * 5))
 	end
 	if now >= ai.nextShot then
-		ai.nextShot = now + B.AI_SHOT_EVERY
-		tracer(ai.pos + ai.facing * 4, root.Position)
-		PlaneService:Damage(player, B.AI_SHOT_DAMAGE, false, nil)
-		Net.event("Hit"):FireAllClients(model, root.Position, B.AI_SHOT_DAMAGE, 0)
+		local dmg = ai.tier.damage[1]
+		ai.nextShot = now + ai.tier.every
+		tracer(ai.pos + ai.facing * 4 * ai.tier.scale, root.Position, ai.tier.dark)
+		PlaneService:Damage(player, dmg, false, nil)
+		Net.event("Hit"):FireAllClients(model, root.Position, dmg, 0)
 	end
 	return true
 end
@@ -481,7 +516,7 @@ local function updateAi(ai: Ai, now: number, dt: number)
 		end
 		-- 다시 나옴: 사람에게서 먼 곳
 		ai.deadUntil = 0
-		ai.hp = B.AI_HP
+		ai.hp = ai.tier.hp[1]
 		ai.model:SetAttribute("HP", ai.hp)
 		ai.model:SetAttribute("Angry", nil)
 		ai.pos = aiGoal() + Vector3.new(0, 30, 0)
@@ -545,7 +580,8 @@ function BeginnerService:DamageAi(model: Model, amount: number, attacker: any, a
 	model:SetAttribute("HP", ai.hp)
 	Net.event("Hit"):FireAllClients(model, at, math.floor(amount + 0.5), if shooter then shooter.UserId else 0)
 	local now = os.clock()
-	if shooter then
+	local fights = shooter ~= nil and Config.Unlocks.has(ProgressService:GetLevel(shooter), "NPC_FIGHT")
+	if shooter and fights then -- refit2: 레벨 3 전엔 실수로 맞혀도 반격 안 함
 		if ai.aggro ~= shooter then
 			ai.nextShot = math.max(ai.nextShot, now + 0.6) -- 「반격!」 이 먼저 보이게
 		end
@@ -564,9 +600,10 @@ function BeginnerService:DamageAi(model: Model, amount: number, attacker: any, a
 	e.ExplosionType = Enum.ExplosionType.NoCraters
 	e.Parent = workspace
 	if shooter then
-		ProgressService:AddCoins(shooter, B.AI_KILL_COINS)
-		ProgressService:AddXp(shooter, B.AI_KILL_XP)
-		Net.event("Notify"):FireClient(shooter, `💥 {ai.name} 격추! +{B.AI_KILL_COINS} 코인`)
+		local coins = ai.tier.coins[1]
+		ProgressService:AddCoins(shooter, coins)
+		ProgressService:AddXp(shooter, ai.tier.xp[1])
+		Net.event("Notify"):FireClient(shooter, `💥 {ai.name} 격추! +{coins} 코인`)
 	end
 	ai.aggro = nil
 	ai.deadUntil = now + B.AI_RESPAWN
@@ -673,6 +710,12 @@ function BeginnerService:Start()
 		RefitService.Upgraded:Connect(function(player: Player)
 			if on then
 				addProgress(player, "upgrade", 1)
+			end
+		end)
+		-- refit2: 미사일 강화 (이미 레벨 한도까지 올렸으면 격납고에 올 때 해낸 것으로)
+		RefitService.WeaponUpgraded:Connect(function(player: Player)
+			if on then
+				addProgress(player, "weapon", 1)
 			end
 		end)
 	end

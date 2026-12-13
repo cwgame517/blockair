@@ -48,8 +48,10 @@ function NpcTag.create(root: BasePart, name: string, height: number, source: Ins
 			elseif r > 0.25 then Color3.fromRGB(255, 210, 80) else Color3.fromRGB(255, 90, 80)
 		back.Visible = r < 1 -- 다치기 전엔 이름만
 		local angry = source:GetAttribute("Angry") ~= nil
-		label.Text = if angry then `😡 {name} 반격!` else `🤖 {name}`
-		label.TextColor3 = if angry then ANGRY else CALM
+		local icon = source:GetAttribute("Icon") :: string? or "🤖"
+		local scary = source:GetAttribute("Scary") == true
+		label.Text = if angry then `😡 {name} 반격!` else `{icon} {name}`
+		label.TextColor3 = if angry or scary then ANGRY else CALM
 	end
 	refresh()
 	source:GetAttributeChangedSignal("HP"):Connect(refresh)

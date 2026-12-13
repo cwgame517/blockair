@@ -5,6 +5,9 @@
 -- 엄지 버튼만 아래. 휴대폰처럼 작은 화면은 Widgets.scaleRoot 로 함께 작아진다.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Widgets = require(script.Parent.components.Widgets)
@@ -41,6 +44,9 @@ local toast: TextLabel
 local buttons: Frame
 local hangarHome: TextButton
 local hangarHint: TextLabel
+local hangarTip: string? = nil -- refit2: 셋째 줄 (블록이 모자라면 「블록 N개 더 → 미사일 강화」)
+local throttleArrow: TextLabel? = nil
+local hintConn: RBXScriptConnection? = nil
 local flyingNow = false
 local inHangar = false
 local myLevel = 1 -- refit1: 「허브로 귀환」은 Unlocks.HOME 레벨부터
@@ -225,14 +231,17 @@ function IslandHUD.Mount(playerGui: Instance)
 	hangarHint = Instance.new("TextLabel")
 	hangarHint.Name = "HangarHint"
 	hangarHint.AnchorPoint = Vector2.new(0.5, 1)
+	-- refit2 (사용자): 격납고에서 다시 나가는 법이 안 보였음 → 크고 신나게 세 줄 + 속도 막대 위 화살표 (휴대폰)
 	hangarHint.Position = UDim2.new(0.5, 0, 1, -212)
-	hangarHint.Size = UDim2.fromOffset(360, 26)
+	hangarHint.Size = UDim2.fromOffset(520, 84)
 	hangarHint.BackgroundTransparency = 1
-	hangarHint.Font = Enum.Font.GothamBold
-	hangarHint.TextSize = 16
-	hangarHint.TextColor3 = Color3.new(1, 1, 1)
-	hangarHint.TextStrokeTransparency = 0.4
-	hangarHint.Text = "격납고에 정지! 속도를 올리거나 앞으로 가면 출발"
+	hangarHint.Font = Enum.Font.GothamBlack
+	hangarHint.TextSize = 22
+	hangarHint.TextColor3 = Widgets.GOLD
+	hangarHint.TextStrokeTransparency = 0.2
+	hangarHint.TextWrapped = true
+	hangarHint.TextYAlignment = Enum.TextYAlignment.Bottom
+	hangarHint.Text = ""
 	hangarHint.Visible = false
 	hangarHint.Parent = root
 	hangarHome.Activated:Connect(function()
@@ -537,10 +546,90 @@ function IslandHUD.SetBoss(name: string?, hp: number?, maxHp: number?)
 	bossBar.set(hp / math.max(maxHp, 1))
 end
 
+local function isTouch(): boolean
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+local function hintText(): string
+	local how = if isTouch() then "오른쪽 속도 막대를 위로 쭉! ⬆" else "W 를 꾹! (또는 속도 막대 ⬆)"
+	local tip = hangarTip or "💎 깊이 캘수록 단단한 블록 = 더 센 비행기!"
+	return `🚀 속도를 올려 다시 캐러 출발!\n{how}\n{tip}`
+end
+
+-- 휴대폰: 속도 막대 위에서 통통 튀는 화살표
+local function findThrottle(): GuiObject?
+	local pg = Players.LocalPlayer:FindFirstChild("PlayerGui")
+	local tg = pg and pg:FindFirstChild("TouchFlightControls")
+	local t = tg and tg:FindFirstChild("Throttle", true)
+	return if t and t:IsA("GuiObject") and t.Visible then t else nil
+end
+
+local function setThrottleArrow(on: boolean)
+	if on and isTouch() and not throttleArrow then
+		local pg = Players.LocalPlayer:FindFirstChild("PlayerGui")
+		local g = Instance.new("ScreenGui")
+		g.Name = "HangarThrottleArrow"
+		g.ResetOnSpawn = false
+		g.IgnoreGuiInset = true
+		g.DisplayOrder = 20
+		g.Parent = pg
+		local a = Instance.new("TextLabel")
+		a.AnchorPoint = Vector2.new(0.5, 1)
+		a.Size = UDim2.fromOffset(60, 60)
+		a.BackgroundTransparency = 1
+		a.Font = Enum.Font.GothamBlack
+		a.TextSize = 48
+		a.TextColor3 = Widgets.GOLD
+		a.TextStrokeTransparency = 0.2
+		a.Text = "⬆"
+		a.Visible = false
+		a.Parent = g
+		throttleArrow = a
+		hintConn = RunService.RenderStepped:Connect(function()
+			local t = findThrottle()
+			if not t then
+				a.Visible = false
+				return
+			end
+			local p = t.AbsolutePosition
+			local s = t.AbsoluteSize
+			local inset = (g.AbsolutePosition :: Vector2)
+			a.Position = UDim2.fromOffset(p.X - inset.X + s.X / 2, p.Y - inset.Y - 8 - math.abs(math.sin(os.clock() * 5)) * 14)
+			a.Visible = true
+		end)
+	elseif not on and throttleArrow then
+		if hintConn then
+			hintConn:Disconnect()
+			hintConn = nil
+		end
+		local g = throttleArrow.Parent
+		throttleArrow = nil
+		if g then
+			g:Destroy()
+		end
+	end
+end
+
 local function refreshHome()
 	local here = flyingNow and inHangar and not refitBusy
 	hangarHome.Visible = here and Config.Unlocks.has(myLevel, "HOME")
+	if here and not hangarHint.Visible then
+		hangarHint.Text = hintText()
+		hangarHint.TextSize = 16
+		TweenService:Create(hangarHint, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { TextSize = 22 }):Play()
+	elseif here then
+		hangarHint.Text = hintText()
+	end
 	hangarHint.Visible = here
+	setThrottleArrow(here)
+end
+
+-- refit2: 격납고 출발 안내 셋째 줄 (nil = 기본 「깊이 캘수록 …」)
+function IslandHUD.SetHangarTip(text: string?)
+	hangarTip = text
+	if hangarHome then
+		refreshHome()
+	end
 end
 
 -- 격납고 강화 창(RefitController)이 떠 있는 동안: 허브 버튼·출발 안내를 숨긴다

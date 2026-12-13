@@ -48,5 +48,6 @@ return {
 	Onboard = require(script.Onboard),
 	Unlocks = require(script.Unlocks),
 	Refit = require(script.Refit),
+	NpcTiers = require(script.NpcTiers),
 	Build = require(script.Build),
 }

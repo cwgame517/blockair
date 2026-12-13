@@ -151,6 +151,49 @@ end
 
 function UnlockController:Init(_controllers) end
 
+-- refit2: 허브 도착 「✨ 나만의 비행기를 만들 시간!」 카드 + 「내 비행기」 버튼 반짝
+local function showHubIntro()
+	local Widgets = require(script.Parent.Parent.ui.components.Widgets) :: any
+	local HubHUD = require(script.Parent.Parent.ui.HubHUD) :: any
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "HubIntro"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 15
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local root = Widgets.scaleRoot(gui)
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(0.5, 0.45)
+	f.Size = UDim2.fromOffset(300, 150)
+	f.BackgroundColor3 = Widgets.PANEL
+	f.Parent = root
+	Widgets.corner(f, 16)
+	Widgets.style(f)
+	Widgets.stroke(f, Widgets.GOLD, 3, 0.1)
+	local function line(text: string, y: number, h: number, size: number, color: Color3)
+		local l = Widgets.label(f, text, UDim2.new(1, -24, 0, h), UDim2.fromOffset(12, y), size)
+		l.TextXAlignment = Enum.TextXAlignment.Center
+		l.TextWrapped = true
+		l.TextColor3 = color
+		return l
+	end
+	line("✨ 나만의 비행기를 만들 시간!", 14, 40, 30, Widgets.GOLD)
+	line("「내 비행기」에서 모양·색을 바꾸고\n새 무기(기관포·레이저)도 골라요!", 60, 56, 20, Color3.new(1, 1, 1))
+	local go = Widgets.button(f, "꾸미러 가기!", Widgets.GREEN, UDim2.fromOffset(220, 56), UDim2.new(0.5, -110, 0, 128), 26)
+	local later = Widgets.button(f, "나중에", Widgets.GRAY, UDim2.fromOffset(100, 34), UDim2.new(0.5, -50, 0, 194), 16)
+	TweenService:Create(f, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(460, 244) }):Play()
+	Sfx.play("levelUp")
+	Widgets.pulse(go, true)
+	HubHUD.Highlight("editor")
+	go.Activated:Connect(function()
+		gui:Destroy()
+		HubHUD.OpenEditor()
+	end)
+	later.Activated:Connect(function()
+		gui:Destroy()
+	end)
+end
+
 function UnlockController:Start()
 	local kind = getPlaceKind()
 	local function onStats(stats: any)
@@ -184,6 +227,8 @@ function UnlockController:Start()
 	end)
 	-- 명예의 전당 광장 전체
 	watchFolder("HallOfFame", "HALL", nil)
+	-- refit2: 첫 섬을 끝내고 막 온 사람 → 「내 비행기」 꾸미기 안내 (신나게, 짧게)
+	Net.event("HubIntro").OnClientEvent:Connect(showHubIntro)
 end
 
 return UnlockController

@@ -529,6 +529,15 @@ function MatchService:Start()
 	Net.event("BeginnerReply").OnServerEvent:Connect(onBeginnerReply)
 	-- refit1: 첫 섬에서 「🌍 넓은 하늘 월드로 출발!」을 누르고 온 사람은 허브에 내리자마자 월드로 (한 번만)
 	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
+		-- refit2: 첫 섬을 끝내고 「🏠 허브로!」 누르고 온 사람 → 「내 비행기」 꾸미기 안내 (한 번만)
+		if data.hubIntro == true then
+			data.hubIntro = nil
+			task.delay(2, function()
+				if player.Parent then
+					Net.event("HubIntro"):FireClient(player)
+				end
+			end)
+		end
 		if data.nextWorld ~= true then
 			return
 		end

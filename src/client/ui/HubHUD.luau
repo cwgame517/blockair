@@ -426,7 +426,19 @@ end
 
 function HubHUD.SetEditing(on: boolean)
 	editing = on
+	if on and wanted == "editor" then
+		HubHUD.Highlight(nil) -- refit2: 꾸미기 안내로 반짝이던 「내 비행기」를 열었으면 그만
+	end
 	refreshButtons()
+end
+
+-- refit2: 허브 도착 안내 카드의 「꾸미러 가기!」 (날고 있으면 버튼만 반짝임)
+function HubHUD.OpenEditor(): boolean
+	if flying or editing or not editorCallback then
+		return false
+	end
+	editorCallback()
+	return true
 end
 
 function HubHUD.Show()

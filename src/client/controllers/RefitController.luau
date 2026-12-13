@@ -3,7 +3,8 @@
 --   · 격납고에 들어오거나 맡기면: 「🔧 비행기 강화!」 창 (넣을 블록 · HP 오름 · 큰 「강화!」 버튼 하나)
 --   · 누르면: 블록이 격납고 상자 더미에서 하나씩 날아와 비행기 칸에 쾅! 박히고, HP 숫자가 쭉 올라간다
 --   · 그다음: 할 일 한 줄 + 화살표 하나 (넓은 월드: 내 레벨 추천 섬 / 화물칸 가득이면 격납고)
---   · 첫 섬을 끝내 레벨 3 이 되면: 「🌍 넓은 하늘 월드 열림!」 카드 + 「출발!」
+--   · refit2: 레벨 3부터 「🚀 미사일 강화!」 창도 (블록으로 무기 단계 올림, 블록이 무기로 날아 들어감)
+--   · 첫 섬을 끝내 레벨 5 가 되면: 「🏠 허브가 열렸어요!」 카드 + 「허브로!」
 -- 사용자: 설명 많은 시스템 싫어함 → 글은 짧게, 연출은 과장되고 신나게.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +23,19 @@ local R = Config.Refit
 local World = Config.World
 
 local RefitController = {}
+
+-- refit2: 무기 강화 글 (무기마다 따로 써야 번역이 됨)
+local WEAPON_TITLE = { missile = "🚀 미사일 강화!", cannon = "🔫 기관포 강화!", laser = "⚡ 레이저 강화!" }
+local WEAPON_SUB = {
+	missile = "블록으로 미사일이 세졌어요! 쾅쾅!",
+	cannon = "블록으로 기관포가 세졌어요! 두두두!",
+	laser = "블록으로 레이저가 세졌어요! 지잉!",
+}
+local WEAPON_NEED = {
+	missile = "🚀 블록 {1}개 더 캐 오면 미사일 강화!",
+	cannon = "🔫 블록 {1}개 더 캐 오면 기관포 강화!",
+	laser = "⚡ 블록 {1}개 더 캐 오면 레이저 강화!",
+}
 
 local player = Players.LocalPlayer
 local ui = script.Parent.Parent:WaitForChild("ui")
@@ -47,6 +61,8 @@ local arrowGui: ScreenGui
 local arrow: TextLabel
 
 local offer: any = nil
+local pendingOffer: any = nil -- 연출 중에 온 다음 창 (끝나면 띄움)
+local hasPending = false
 local inHangar = false
 local animating = false
 local worldPending = false
@@ -139,9 +155,9 @@ local function mount()
 
 	-- 새 섬 열림 카드 (첫 섬 끝)
 	worldPanel = panel(UDim2.fromOffset(420, 200), UDim2.new(0.5, 0, 0.5, 0))
-	centered(worldPanel, "🌍 넓은 하늘 월드 열림!", 40, 14, 32, Widgets.GOLD)
-	centered(worldPanel, "다른 조종사들과 함께 캐고 싸워요!", 26, 58, 20, Color3.new(1, 1, 1))
-	worldButton = Widgets.button(worldPanel, "출발!", Widgets.GREEN, UDim2.fromOffset(240, 62), UDim2.new(0.5, -120, 0, 104), 32)
+	centered(worldPanel, "🏠 허브가 열렸어요!", 40, 14, 32, Widgets.GOLD)
+	centered(worldPanel, "나만의 멋진 비행기로 꾸미러 가요!", 26, 58, 20, Color3.new(1, 1, 1))
+	worldButton = Widgets.button(worldPanel, "허브로!", Widgets.GREEN, UDim2.fromOffset(240, 62), UDim2.new(0.5, -120, 0, 104), 32)
 	worldButton.Name = "GoWorld"
 	local later = Widgets.label(worldPanel, "", UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 172), 14)
 	later.TextXAlignment = Enum.TextXAlignment.Center
@@ -162,7 +178,7 @@ local function mount()
 		worldButton.Active = false
 		Net.event("GoWorld"):FireServer()
 		task.delay(8, function()
-			worldButton.Text = "출발!"
+			worldButton.Text = "허브로!"
 			worldButton.Active = true
 		end)
 	end)
@@ -266,7 +282,11 @@ local function showOffer(o: any)
 	offer = o
 	if o then
 		fillChips(o.blocks or {})
-		if (o.hpTo or 0) > (o.hpFrom or 0) then
+		local weapon = o.kind == "weapon"
+		offerTitle.Text = if weapon then (WEAPON_TITLE[o.weapon] or "🚀 무기 강화!") else "🔧 비행기 강화!"
+		if weapon then
+			offerLine.Text = `위력 {comma(o.dmgFrom)} → {comma(o.dmgTo)}  ▲`
+		elseif (o.hpTo or 0) > (o.hpFrom or 0) then
 			offerLine.Text = `HP {comma(o.hpFrom)} → {comma(o.hpTo)}  ▲`
 		else
 			offerLine.Text = `블록 {o.placed}개 장착!`
@@ -288,7 +308,7 @@ function RefitController:Apply()
 	end
 	offerButton.Text = "…"
 	offerButton.Active = false
-	Net.event("Refit"):FireServer("apply")
+	Net.event("Refit"):FireServer(if offer.kind == "weapon" then "applyWeapon" else "apply")
 	task.delay(3, function()
 		if offer and not offerButton.Active then
 			offerButton.Text = "강화!"
@@ -336,14 +356,14 @@ local function flash(part: BasePart)
 	end)
 end
 
-local function flyOne(src: Vector3, part: BasePart, pitch: number)
+local function flyOne(src: Vector3, part: BasePart, pitch: number, color: Color3?)
 	local cube = Instance.new("Part")
 	cube.Anchored = true
 	cube.CanCollide = false
 	cube.CanQuery = false
 	cube.CanTouch = false
 	cube.CastShadow = false
-	cube.Color = part.Color
+	cube.Color = color or part.Color
 	cube.Material = Enum.Material.SmoothPlastic
 	cube.Size = Vector3.one * 1.6
 	cube.CFrame = CFrame.new(src)
@@ -397,7 +417,12 @@ local function showResult(r: any)
 	TweenService:Create(resultPanel, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(460, 110) }):Play()
 	local hpUp = (r.hpTo or 0) > (r.hpFrom or 0)
 	resultSub.Text = `블록 {r.placed}개 장착! 내 비행기가 강해졌어요`
-	if hpUp then
+	if r.weaponName then
+		resultSub.Text = WEAPON_SUB[r.weapon] or "블록으로 무기가 세졌어요! 💥"
+		countUp(r.dmgFrom, r.dmgTo, 1.2, function(v)
+			resultTitle.Text = `💥 위력 {comma(v)}!`
+		end)
+	elseif hpUp then
 		countUp(r.hpFrom, r.hpTo, 1.2, function(v)
 			resultTitle.Text = `💪 HP {comma(v)}!`
 		end)
@@ -490,9 +515,67 @@ local function animate(r: any)
 	showResult(r)
 	task.wait(R.RESULT_TIME)
 	animating = false
+	if hasPending then
+		hasPending = false
+		local o = pendingOffer
+		pendingOffer = nil
+		if inHangar then
+			showOffer(o)
+		end
+	end
 	if worldPending then
 		worldPending = false
 		worldShown = true
+	end
+	RefitController:Refresh()
+end
+
+-- refit2: 무기 강화 — 쓴 블록들이 상자 더미에서 무기로 날아 들어가 번쩍! → 위력 숫자가 올라감
+local function animateWeapon(r: any)
+	animating = true
+	offer = nil
+	RefitController:Refresh()
+	local plane = FlightController:GetPlane()
+	local guns: { BasePart } = {}
+	if plane then
+		for _, p in plane:GetDescendants() do
+			if p:IsA("BasePart") and string.sub(p.Name, 1, 7) == "Weapon_" then
+				table.insert(guns, p)
+			end
+		end
+	end
+	if #guns == 0 and plane and plane.PrimaryPart then
+		table.insert(guns, plane.PrimaryPart)
+	end
+	local colors: { Color3 } = {}
+	for _, b in r.blocks or {} do
+		local info = BlockInfo.byId[b[1]]
+		for _ = 1, math.min(b[2], 24) do
+			table.insert(colors, if info then info.color else Color3.new(1, 1, 1))
+		end
+	end
+	local n = math.min(#colors, 24)
+	local stagger = math.min(R.STAGGER_MAX, R.ANIM_TOTAL / math.max(n, 1))
+	local src = nearestCrates(if plane then plane:GetPivot().Position else Vector3.zero)
+	for i = 1, n do
+		local g = guns[((i - 1) % math.max(#guns, 1)) + 1]
+		if g then
+			flyOne(src, g, 0.9 + i * 0.02, colors[i])
+		end
+		task.wait(stagger)
+	end
+	task.wait(R.FLY_TIME + 0.1)
+	r.weaponName = r.name
+	showResult(r)
+	task.wait(R.RESULT_TIME)
+	animating = false
+	if hasPending then
+		hasPending = false
+		local o = pendingOffer
+		pendingOffer = nil
+		if inHangar then
+			showOffer(o)
+		end
 	end
 	RefitController:Refresh()
 end
@@ -627,9 +710,17 @@ function RefitController:Start()
 		if what == "offer" then
 			if not animating then
 				showOffer(a)
+			else
+				pendingOffer = a
+				hasPending = true
 			end
 		elseif what == "done" and type(a) == "table" then
 			task.spawn(animate, a)
+		elseif what == "weaponDone" and type(a) == "table" then
+			task.spawn(animateWeapon, a)
+		elseif what == "weaponNeed" then
+			local fmt = if type(a) == "table" then WEAPON_NEED[a.weapon or "missile"] or WEAPON_NEED.missile else nil
+			IslandHUD.SetHangarTip(if fmt then (string.gsub(fmt, "{1}", tostring(a.need))) else nil)
 		elseif what == "world" then
 			if animating then
 				worldPending = true

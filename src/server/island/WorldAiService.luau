@@ -35,6 +35,7 @@ type Pilot = {
 	hp: number,
 	aggro: Player?, -- 나를 쏜 사람 (잠깐 되쏜다)
 	aggroUntil: number,
+	tier: any, -- Config.NpcTiers (refit2: 클수록 세고 무섭게)
 }
 
 local IslandService: any
@@ -134,14 +135,15 @@ end
 
 ------------------------------------------------------------------ 비행사
 
-local function pickName(): string
+local function pickName(names: { string }?): string
+	local all = names or A.NAMES
 	local free = {}
-	for _, n in A.NAMES do
+	for _, n in all do
 		if not usedNames[n] then
 			table.insert(free, n)
 		end
 	end
-	local list = if #free > 0 then free else A.NAMES
+	local list = if #free > 0 then free else all
 	local name = list[rng:NextInteger(1, #list)]
 	usedNames[name] = true
 	return name
@@ -165,7 +167,9 @@ local function addPilot()
 	local speed = rng:NextNumber(W.AI_SPEED[1], W.AI_SPEED[2])
 	local weapon = W.AI_WEAPONS[rng:NextInteger(1, #W.AI_WEAPONS)]
 	local start = workspace:GetServerTimeNow() - rng:NextNumber(0, 20)
-	local name = pickName()
+	local tier = Config.NpcTiers.pick(rng)
+	local name = pickName(if tier.key == "small" then nil else tier.names)
+	local hp = tier.hp[2]
 	local cfg = Instance.new("Configuration")
 	cfg.Name = `Pilot{nextId}`
 	cfg:SetAttribute("Id", nextId)
@@ -193,12 +197,15 @@ local function addPilot()
 	hitbox.PrimaryPart = core
 	hitbox:SetAttribute("WorldAi", nextId)
 	hitbox:SetAttribute("Npc", true) -- refit1-3: 어디서나 맞힐 수 있는 NPC (Combat.npcTargets)
-	cfg:SetAttribute("HP", W.AI_HP)
-	cfg:SetAttribute("MaxHP", W.AI_HP)
+	cfg:SetAttribute("HP", hp)
+	cfg:SetAttribute("MaxHP", hp)
+	cfg:SetAttribute("Tier", tier.key)
+	cfg:SetAttribute("Icon", tier.icon)
+	cfg:SetAttribute("Scary", tier.dark)
 	hitbox:SetAttribute("Name", name)
-	hitbox:SetAttribute("HP", W.AI_HP)
-	hitbox:SetAttribute("MaxHP", W.AI_HP)
-	hitbox:SetAttribute("HitRadius", W.AI_HIT_RADIUS)
+	hitbox:SetAttribute("HP", hp)
+	hitbox:SetAttribute("MaxHP", hp)
+	hitbox:SetAttribute("HitRadius", W.AI_HIT_RADIUS * tier.scale)
 	hitbox.Parent = hitFolder
 	table.insert(pilots, {
 		id = nextId,
@@ -212,9 +219,10 @@ local function addPilot()
 		nextBomb = os.clock() + rng:NextNumber(1, 4),
 		weapon = weapon,
 		hitbox = hitbox,
-		hp = W.AI_HP,
+		hp = hp,
 		aggro = nil,
 		aggroUntil = 0,
+		tier = tier,
 	})
 end
 
@@ -272,10 +280,11 @@ local function act(p: Pilot, now: number, serverNow: number)
 		local root = model and model.PrimaryPart
 		if model and root and model:GetAttribute("Safe") ~= true
 			and (root.Position - pos).Magnitude <= W.AI_SHOT_RANGE then
-			p.nextShot = now + W.AI_PVP_SHOT_EVERY
+			local dmg = p.tier.damage[2]
+			p.nextShot = now + p.tier.every
 			Net.event("AiShot"):FireAllClients(p.id, root.Position, p.weapon)
-			PlaneService:Damage(p.aggro, W.AI_PVP_DAMAGE, false, nil) -- AI 에게 격추돼도 화물은 안 떨어뜨림
-			Net.event("Hit"):FireAllClients(model, root.Position, W.AI_PVP_DAMAGE, 0)
+			PlaneService:Damage(p.aggro, dmg, false, nil) -- AI 에게 격추돼도 화물은 안 떨어뜨림
+			Net.event("Hit"):FireAllClients(model, root.Position, dmg, 0)
 			return
 		end
 	end
@@ -338,6 +347,10 @@ function WorldAiService:Damage(hitbox: Model, amount: number, attacker: any, at:
 	hitbox:SetAttribute("HP", p.hp)
 	p.config:SetAttribute("HP", p.hp)
 	Net.event("Hit"):FireAllClients(hitbox, at, math.floor(amount + 0.5), if shooter then shooter.UserId else 0)
+	-- refit2: 레벨 Unlocks.NPC_FIGHT 전엔 맞아도 반격 안 함 (실수로 쐈다가 추락하지 않게)
+	if shooter and not Config.Unlocks.has(ProgressService:GetLevel(shooter), "NPC_FIGHT") then
+		shooter = nil
+	end
 	if shooter then
 		p.aggro = shooter
 		p.aggroUntil = os.clock() + W.AI_AGGRO_TIME
@@ -357,10 +370,12 @@ function WorldAiService:Damage(hitbox: Model, amount: number, attacker: any, at:
 	e.ExplosionType = Enum.ExplosionType.NoCraters
 	e.Parent = workspace
 	local name = p.config:GetAttribute("Name") :: string
-	if shooter then
-		ProgressService:AddCoins(shooter, W.AI_KILL_COINS)
-		ProgressService:AddXp(shooter, W.AI_KILL_XP)
-		Net.event("Notify"):FireClient(shooter, `💥 {name} 격추! +{W.AI_KILL_COINS} 코인`)
+	local killer = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker else nil
+	if killer then
+		local coins = p.tier.coins[2]
+		ProgressService:AddCoins(killer, coins)
+		ProgressService:AddXp(killer, p.tier.xp[2])
+		Net.event("Notify"):FireClient(killer, `💥 {name} 격추! +{coins} 코인`)
 	end
 	removePilot(p)
 end

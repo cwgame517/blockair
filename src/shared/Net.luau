@@ -15,8 +15,9 @@ local EVENTS = {
 	"Travel", -- 서버 → 클라: 맵 이동 로딩 화면 (true, "island"|"hub"|"preview") 켜기 | (false) 이동 실패로 걷기 (hub1-9)
 	"Sortie", -- 클라 → 서버 (허브): 출격 (모드 "coop" | "survival"). 서바이벌은 4명이 모일 때까지 대기 (다시 누르면 취소)
 	"GoHome", -- 클라 → 서버 (섬): 허브로 돌아가기
-	"GoWorld", -- 클라 → 서버 (첫 섬, refit1): 「넓은 하늘 월드로 출발」 → 허브에 들렀다가 바로 월드로
-	"Refit", -- 서버 → 주인 (섬, refit1): ("offer", 제안 | nil) 격납고 강화 창 · ("done", 결과) 블록이 날아 들어가는 연출 · ("goal", 할 일) · ("world") 새 섬 열림 | 클라 → 서버: ("apply") 강화!
+	"GoWorld", -- 클라 → 서버 (첫 섬, refit1): 첫 섬 끝 「허브로!」 (refit2: 허브에 가서 꾸미기 안내)
+	"HubIntro", -- 서버 → 주인 (허브, refit2): 첫 섬을 끝내고 막 온 사람 → 「내 비행기」 꾸미기 안내 카드
+	"Refit", -- 서버 → 주인 (섬, refit1): ("offer", 제안 | nil) 격납고 강화 창 · ("done", 결과) 블록이 날아 들어가는 연출 · ("goal", 할 일) · ("world") 새 섬 열림 · ("weaponDone", 결과) · ("weaponNeed", {name,need}|nil) | 클라 → 서버: ("apply") 강화! · ("applyWeapon") 무기 강화
 	"BombDrop", -- 클라 → 서버 (섬): 채굴 폭탄 떨어뜨리기
 	"BombDropped", -- 서버 → 모두: 누가 폭탄을 떨어뜨림 (주인 UserId, 시작 위치, 속도)
 	"BombExploded", -- 서버 → 모두: 폭탄이 터짐 (위치, 반지름 스터드)
