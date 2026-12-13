@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local waitSmooth: () -> ()
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -27,6 +28,10 @@ local grid: any = nil
 local tops: { [number]: number } = {} -- 처음 섬의 기둥별 땅 표면 칸 높이 [x + W*z] (깊이 막대가 씀)
 local renderers: { IslandRenderer.Renderer } = {} -- 섬마다
 local hidden: { [number]: boolean } = {} -- 멀어서 숨긴 섬
+-- 휴대폰 (world1-9, 사용자: 모바일에서만 섬 하나가 안 그려짐 = 메모리 부족): 가까운 섬만 그리고,
+-- 멀어진 섬은 부품을 아예 지워 메모리를 비운다 (블록 배열은 남겨 두어 가까워지면 다시 그림)
+local lowMemory = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local freed: { [number]: boolean } = {} -- 지워 둔 섬 (renderers 에 없음)
 local showTitle: (string?) -> ()
 local W = Config.World
 local currentTheme: string? = nil
@@ -100,6 +105,8 @@ local function applyChanges(g: any, removed: { number }, dIdx: { number }, dStag
 end
 
 -- 멀리 있는 섬은 숨기고 가까워지면 다시 보인다 (휴대폰 부담, world1). DRAW_FAR 가 0 이면 늘 다 보임
+local rootFolder: Folder? = nil
+
 local function updateVisibility(g: any)
 	if W.DRAW_FAR <= 0 or #g.islands <= 1 then
 		return
@@ -110,12 +117,29 @@ local function updateVisibility(g: any)
 	end
 	local p = cam.CFrame.Position
 	for i, isl in g.islands do
+		local dx, dz = p.X - isl.center.X, p.Z - isl.center.Z
+		local d = math.sqrt(dx * dx + dz * dz) - isl.radius
+		if lowMemory then
+			-- 휴대폰: 먼 섬은 지우고, 가까워지면 새로 그림
+			local r = renderers[i]
+			if r and d > W.DRAW_FAR_LOW then
+				r:destroy()
+				renderers[i] = nil
+				freed[i] = true
+			elseif not r and d < W.DRAW_NEAR_LOW and rootFolder then
+				freed[i] = nil
+				local nr = IslandRenderer.new(isl.grid, rootFolder)
+				renderers[i] = nr
+				task.spawn(function()
+					nr:buildAll()
+				end)
+			end
+			continue
+		end
 		local r = renderers[i]
 		if not r then
 			continue
 		end
-		local dx, dz = p.X - isl.center.X, p.Z - isl.center.Z
-		local d = math.sqrt(dx * dx + dz * dz) - isl.radius
 		if hidden[i] and d < W.DRAW_NEAR then
 			hidden[i] = nil
 			r.folder.Parent = rootFolder
@@ -134,7 +158,7 @@ function IslandController:DrawnCount(): (number, number)
 			shown += 1
 		end
 	end
-	return shown, #renderers
+	return shown, if grid then #grid.islands else 0
 end
 
 -- 섬에 도착하면 섬 이름을 화면 위쪽에 잠깐 크게 (원정 섬 고르기)
@@ -226,7 +250,6 @@ end
 
 function IslandController:Init(_controllers) end
 
-local rootFolder: Folder? = nil
 local generation = 0 -- 처음부터 다시 받을 때마다 +1 (뒤에서 그리던 일을 멈춤)
 local pending: { { any } } = {} -- 준비되는 동안 온 변화 (나중에 반영)
 local loading = false
@@ -239,6 +262,7 @@ local function clearAll()
 	end
 	renderers = {}
 	hidden = {}
+	freed = {}
 	if rootFolder then
 		rootFolder:Destroy()
 		rootFolder = nil
@@ -252,6 +276,12 @@ local pendingRegen: { [number]: boolean } = {} -- 섬을 받는 중에 온 다�
 local function regenIsland(i: number, themeKey: string?)
 	local g = grid
 	local old = renderers[i]
+	if not loading and g and freed[i] then
+		-- 휴대폰에서 지워 둔 섬: 배열만 처음 모습으로 (가까워지면 그때 그림)
+		g:regenerate(i, themeKey)
+		recordTops(g, i)
+		return
+	end
 	if loading or not g or not old or not rootFolder then
 		pendingRegen[i] = true
 		return
@@ -332,8 +362,18 @@ local function load(first: boolean)
 	table.sort(order, function(a, b)
 		return (g.islands[a].center - camPos).Magnitude < (g.islands[b].center - camPos).Magnitude
 	end)
-	for _, i in order do
-		renderers[i] = IslandRenderer.new(g.islands[i].grid, folder)
+	-- 내 캐릭터 자리가 있으면 그 기준 (카메라가 아직 처음 자리일 수 있음)
+	local char = Players.LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local here = if hrp then hrp.Position else camPos
+	for k, i in order do
+		local isl = g.islands[i]
+		local d = Vector3.new(here.X - isl.center.X, 0, here.Z - isl.center.Z).Magnitude - isl.radius
+		if lowMemory and k > 1 and d > W.DRAW_NEAR_LOW then
+			freed[i] = true -- 휴대폰: 먼 섬은 가까워질 때 그림
+		else
+			renderers[i] = IslandRenderer.new(isl.grid, folder)
+		end
 	end
 	renderers[order[1]]:buildAll()
 	local drawMs = math.floor((os.clock() - t1) * 1000 + 0.5)
