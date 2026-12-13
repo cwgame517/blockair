@@ -272,6 +272,14 @@ local function startHangar(player: Player)
 	end
 end
 
+-- 들어와서 비행기를 타기 직전에 부름 (ExpeditionService): 레벨 맞는 격납고로 캐릭터를 옮김 (world1-12)
+function ZoneService:PlaceAtStart(player: Player)
+	local ok, err = pcall(startHangar, player)
+	if not ok then
+		warn(`[Zone] 시작 격납고 오류: {err}`)
+	end
+end
+
 function ZoneService:Init(services)
 	IslandService = services.IslandService
 	PlaneService = services.PlaneService

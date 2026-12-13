@@ -28,6 +28,7 @@ local CargoService: any
 local ProgressService: any
 local LeaderboardService: any
 local FunnelService: any
+local ZoneService: any
 local lastHome: { [Player]: number } = {}
 local warnedAt: { [Player]: number } = {}
 
@@ -185,6 +186,9 @@ local function onCharacter(player: Player, char: Model)
 	DataService:Wait(player)
 	task.wait(ARRIVE_DELAY)
 	if player.Character == char and not PlaneService:Get(player) then
+		if ZoneService then
+			ZoneService:PlaceAtStart(player) -- 넓은 월드: 레벨 맞는 섬 앞 격납고에서 출발 (world1-12)
+		end
 		PlaneService:Spawn(player)
 	end
 end
@@ -197,6 +201,7 @@ function ExpeditionService:Init(services)
 	ProgressService = services.ProgressService
 	LeaderboardService = services.LeaderboardService
 	FunnelService = services.FunnelService
+	ZoneService = services.ZoneService
 end
 
 function ExpeditionService:Start()
