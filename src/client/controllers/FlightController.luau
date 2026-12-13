@@ -45,6 +45,13 @@ local session: Session? = nil
 local selfHideReset: (() -> ())? = nil -- 내 비행기 숨기기를 되돌림 (내릴 때)
 local requestPending = false
 
+local holdDock = false
+
+-- refit1: 격납고 강화 창이 떠 있는 동안 격납고에 멈춘 채로 붙잡아 둔다
+function FlightController:SetHold(on: boolean)
+	holdDock = on
+end
+
 function FlightController:IsFlying(): boolean
 	return session ~= nil
 end
@@ -272,7 +279,8 @@ local function start(plane: Model)
 		-- 오토 봇이 켜져 있으면 사람 입력 대신 봇의 명령 (테스트용)
 		local cmd = (AutoBotController and AutoBotController:GetCommand(dt, state, root)) or InputController:GetCommand(dt, state.hover, FlightModel.turnMul(state, stats))
 		-- onboard1: 첫 비행 안내 중에는 속도 막대가 숨겨져 있고 아주 느린 속도로 고정 (PC Shift/Ctrl 도)
-		if not Reveal.Shows("throttle") then
+		local forcedThrottle = not Reveal.Shows("throttle")
+		if forcedThrottle then
 			cmd.throttleSet = Onboard.THROTTLE
 			cmd.throttleAxis = 0
 		end
@@ -298,8 +306,10 @@ local function start(plane: Model)
 				dockNeutral = true
 			end
 			-- 속도 막대: 멈출 때 0 으로 내려 두었으니, 다시 올리면 출발
-			local slider = cmd.throttleSet ~= nil and cmd.throttleSet > Flight.HOVER_ZONE
-			local go = (pressed and dockNeutral) or slider
+			-- refit1: 첫 비행 안내 중엔 속도가 고정값(0.29)이라 막대로 친 출발로 보면 격납고에서 저절로 떠나 버렸음 → 키·스틱만
+			local slider = not forcedThrottle and cmd.throttleSet ~= nil and cmd.throttleSet > Flight.HOVER_ZONE
+			-- refit1: 강화 창·연출이 떠 있는 동안은 출발하지 않음 (창의 ✕ 를 누르면 다시 출발 가능)
+			local go = ((pressed and dockNeutral) or slider) and not holdDock
 			if go and os.clock() - dockTime >= Flight.DOCK_MIN_TIME then
 				docked = false
 			else

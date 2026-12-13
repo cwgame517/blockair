@@ -246,6 +246,7 @@ function RefitController:Refresh()
 	offerPanel.Visible = showOffer
 	worldPanel.Visible = worldShown and not animating and not showOffer
 	IslandHUD.SetRefitBusy(showOffer or animating or worldPanel.Visible)
+	FlightController:SetHold(showOffer or animating) -- 창·연출 중엔 격납고에 멈춘 채로
 	local want = showOffer or worldPanel.Visible
 	if want ~= uiOpenMine and InputController and InputController.SetUiOpen then
 		uiOpenMine = want
