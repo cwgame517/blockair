@@ -31,12 +31,19 @@ type Pilot = {
 	nextShot: number,
 	nextBomb: number,
 	weapon: string,
+	hitbox: Model, -- 맞는 자리 (world1-7: 위험 지역에서 유저가 AI 를 쏠 수 있음)
+	hp: number,
+	aggro: Player?, -- 나를 쏜 사람 (잠깐 되쏜다)
+	aggroUntil: number,
 }
 
 local IslandService: any
 local MiningService: any
 local MobService: any
+local PlaneService: any
+local ProgressService: any
 local folder: Folder
+local hitFolder: Folder
 local pilots: { Pilot } = {}
 local nextId = 0
 local rng = Random.new()
@@ -170,6 +177,26 @@ local function addPilot()
 	cfg:SetAttribute("Speed", speed)
 	cfg:SetAttribute("Start", start)
 	cfg.Parent = folder
+	-- 맞는 자리: 보이지 않는 점 하나 (화면의 AI 비행기와 같은 길을 따라 움직임). 위험 지역이면 ZoneService 가 PvPZone 을 켬
+	local hitbox = Instance.new("Model")
+	hitbox.Name = `AiHit{nextId}`
+	local core = Instance.new("Part")
+	core.Name = "Core"
+	core.Size = Vector3.new(1, 1, 1)
+	core.Transparency = 1
+	core.Anchored = true
+	core.CanCollide = false
+	core.CanQuery = false
+	core.CanTouch = false
+	core.CFrame = HubAiPath.cframeAt(HubAiPath.new(pts), start, speed, workspace:GetServerTimeNow())
+	core.Parent = hitbox
+	hitbox.PrimaryPart = core
+	hitbox:SetAttribute("WorldAi", nextId)
+	hitbox:SetAttribute("Name", name)
+	hitbox:SetAttribute("HP", W.AI_HP)
+	hitbox:SetAttribute("MaxHP", W.AI_HP)
+	hitbox:SetAttribute("HitRadius", W.AI_HIT_RADIUS)
+	hitbox.Parent = hitFolder
 	table.insert(pilots, {
 		id = nextId,
 		role = role,
@@ -181,6 +208,10 @@ local function addPilot()
 		nextShot = 0,
 		nextBomb = os.clock() + rng:NextNumber(1, 4),
 		weapon = weapon,
+		hitbox = hitbox,
+		hp = W.AI_HP,
+		aggro = nil,
+		aggroUntil = 0,
 	})
 end
 
@@ -191,6 +222,7 @@ local function removePilot(p: Pilot)
 	end
 	usedNames[p.config:GetAttribute("Name") :: string] = nil
 	p.config:Destroy()
+	p.hitbox:Destroy()
 end
 
 local function wanted(): number
@@ -223,6 +255,23 @@ end
 local function act(p: Pilot, now: number, serverNow: number)
 	local cf = HubAiPath.cframeAt(p.path, p.start, p.speed, serverNow)
 	local pos = cf.Position
+	local core = p.hitbox.PrimaryPart
+	if core then
+		core.CFrame = cf
+	end
+	-- 위험 지역에서 나를 쏜 사람에게 잠깐 되쏜다 (둘 다 위험 지역 안일 때만)
+	if p.aggro and now < p.aggroUntil and p.hitbox:GetAttribute("PvPZone") == true and now >= p.nextShot then
+		local model = PlaneService:Get(p.aggro)
+		local root = model and model.PrimaryPart
+		if model and root and model:GetAttribute("PvPZone") == true and model:GetAttribute("Safe") ~= true
+			and (root.Position - pos).Magnitude <= W.AI_SHOT_RANGE then
+			p.nextShot = now + W.AI_PVP_SHOT_EVERY
+			Net.event("AiShot"):FireAllClients(p.id, root.Position, p.weapon)
+			PlaneService:Damage(p.aggro, W.AI_PVP_DAMAGE, false, nil) -- AI 에게 격추돼도 화물은 안 떨어뜨림
+			Net.event("Hit"):FireAllClients(model, root.Position, W.AI_PVP_DAMAGE, 0)
+			return
+		end
+	end
 	-- 채굴 폭탄: 섬 위를 지날 때만
 	if now >= p.nextBomb then
 		p.nextBomb = now + rng:NextNumber(W.AI_BOMB_EVERY[1], W.AI_BOMB_EVERY[2])
@@ -265,16 +314,60 @@ function WorldAiService:Count(): number
 	return #pilots
 end
 
+-- 위험 지역에서 유저가 AI 를 맞힘 (CombatService:DamagePlane 이 부름, 위험 지역 확인은 그쪽에서)
+function WorldAiService:Damage(hitbox: Model, amount: number, attacker: any, at: Vector3)
+	local p: Pilot? = nil
+	for _, q in pilots do
+		if q.hitbox == hitbox then
+			p = q
+			break
+		end
+	end
+	if not p or p.hp <= 0 then
+		return
+	end
+	local shooter = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker else nil
+	p.hp = math.max(0, p.hp - amount)
+	hitbox:SetAttribute("HP", p.hp)
+	Net.event("Hit"):FireAllClients(hitbox, at, math.floor(amount + 0.5), if shooter then shooter.UserId else 0)
+	if shooter then
+		p.aggro = shooter
+		p.aggroUntil = os.clock() + W.AI_AGGRO_TIME
+	end
+	if p.hp > 0 then
+		return
+	end
+	local e = Instance.new("Explosion")
+	e.Position = at
+	e.BlastRadius = 10
+	e.BlastPressure = 0
+	e.DestroyJointRadiusPercent = 0
+	e.ExplosionType = Enum.ExplosionType.NoCraters
+	e.Parent = workspace
+	local name = p.config:GetAttribute("Name") :: string
+	if shooter then
+		ProgressService:AddCoins(shooter, W.AI_KILL_COINS)
+		ProgressService:AddXp(shooter, W.AI_KILL_XP)
+		Net.event("Notify"):FireClient(shooter, `{name} (AI) 격추! +{W.AI_KILL_COINS} 코인`)
+	end
+	removePilot(p)
+end
+
 function WorldAiService:Init(services)
 	IslandService = services.IslandService
 	MiningService = services.MiningService
 	MobService = services.MobService
+	PlaneService = services.PlaneService
+	ProgressService = services.ProgressService
 end
 
 function WorldAiService:Start()
 	folder = Instance.new("Folder")
 	folder.Name = "WorldAi"
 	folder.Parent = workspace
+	hitFolder = Instance.new("Folder")
+	hitFolder.Name = "WorldAiTargets" -- Combat.planeTargets 가 같이 찾음
+	hitFolder.Parent = workspace
 	IslandService:WaitReady()
 	task.wait(5) -- 모드(협동·서바이벌·첫 섬)가 정해진 뒤
 	balance()

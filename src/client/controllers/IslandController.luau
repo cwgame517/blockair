@@ -235,10 +235,7 @@ local loading = false
 local function clearAll()
 	generation += 1
 	for _, r in renderers do
-		if r.conn then
-			r.conn:Disconnect()
-		end
-		r.folder:Destroy()
+		r:destroy()
 	end
 	renderers = {}
 	hidden = {}
@@ -251,18 +248,17 @@ local function clearAll()
 end
 
 -- 섬 i 하나를 처음 모습으로 다시 그린다 (서버가 다시 채움, world1)
+local pendingRegen: { [number]: boolean } = {} -- 섬을 받는 중에 온 다시 채우기 (다 받은 뒤 반영)
 local function regenIsland(i: number, themeKey: string?)
 	local g = grid
 	local old = renderers[i]
-	if not g or not old then
+	if loading or not g or not old or not rootFolder then
+		pendingRegen[i] = true
 		return
 	end
 	g:regenerate(i, themeKey)
 	recordTops(g, i)
-	if old.conn then
-		old.conn:Disconnect()
-	end
-	old.folder:Destroy()
+	old:destroy()
 	local r = IslandRenderer.new(g.islands[i].grid, rootFolder)
 	renderers[i] = r
 	if hidden[i] then
@@ -351,11 +347,20 @@ local function load(first: boolean)
 				return -- 그사이 처음부터 다시 받음 (Studio 배치 바뀜)
 			end
 			if r then
-				pcall(r.buildAll, r)
+				local ok, err = pcall(r.buildAll, r)
+				if not ok then
+					warn(`[Island] 섬 {order[k]} 그리기 오류, 다시 그림: {err}`)
+					pcall(r.buildAll, r)
+				end
 			end
 		end
 		if #order > 1 then
-			print(`[Island] 나머지 섬 {#order - 1}개 그리기 {math.floor((os.clock() - t2) * 1000 + 0.5)}ms`)
+			local counts = {}
+			for i in g.islands do
+				local rr = renderers[i]
+				table.insert(counts, `{i}:{if rr then rr:chunkCount() else -1}`)
+			end
+			print(`[Island] 나머지 섬 {#order - 1}개 그리기 {math.floor((os.clock() - t2) * 1000 + 0.5)}ms · 섬별 청크 {table.concat(counts, " ")}`)
 		end
 	end)
 	print(`[Island] {if #order > 1 then `월드(섬 {#order}개)` else "섬"} 만들기 {genMs}ms, 가까운 섬 그리기 {drawMs}ms{if fromServer then " (서버 배열 사용)" else ""}`)
@@ -367,6 +372,10 @@ local function load(first: boolean)
 	end
 	pending = {}
 	loading = false
+	for i in pendingRegen do
+		pendingRegen[i] = nil
+		regenIsland(i, info.theme)
+	end
 	IslandController.Ready:Fire(g, info.theme)
 	currentTheme = info.theme
 	if not first then
@@ -401,10 +410,26 @@ function IslandController:Start()
 		task.spawn(load, false)
 	end)
 	task.spawn(function()
+		local tick = 0
 		while true do
 			task.wait(0.5)
 			if grid and not loading then
 				updateVisibility(grid)
+				tick += 1
+				-- 다 그렸는데 블록이 하나도 없는 섬은 다시 그린다 (world1-7: 섬 하나가 안 그려지는 일)
+				if tick % 10 == 0 and rootFolder then
+					for i, r in renderers do
+						if r.built and not hidden[i] and (r:chunkCount() == 0 or r.folder.Parent ~= rootFolder) then
+							warn(`[Island] 섬 {i} 이 비어 있어서 다시 그림 (청크 {r:chunkCount()})`)
+							r:destroy()
+							local nr = IslandRenderer.new(grid.islands[i].grid, rootFolder)
+							renderers[i] = nr
+							task.spawn(function()
+								nr:buildAll()
+							end)
+						end
+					end
+				end
 			end
 		end
 	end)

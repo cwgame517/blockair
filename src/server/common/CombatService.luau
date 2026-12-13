@@ -28,6 +28,7 @@ local MobService: any
 local IslandService: any
 local HangarService: any
 local BotService: any
+local WorldAiService: any
 
 type GunState = {
 	weapon: string,
@@ -201,6 +202,12 @@ function CombatService:DamagePlane(model: Model, amount: number, attacker: any, 
 	local shooter = if typeof(attacker) == "Instance" and attacker:IsA("Player") then attacker.UserId else 0
 	local root = model.PrimaryPart
 	local at = pos or (root and root.Position) or model:GetPivot().Position
+	if model:GetAttribute("WorldAi") ~= nil then
+		if WorldAiService then
+			WorldAiService:Damage(model, amount, attacker, at)
+		end
+		return
+	end
 	if BotService and BotService:IsBot(model) then
 		BotService:Damage(model, amount, attacker, at)
 		Net.event("Hit"):FireAllClients(model, at, math.floor(amount + 0.5), shooter)
@@ -238,7 +245,7 @@ end
 
 local function isPlane(model: Model): boolean
 	local parent = model.Parent
-	return parent ~= nil and (parent.Name == "Planes" or parent.Name == "Bots")
+	return parent ~= nil and (parent.Name == "Planes" or parent.Name == "Bots" or parent.Name == "WorldAiTargets")
 end
 
 local function steer(m: Missile, goal: Vector3, dt: number)
@@ -436,6 +443,7 @@ function CombatService:Init(services)
 	IslandService = services.IslandService
 	HangarService = services.HangarService
 	BotService = services.BotService
+	WorldAiService = services.WorldAiService
 end
 
 function CombatService:Start()

@@ -175,7 +175,7 @@ end
 function Combat.planeTargets(mine: Model?): { Target }
 	local list: { Target } = {}
 	local zoneOnly = not Combat.pvpOn()
-	for _, name in { "Planes", "Bots" } do
+	for _, name in { "Planes", "Bots", "WorldAiTargets" } do -- WorldAiTargets: 넓은 월드 AI 비행사 (위험 지역에서만 맞음)
 		local folder = workspace:FindFirstChild(name)
 		if not folder then
 			continue

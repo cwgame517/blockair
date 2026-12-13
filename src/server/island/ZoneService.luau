@@ -159,8 +159,11 @@ end
 local function tick()
 	local world = IslandService:IsWorld()
 	-- 봇(테스트 비행기)도 위험 지역이면 쏠 수 있게
-	local bots = workspace:FindFirstChild("Bots")
-	if bots then
+	for _, folderName in { "Bots", "WorldAiTargets" } do
+		local bots = workspace:FindFirstChild(folderName)
+		if not bots then
+			continue
+		end
 		for _, m in bots:GetChildren() do
 			if m:IsA("Model") then
 				local i, z = zoneOfModel(m)

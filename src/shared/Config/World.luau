@@ -50,6 +50,14 @@ return {
 	AI_SHOT_RANGE = 170,
 	AI_SHOT_CONE = 35, -- 기수 앞 이 각도 안 (도)
 	AI_WEAPONS = { "laser", "cannon", "missile" },
+	-- 위험 지역(가운데 섬)에서는 유저가 AI 비행사도 쏠 수 있다 (world1-7, 사용자 요청). 쏘면 잠깐 되쏜다
+	AI_HP = 900,
+	AI_HIT_RADIUS = 7,
+	AI_KILL_COINS = 120,
+	AI_KILL_XP = 40,
+	AI_AGGRO_TIME = 15, -- 맞은 뒤 쏜 사람을 되쏘는 시간 (초)
+	AI_PVP_SHOT_EVERY = 0.7,
+	AI_PVP_DAMAGE = 18, -- 되쏘는 한 발 (AI 에게 격추돼도 화물은 안 떨어뜨림)
 
 	-- (world1-6 부터 안 씀: 몹 세기는 ZONES 의 섬 추천 레벨로)
 	CENTER_STAGE = 2,
