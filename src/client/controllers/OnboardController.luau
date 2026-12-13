@@ -562,12 +562,22 @@ local function update(dt: number)
 			setGoButton(true)
 			pulse.Visible = false
 		else
-			if now < arriveUntil then
+			if inHangarNow and now >= arriveUntil then
+				-- refit2-3 (사용자): 첫 섬은 격납고 안에서 시작 → 먼저 출발하는 법 (안내 중엔 속도 막대가 없어 W·스틱으로)
+				setTitle(TX.leaveHangar, if touch then TX.leaveTouch else TX.leavePc, nil)
+				if touch then
+					pulseOn(findButton("TouchFlightControls", "Stick"), "👆")
+				else
+					pulse.Visible = false
+				end
+			elseif now < arriveUntil then
 				setTitle(TX.arrive, nil, nil)
 			else
 				setTitle(TX.mine, if touch then TX.mineTouch else TX.minePc, `{mineProgress}/{mineNeed}`)
 			end
-			if touch then
+			if inHangarNow then
+				-- 위에서 스틱을 가리킴
+			elseif touch then
 				pulseOn(findButton("IslandHUD", "Bomb"), "👉", true)
 			else
 				pulse.Visible = false

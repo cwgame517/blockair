@@ -81,6 +81,9 @@ local Onboard = {
 		goIslandPc = "(Enter 키)",
 		arrive = "🏝 첫 섬 도착! 보물 블록이 가득해요!",
 		mine = "💣 블록을 캐서 최강 비행기를 만들어요!",
+		leaveHangar = "🚀 격납고에서 출발! 속도를 올려요!", -- refit2-3: 첫 섬은 격납고 안에서 시작
+		leavePc = "W 를 꾹 누르면 앞으로 쭉!",
+		leaveTouch = "조이스틱을 위로 쭉 밀면 출발!",
 		mineTouch = "「폭탄」 버튼! 앞쪽 땅으로 날아가요",
 		minePc = "Space = 폭탄! 앞쪽 땅으로 날아가요",
 		mineNice = "와르르! 블록 획득!",
