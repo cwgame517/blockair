@@ -77,6 +77,11 @@ local function failed(player: Player, why: string)
 end
 
 -- dest: "island" (원정 섬, 새 서버) | "hub". data: 섬 서버에 넘길 값 (예: { mode = "survival" })
+-- world1-18: 이동 중이면 true (원정 섬 비행기 자동 다시 타기가 건드리지 않게)
+function TravelService:IsTraveling(player: Player): boolean
+	return traveling[player] == true
+end
+
 function TravelService:Send(player: Player, dest: string, data: { [string]: any }?)
 	TravelService:SendGroup({ player }, dest, data)
 end

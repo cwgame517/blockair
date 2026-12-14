@@ -224,6 +224,11 @@ local function stop()
 	InputController:SetFlying(false)
 	CameraController:Release()
 	FlightHUD.Hide()
+	-- world1-18: 타는 동안 막았던 점프를 되돌림
+	local hum = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+	end
 	FlightController.FlyingChanged:Fire(false)
 end
 
@@ -396,6 +401,13 @@ local function start(plane: Model)
 		lastVel = Vector3.zero,
 	}
 	session = s
+	-- world1-18: 타는 동안 점프 막기 (모바일 점프 버튼·스페이스로 조종석에서 튕겨 나가지 않게)
+	do
+		local hum = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		end
+	end
 
 	InputController:SetFlying(true, state.throttle)
 	FlightHUD.SetHint(InputController:GetHint())

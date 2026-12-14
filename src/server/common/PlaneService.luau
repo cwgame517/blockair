@@ -328,6 +328,18 @@ local function check()
 		end
 		if hum.SeatPart ~= entry.seat then
 			entry.unseated += 1
+			-- world1-18: 원정 섬엔 내리기가 없다. 점프 등으로 조종석에서 빠지면 다시 앉힘 (첫 섬 안내 중 UI 없이 서 있던 문제)
+			local onIsland = ReplicatedStorage:GetAttribute("PlaceKind") == "island"
+			if onIsland and entry.unseated <= 6 then
+				local char = player.Character
+				if char then
+					pcall(function()
+						char:PivotTo(entry.seat.CFrame + Vector3.new(0, 2, 0))
+						entry.seat:Sit(hum)
+					end)
+				end
+				continue
+			end
 			if entry.unseated >= 2 then
 				PlaneService:Despawn(player, false)
 				continue
