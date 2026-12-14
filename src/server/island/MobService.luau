@@ -679,8 +679,27 @@ local function face(mob: Mob, at: Vector3)
 	end
 end
 
+-- world1-16: 넓은 월드에선 몹 한 방 = 맞는 비행기 최대 HP 의 몇 % (섬 레벨 − 내 레벨 차이로). 예전 고정값보다 작으면 예전 값
+-- 사용자 결정: Lv5 가 6~10 섬은 간신히 살아남고, 11+ 섬은 미사일 2방에 추락
+local function worldHit(mob: Mob, player: Player, root: BasePart, damage: number, missile: boolean): number
+	if not IslandService:IsWorld() then
+		return damage
+	end
+	local H = Mobs.WORLD_HIT
+	local zoneStage = IslandService:ZoneStageAt(mob.pos)
+	if not zoneStage then
+		return damage
+	end
+	local data = DataService:Get(player)
+	local diff = math.clamp(zoneStage - Mobs.stageForLevel(data and data.level or 1), H.DIFF_MIN, H.DIFF_MAX)
+	local maxHp = (root.Parent :: Model):GetAttribute("MaxHP") :: number? or 1000
+	local frac = if missile then H.MISSILE[diff] * damage / H.MISSILE_REF else H.BULLET[diff] * damage / H.BULLET_REF
+	return math.max(damage, maxHp * frac)
+end
+
 -- 기관포·레이저: 바로 맞는지 굴려 본다 (빠르게 나는 비행기는 덜 맞음)
 local function hitscan(mob: Mob, player: Player, root: BasePart, weapon: string, damage: number, accuracy: number)
+	damage = worldHit(mob, player, root, damage, false)
 	local model = root.Parent :: Model
 	local maxSpeed = model:GetAttribute("MaxSpeed") :: number? or 100
 	local speedRatio = math.clamp(root.AssemblyLinearVelocity.Magnitude / math.max(maxSpeed, 1), 0, 1)
@@ -692,6 +711,7 @@ local function hitscan(mob: Mob, player: Player, root: BasePart, weapon: string,
 end
 
 local function fireMissile(mob: Mob, player: Player, root: BasePart, damage: number)
+	damage = worldHit(mob, player, root, damage, true)
 	local M = Mobs.MISSILE
 	local dir = (root.Position - mob.pos)
 	CombatService:SpawnMissile({

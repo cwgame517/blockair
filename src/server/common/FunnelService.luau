@@ -121,12 +121,45 @@ Players.PlayerRemoving:Connect(function(player)
 	trainingSent[player] = nil
 end)
 
+-- world1-16: 원정 섬에 실제로 몇 명이 왔나 (새 유저만 세는 퍼널과 달리, 들어올 때마다)
+-- 커스텀 이벤트 "IslandVisit" (값 1, 필드1 = 모드 coop/survival/beginner, 필드2 = 넓은 월드면 world, 필드3 = 레벨 구간)
+-- 나갈 때 "IslandStay" (값 = 머문 분, 필드 같음). 크리에이터 허브 > 분석 > 커스텀 이벤트에서 이벤트 수·사람 수로 봄
+local visits: { [Player]: { at: number, mode: string, kind: string, band: string } } = {}
+local function visitOf(player: Player, mode: string)
+	local old = visits[player]
+	if old and old.mode == mode then
+		return
+	end
+	local spots = ReplicatedStorage:GetAttribute("IslandSpots")
+	local kind = if type(spots) == "string" and string.find(spots, ";") ~= nil then "world" else "single" -- 섬이 여러 개면 넓은 월드
+	local band = levelBand(player)
+	visits[player] = { at = os.clock(), mode = mode, kind = kind, band = band }
+	send(`{player.Name} {F.VISIT_EVENT} {mode} {kind} {band}`, function()
+		AnalyticsService:LogCustomEvent(player, F.VISIT_EVENT, 1, fields(mode, kind, band))
+	end)
+end
+local function visitEnd(player: Player)
+	local v = visits[player]
+	visits[player] = nil
+	if not v then
+		return
+	end
+	local minutes = math.floor((os.clock() - v.at) / 6 + 0.5) / 10
+	send(`{player.Name} {F.STAY_EVENT} {v.mode} {v.kind} {v.band} {minutes}분`, function()
+		AnalyticsService:LogCustomEvent(player, F.STAY_EVENT, minutes, fields(v.mode, v.kind, v.band))
+	end)
+end
+Players.PlayerRemoving:Connect(visitEnd)
+
 -- 섬에서 지금 모드로 단계 세기
 local function arrived(player: Player)
 	if not ReplicatedStorage:GetAttribute("ModeDecided") then
 		return
 	end
 	local mode = ReplicatedStorage:GetAttribute("Mode")
+	if type(mode) == "string" then
+		visitOf(player, mode)
+	end
 	if mode == "beginner" then
 		FunnelService:Step(player, F.ARRIVE_BEGINNER)
 	elseif mode == "coop" then

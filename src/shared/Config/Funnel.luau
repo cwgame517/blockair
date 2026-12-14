@@ -31,6 +31,9 @@ return {
 	RETURN_MAX_DAY = 30, -- 이 날 수까지만 보낸다
 	-- 원정 1판 끝: 커스텀 이벤트 "RunEnd" (값 = 분, 필드1 = 모드, 필드2 = 테마, 필드3 = 레벨 구간)
 	RUN_EVENT = "RunEnd",
+	-- world1-16: 원정 섬 들어올 때마다 "IslandVisit" (필드1 모드·필드2 world/single·필드3 레벨 구간), 나갈 때 "IslandStay" (값 = 분)
+	VISIT_EVENT = "IslandVisit",
+	STAY_EVENT = "IslandStay",
 	-- 결제: 반복 퍼널 "Purchase" (1 결제창 봄 → 2 구매)
 	PURCHASE_FUNNEL = "Purchase",
 }

@@ -120,6 +120,8 @@ function InputController:SetFlying(on: boolean, throttle: number?)
 	end
 end
 
+local keyRight, keyUp = 0, 0 -- world1-16: 키보드 조종이 천천히 차오르는 값
+
 -- 매 프레임 부른다. 이번 프레임의 비행 명령을 돌려준다.
 -- hover: 지금 제자리 비행 중이면 키·스틱 좌우가 빠른 회전 (정지 급회전, fix10)
 -- turnMul: 느리게 날 때 잘 도는 배수 (combat1, FlightModel.turnMul). 키·스틱 조준도 기수만큼 빨리 돈다.
@@ -155,8 +157,25 @@ function InputController:GetCommand(dt: number, hover: boolean?, turnMul: number
 		return false
 	end
 	local K = Enum.KeyCode
-	local right = (if key(K.D, K.Right) then 1 else 0) - (if key(K.A, K.Left) then 1 else 0)
-	local up = (if key(K.W, K.Up) then 1 else 0) - (if key(K.S, K.Down) then 1 else 0)
+	local rawRight = (if key(K.D, K.Right) then 1 else 0) - (if key(K.A, K.Left) then 1 else 0)
+	local rawUp = (if key(K.W, K.Up) then 1 else 0) - (if key(K.S, K.Down) then 1 else 0)
+	-- world1-16: 키를 누르면 바로 끝까지가 아니라 KEY_RAMP 초에 걸쳐 차오름 (사용자 "키보드로 조종하면 너무 빠름")
+	local ramp = Flight.KEY_RAMP or 0
+	if ramp > 0 then
+		local k = math.min(1, dt / ramp)
+		local function toward(cur: number, goal: number): number
+			if goal == 0 or (cur ~= 0 and math.sign(cur) ~= math.sign(goal)) then
+				return 0 -- 떼거나 반대로 누르면 바로 멈춤
+			end
+			return cur + (goal - cur) * k
+		end
+		keyRight = toward(keyRight, rawRight)
+		keyUp = toward(keyUp, rawUp)
+	else
+		keyRight, keyUp = rawRight, rawUp
+	end
+	local right = keyRight
+	local up = keyUp
 	local faster = (if key(K.LeftShift, K.RightShift) then 1 else 0) - (if key(K.LeftControl, K.RightControl) then 1 else 0)
 	local rate = math.rad(Flight.KEY_TURN_RATE) * tdt
 	local yawRate = math.rad(quick or Flight.KEY_TURN_RATE) * tdt
