@@ -208,6 +208,12 @@ local function hide(cfg: Instance)
 	s.model:Destroy()
 end
 
+-- world1-20: 킬캠이 넓은 월드 NPC 를 비출 때 (내 화면의 AI 비행기 모델)
+function HubAiController:GetModel(id: number): Model?
+	local s = byId[id]
+	return if s then s.model else nil
+end
+
 function HubAiController:Init(controllers)
 	CombatController = controllers.CombatController
 end

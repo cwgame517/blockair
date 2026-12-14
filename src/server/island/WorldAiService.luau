@@ -402,8 +402,14 @@ local function act(p: Pilot, now: number, serverNow: number, dt: number)
 				local dmg = p.tier.damage[2]
 				p.nextShot = now + p.tier.every
 				Net.event("AiShot"):FireAllClients(p.id, eroot.Position, p.weapon)
-				PlaneService:Damage(p.aggro, dmg, false, nil) -- AI 에게 격추돼도 화물은 안 떨어뜨림
-				Net.event("Hit"):FireAllClients(enemy, eroot.Position, dmg, 0)
+				local victim = p.aggro :: Player
+				local deathPos = eroot.Position
+				PlaneService:Damage(victim, dmg, false, nil) -- AI 에게 격추돼도 화물은 안 떨어뜨림
+				Net.event("Hit"):FireAllClients(enemy, deathPos, dmg, 0)
+				if not PlaneService:Get(victim) then
+					-- world1-20: 킬캠 (화면이 이 NPC 를 비춤). 다음 틱에 쫓기도 끝남
+					Net.event("KilledByNpc"):FireClient(victim, nil, p.id, p.config:GetAttribute("Name"), p.tier.icon, deathPos)
+				end
 			end
 		end
 		return

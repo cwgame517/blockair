@@ -505,8 +505,15 @@ local function retaliate(ai: Ai, now: number, dt: number): boolean
 		local dmg = ai.tier.damage[1]
 		ai.nextShot = now + ai.tier.every
 		tracer(ai.pos + ai.facing * 4 * ai.tier.scale, root.Position, ai.tier.dark)
+		local deathPos = root.Position
 		PlaneService:Damage(player, dmg, false, nil)
-		Net.event("Hit"):FireAllClients(model, root.Position, dmg, 0)
+		Net.event("Hit"):FireAllClients(model, deathPos, dmg, 0)
+		if not PlaneService:Get(player) then
+			-- world1-20: 이 NPC 에게 격추됨 → 화면이 나를 쏜 NPC 를 비춤 (킬캠)
+			Net.event("KilledByNpc"):FireClient(player, ai.model, 0, ai.name, ai.tier.icon, deathPos)
+			ai.aggro = nil
+			ai.model:SetAttribute("Angry", nil)
+		end
 	end
 	return true
 end
