@@ -702,7 +702,10 @@ function BeginnerService:Start()
 		end
 		if key == "mined" then
 			FunnelService:Step(player, Config.Funnel.FIRST_BLOCK)
-			addProgress(player, "mine", 1) -- onboard1: 블록을 얻은 폭탄 하나 = 1
+		elseif key == "looted" then
+			-- onboard1: 블록을 부순 폭탄 하나 = 1. world1-17: 화물칸이 가득 차도 셈 (예전엔 담은 블록이 있어야 해서 멈춤)
+			FunnelService:Step(player, Config.Funnel.FIRST_BLOCK)
+			addProgress(player, "mine", 1)
 		elseif key == "deposited" then
 			addProgress(player, "deposit", 1)
 		end

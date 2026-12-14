@@ -33,7 +33,7 @@ local lastHome: { [Player]: number } = {}
 local warnedAt: { [Player]: number } = {}
 
 type Run = {
-	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
+	mined: number, looted: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
 	kills: number, startedAt: number, awarded: boolean, recorded: boolean,
 	rankKills: number, -- hall1: 주간 격추 랭킹에 올릴 유저 격추 수 (같은 상대 3번째부터는 빼고)
 	hitMob: boolean, -- 몹을 한 번이라도 때렸나 (함께 뛰는 사람 판정)
@@ -45,7 +45,7 @@ local runs: { [Player]: Run } = {}
 
 local function newRun(level: number): Run
 	return {
-		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0, rankKills = 0,
+		mined = 0, looted = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0, rankKills = 0,
 		startedAt = os.clock(), awarded = false, recorded = false, hitMob = false, party = 0, rare = 0,
 	}
 end
@@ -54,7 +54,7 @@ end
 function ExpeditionService:AddStat(player: Player, key: string, n: number)
 	local run = runs[player] :: any
 	if run and n ~= 0 then
-		run[key] += n
+		run[key] = (run[key] or 0) + n
 		ExpeditionService.StatAdded:Fire(player, key, n)
 	end
 end

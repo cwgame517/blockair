@@ -144,6 +144,10 @@ function CargoService:AddLoot(player: Player, items: { { number } }, from: Vecto
 	end
 	ExpeditionService:AddStat(player, "mined", mined)
 	ExpeditionService:AddStat(player, "coins", coins)
+	if #result > 0 and not from then
+		-- world1-17: 블록을 부순 폭탄 하나 (화물칸이 가득 차 못 담아도 셈). 첫 섬 「블록 2번 캐기」가 화물칸 가득이면 멈추던 문제
+		ExpeditionService:AddStat(player, "looted", 1)
+	end
 	if lost then
 		ExpeditionService:AddStat(player, "lost", #result - mined)
 	end
