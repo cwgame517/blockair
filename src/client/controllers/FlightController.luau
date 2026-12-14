@@ -583,6 +583,33 @@ function FlightController:Start()
 	if player.Character then
 		task.spawn(hookCharacter, player.Character)
 	end
+	-- world1-18: 비행기에 앉았는데 조종 화면이 안 켜지는 일이 가끔 있었음 (사용자: 첫 섬 도착 5번 중 1번).
+	-- 앉음 신호(Seated)를 놓치거나, 비행기 부품이 늦게 와서 start 가 그냥 끝난 경우 → 1초마다 확인해 다시 켬
+	task.spawn(function()
+		local missed = 0 -- 앉았는데 화면 없음이 몇 번째 이어졌나 (start 가 기다리는 중일 수 있어 2번 이어져야)
+		local nextTry = 0
+		while true do
+			task.wait(1)
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not hum then
+				continue
+			end
+			local plane = isMyPlaneSeat(hum.SeatPart)
+			local needs = plane ~= nil and (session == nil or session.plane ~= plane)
+			missed = if needs then missed + 1 else 0
+			if plane and needs and missed >= 2 and os.clock() >= nextTry then
+				nextTry = os.clock() + 6 -- start 는 부품을 최대 5초 기다림
+				warn("[Flight] 조종 화면이 안 켜져 있어 다시 켬")
+				local ok, err = pcall(start, plane)
+				if not ok then
+					warn(`[Flight] 조종 화면 켜기 실패: {err}`)
+				end
+			elseif not plane and session ~= nil and (session.plane.Parent == nil) then
+				stop()
+			end
+		end
+	end)
 end
 
 return FlightController
