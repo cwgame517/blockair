@@ -30,6 +30,8 @@ type Shown = {
 	path: HubAiPath.Path,
 	speed: number,
 	start: number,
+	core: BasePart?, -- world1-15: 쫓는 동안 서버가 옮기는 맞는 자리 (workspace.WorldAiTargets)
+	blendUntil: number, -- 쫓기가 끝나면 길 자리로 천천히 섞어 감
 }
 
 local CombatController: any
@@ -166,10 +168,26 @@ local function show(cfg: Configuration)
 	model.Parent = planesFolder
 	local s: Shown = {
 		config = cfg, model = model, root = root, parts = parts, offsets = offsets, cfs = table.create(#parts),
-		path = path, speed = speed, start = start,
+		path = path, speed = speed, start = start, core = nil, blendUntil = 0,
 	}
 	place(s, root.CFrame)
 	shown[cfg] = s
+	-- world1-15: 쫓기가 끝나면 서버가 새 길(Points·Start)을 줌
+	local function repath()
+		local pts = HubAiPath.decode(cfg:GetAttribute("Points") :: string? or "")
+		if #pts >= 3 then
+			s.path = HubAiPath.new(pts)
+		end
+		s.start = cfg:GetAttribute("Start") :: number? or s.start
+		s.blendUntil = os.clock() + 2.5
+	end
+	cfg:GetAttributeChangedSignal("Points"):Connect(repath)
+	cfg:GetAttributeChangedSignal("Start"):Connect(repath)
+	cfg:GetAttributeChangedSignal("Chase"):Connect(function()
+		if cfg:GetAttribute("Chase") ~= true then
+			s.blendUntil = os.clock() + 2.5
+		end
+	end)
 	local id = cfg:GetAttribute("Id") :: number?
 	if id then
 		byId[id] = s
@@ -237,11 +255,35 @@ function HubAiController:Start()
 			offset += (target - offset) * math.min(1, dt * 0.5)
 		end
 		local now = os.clock() + offset
+		local clock = os.clock()
 		for _, s in shown do
+			if s.config:GetAttribute("Chase") == true then
+				-- world1-15: 쫓아 싸우는 중 → 서버가 옮기는 맞는 자리를 부드럽게 따라감
+				local core = s.core
+				if not core or not core.Parent then
+					local hit = workspace:FindFirstChild("WorldAiTargets")
+					local m = hit and hit:FindFirstChild(`AiHit{s.config:GetAttribute("Id")}`)
+					core = m and m:FindFirstChild("Core") :: BasePart?
+					s.core = core
+				end
+				if core then
+					local a = math.min(1, dt * 8)
+					local cur = s.root.CFrame
+					local pos = cur.Position:Lerp(core.Position, a)
+					local turn = cur.Rotation:Lerp(core.CFrame.Rotation, math.min(1, dt * 5))
+					place(s, CFrame.new(pos) * turn)
+				end
+				continue
+			end
 			-- 자리는 길 그대로, 방향(기울기)만 살짝 부드럽게 따라감 (작은 떨림 없애기)
 			local goal = HubAiPath.cframeAt(s.path, s.start, s.speed, now)
+			local pos = goal.Position
+			if clock < s.blendUntil then
+				-- 쫓기 끝: 지금 자리에서 길 자리로 섞어 감 (순간이동 없이)
+				pos = s.root.Position:Lerp(goal.Position, math.min(1, dt * 3))
+			end
 			local turn = s.root.CFrame.Rotation:Lerp(goal.Rotation, math.min(1, dt * 6))
-			place(s, CFrame.new(goal.Position) * turn)
+			place(s, CFrame.new(pos) * turn)
 		end
 	end)
 	print("[HubAi] AI 비행사 그리기 준비")

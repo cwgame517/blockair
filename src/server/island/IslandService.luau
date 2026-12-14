@@ -40,6 +40,11 @@ local seed = 0
 local baseSeed = 0 -- 섬 하나(서바이벌·첫 섬)일 때 쓰는 서버마다 새 씨앗
 local freshSum: { [number]: number } = {} -- 섬 번호 → 처음 모습 checksum (저장본이 같은 섬인지 확인)
 local dirty: { [number]: boolean } = {} -- 저장할 게 생긴 섬
+-- world1-15: 하루 한 번 초기화. 날짜 번호(dayKey)가 바뀌면 저장본은 버리고, 서버가 켜져 있으면 예고 뒤 모든 섬을 처음 모습으로
+local curDay: number? = nil
+local function dayKey(): number
+	return math.floor((os.time() - (World.RESET_HOUR_UTC or 0) * 3600) / (World.RESET_EVERY or 86400))
+end
 local loadedFor: string? = nil -- 저장본을 불러온 테마 (불러오기에 실패하면 nil 이라 저장도 안 함: 덮어쓰기 방지)
 local store: DataStore? = nil
 local storeFailed = false
@@ -423,6 +428,11 @@ local function loadSaved()
 			dirty[i] = true -- 다음 저장 때 새 모습 기준으로 덮어씀
 			continue
 		end
+		if World.RESET_EVERY and data.day ~= dayKey() then
+			print(`[Island] {saveKey(i)} 저장본은 지난 날 것이라 버리고 처음 모습으로 (하루 초기화)`)
+			dirty[i] = true
+			continue
+		end
 		local b = fromBase64(data.b)
 		local isl = grid.islands[i]
 		local cells = isl.grid.W * isl.grid.H * isl.grid.D
@@ -476,7 +486,7 @@ local function saveWorld(all: boolean?)
 		for k, li in list do
 			buffer.writeu32(b, (k - 1) * 4, li)
 		end
-		local value = { v = 1, cs = freshSum[i], n = #list, b = toBase64(b), at = os.time() }
+		local value = { v = 1, cs = freshSum[i], n = #list, b = toBase64(b), at = os.time(), day = curDay or dayKey() }
 		local key = saveKey(i)
 		local ok, err = pcall(function()
 			(ds :: DataStore):SetAsync(key, value)
@@ -588,6 +598,21 @@ local function regenTick()
 		return
 	end
 	local now = os.clock()
+	-- world1-15: 하루 초기화 시각이 지나면 모든 섬을 예고 뒤 처음 모습으로
+	if World.RESET_EVERY then
+		local day = dayKey()
+		if curDay == nil then
+			curDay = day
+		elseif day ~= curDay then
+			curDay = day
+			for i in grid.islands do
+				regenAt[i] = now + World.RESET_WARN
+				Net.event("IslandRegen"):FireAllClients("warn", i, World.RESET_WARN)
+			end
+			Net.event("Notify"):FireAllClients(`🌅 하루 초기화! {World.RESET_WARN}초 뒤 모든 섬이 처음 모습으로 돌아가요`, true)
+			print(`[Island] 하루 초기화: {World.RESET_WARN}초 뒤 모든 섬 다시 채움`)
+		end
+	end
 	for i, isl in grid.islands do
 		local at = regenAt[i]
 		if at then
@@ -616,6 +641,11 @@ function IslandService:DevRegen(i: number, now: boolean?)
 		Net.event("Notify"):FireAllClients(`{islandName(i)}이 {World.REGEN_WARN}초 뒤 다시 채워져요!`, true)
 	end
 	return true
+end
+
+-- Studio /regen day: 다음 검사 때 날이 바뀐 것처럼
+function IslandService:DevDailyReset()
+	curDay = -1
 end
 
 -- 이 섬의 테마 key (Config.Themes)

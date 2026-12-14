@@ -64,6 +64,13 @@ return {
 	AI_AGGRO_TIME = 15, -- 맞은 뒤 쏜 사람을 되쏘는 시간 (초)
 	AI_PVP_SHOT_EVERY = 0.6,
 	AI_PVP_DAMAGE = 25, -- 되쏘는 한 발 (AI 에게 격추돼도 화물은 안 떨어뜨림)
+	-- world1-15: 맞으면 길을 벗어나 쏜 사람을 쫓아 싸움 (PvP 처럼)
+	AI_CHASE_TIME = 25, -- 마지막으로 맞은 뒤 이 시간 동안 쫓음 (또 맞으면 다시 늘어남)
+	AI_CHASE_LEASH = 900, -- 이보다 멀어지면 포기하고 길로 돌아감
+	AI_CHASE_SPEED = { 45, 110, 150 }, -- 가까울 때 최소·멀 때 따라잡기·최고 (스터드/초)
+	AI_CHASE_TURN = 75, -- 초당 선회 (도). 사람이 잘 돌면 따돌릴 수 있게
+	AI_CHASE_BEHIND = 35, -- 꼬리 잡을 때 뒤쪽 거리
+	AI_CHASE_CONE = 30, -- 기수 앞 이 각도 안일 때만 쏨 (도)
 
 	-- (world1-6 부터 안 씀: 몹 세기는 ZONES 의 섬 추천 레벨로)
 	CENTER_STAGE = 2,
@@ -109,6 +116,10 @@ return {
 	STORE = "WorldState_v1", -- Studio 는 뒤에 _studio
 	SEEDS = { meadow = 517001, snow = 517002, palace = 517003, volcano = 517004 },
 	SAVE_EVERY = 60, -- 바뀐 섬만 이 간격(초)마다 저장 + 서버가 닫힐 때
+	-- world1-15 (사용자 결정 2026-12-14, 「늘 유지」 대체): 하루 한 번 모든 섬 초기화
+	RESET_EVERY = 86400, -- 초 (nil 이면 초기화 안 함)
+	RESET_HOUR_UTC = 20, -- 이 시각(UTC)에 날이 바뀜 = 한국 시간 새벽 5시
+	RESET_WARN = 60, -- 켜져 있는 서버에서 초기화 예고 (초)
 
 	-- 몹 다시 나오기 (world1-5, 늘 열린 월드라 계속 나와야 함). 섬 하나에서는 예전 값(Config.Mobs)
 	MOB_DRONE_RESPAWN = 25, -- 드론 격추 뒤 다음 드론까지 (초, 섬 하나: 90)

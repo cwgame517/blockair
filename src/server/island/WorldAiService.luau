@@ -36,6 +36,10 @@ type Pilot = {
 	aggro: Player?, -- 나를 쏜 사람 (잠깐 되쏜다)
 	aggroUntil: number,
 	tier: any, -- Config.NpcTiers (refit2: 클수록 세고 무섭게)
+	-- world1-15: 맞으면 길을 벗어나 쏜 사람을 쫓아 싸움 (서버가 자리를 정하고 hitbox Core 로 화면에 알림)
+	chase: boolean,
+	cf: CFrame, -- 지금 자리 (쫓는 동안)
+	vel: number,
 }
 
 local IslandService: any
@@ -97,9 +101,19 @@ local function clear(points: { Vector3 }): boolean
 	return true
 end
 
-local function makePath(role: string): { Vector3 }
+local function makePath(role: string, near: Vector3?): { Vector3 }
 	local islands = IslandService:GetIslands()
 	local ia = rng:NextInteger(1, #islands)
+	if near then
+		-- world1-15: 쫓기 끝 → 지금 자리에서 가장 가까운 섬
+		local bestD = math.huge
+		for k, isl in islands do
+			local d = (Vector3.new(isl.center.X, 0, isl.center.Z) - Vector3.new(near.X, 0, near.Z)).Magnitude
+			if d < bestD then
+				ia, bestD = k, d
+			end
+		end
+	end
 	local a = islands[ia]
 	for lift = 0, 60, 12 do
 		local pts: { Vector3 }
@@ -223,6 +237,9 @@ local function addPilot()
 		aggro = nil,
 		aggroUntil = 0,
 		tier = tier,
+		chase = false,
+		cf = core.CFrame,
+		vel = speed,
 	})
 end
 
@@ -249,7 +266,7 @@ end
 local function balance()
 	local want = wanted()
 	for _, p in table.clone(pilots) do
-		if os.clock() >= p.ends then
+		if os.clock() >= p.ends and not p.chase then
 			removePilot(p)
 		end
 	end
@@ -261,32 +278,135 @@ local function balance()
 	end
 end
 
+------------------------------------------------------------------ 쫓아 싸우기 (world1-15)
+
+-- 쫓기를 끝내고 지금 자리에서 가장 가까운 섬 위 새 길로 돌아감. 화면은 Chase 가 꺼지면 길 자리로 천천히 섞어 감
+local function endChase(p: Pilot, serverNow: number)
+	p.chase = false
+	p.aggro = nil
+	p.config:SetAttribute("Angry", nil)
+	local pts = makePath("mine", p.cf.Position)
+	local path = HubAiPath.new(pts)
+	-- 새 길에서 지금 자리와 가장 가까운 곳부터 이어 날기
+	local best, bestD = 1, math.huge
+	for i, smp in path.samples do
+		local d = (smp - p.cf.Position).Magnitude
+		if d < bestD then
+			best, bestD = i, d
+		end
+	end
+	p.path = path
+	p.start = serverNow - path.dist[best] / p.speed
+	p.config:SetAttribute("Points", HubAiPath.encode(pts))
+	p.config:SetAttribute("Start", p.start)
+	p.config:SetAttribute("Chase", nil)
+end
+
+local function startChase(p: Pilot, serverNow: number)
+	if p.chase then
+		return
+	end
+	p.chase = true
+	p.cf = HubAiPath.cframeAt(p.path, p.start, p.speed, serverNow)
+	p.vel = p.speed
+	p.config:SetAttribute("Chase", true)
+end
+
+-- 한 번(0.1초) 움직이기: 쏜 사람 뒤쪽을 향해 한계 선회로 돌고, 땅·천장을 피함
+local function chaseStep(p: Pilot, target: BasePart, dt: number)
+	local pos = p.cf.Position
+	local tpos = target.Position
+	local tlook = target.CFrame.LookVector
+	local tvel = target.AssemblyLinearVelocity.Magnitude
+	local toT = tpos - pos
+	local dist = toT.Magnitude
+	-- 가까우면 꼬리 잡기(뒤쪽 조금 위), 멀면 곧장
+	local aim = if dist < W.AI_CHASE_BEHIND * 3 then tpos - tlook * W.AI_CHASE_BEHIND + Vector3.new(0, 6, 0) else tpos
+	local want = aim - pos
+	if want.Magnitude < 1 then
+		want = p.cf.LookVector
+	end
+	want = want.Unit
+	-- 땅 피하기·천장
+	local ahead = pos + p.cf.LookVector * 40
+	local g = IslandService:SurfaceY(ahead.X, ahead.Z) or IslandService:SurfaceY(pos.X, pos.Z)
+	if g and pos.Y < g + W.AI_CLEARANCE + 10 then
+		want = (want + Vector3.new(0, 1.2, 0)).Unit
+	end
+	if pos.Y > W.CEILING - 30 then
+		want = (want - Vector3.new(0, 0.8, 0)).Unit
+	end
+	-- 한계 선회
+	local look = p.cf.LookVector
+	local ang = math.acos(math.clamp(look:Dot(want), -1, 1))
+	local maxTurn = math.rad(p.tier.turn or W.AI_CHASE_TURN) * dt
+	local newLook = want
+	if ang > maxTurn and ang > 1e-3 then
+		local axis = look:Cross(want)
+		if axis.Magnitude < 1e-4 then
+			axis = Vector3.yAxis
+		end
+		newLook = CFrame.fromAxisAngle(axis.Unit, maxTurn):VectorToWorldSpace(look)
+	end
+	-- 빠르기: 멀면 쏜 사람보다 조금 빠르게, 가까우면 맞춤
+	local goalV = if dist > 120 then math.max(W.AI_CHASE_SPEED[2], tvel * 1.1) else math.clamp(tvel, W.AI_CHASE_SPEED[1], W.AI_CHASE_SPEED[2])
+	goalV = math.min(goalV, W.AI_CHASE_SPEED[3])
+	p.vel += (goalV - p.vel) * math.min(1, dt * 1.5)
+	local newPos = pos + newLook * p.vel * dt
+	-- 선회 방향으로 살짝 기울이기
+	local side = look:Cross(newLook).Y
+	local bank = math.clamp(-side * 25, -1, 1) * math.rad(45)
+	p.cf = CFrame.lookAt(newPos, newPos + newLook) * CFrame.Angles(0, 0, bank)
+end
+
 ------------------------------------------------------------------ 캐기·쏘기
 
-local function act(p: Pilot, now: number, serverNow: number)
-	local cf = HubAiPath.cframeAt(p.path, p.start, p.speed, serverNow)
+local function act(p: Pilot, now: number, serverNow: number, dt: number)
+	-- NPC (refit1-3): 나를 쏜 사람에게 반격. world1-15: 길을 벗어나 쫓아가며 싸움 (어디서나. 열린 격납고 안이면 그만둠)
+	local enemy = p.aggro and PlaneService:Get(p.aggro)
+	local eroot = enemy and enemy.PrimaryPart
+	if p.aggro then
+		local gone = not (enemy and eroot) or enemy:GetAttribute("Safe") == true or not p.aggro.Parent
+		local far = eroot and (eroot.Position - p.cf.Position).Magnitude > W.AI_CHASE_LEASH
+		if now >= p.aggroUntil or gone or far then
+			if p.chase then
+				endChase(p, serverNow)
+			else
+				p.aggro = nil
+				p.config:SetAttribute("Angry", nil)
+			end
+			enemy, eroot = nil, nil
+		elseif not p.chase then
+			startChase(p, serverNow)
+		end
+	end
+	local cf: CFrame
+	if p.chase and eroot then
+		chaseStep(p, eroot, dt)
+		cf = p.cf
+	else
+		cf = HubAiPath.cframeAt(p.path, p.start, p.speed, serverNow)
+		p.cf = cf
+	end
 	local pos = cf.Position
 	local core = p.hitbox.PrimaryPart
 	if core then
 		core.CFrame = cf
 	end
-	-- NPC (refit1-3): 나를 쏜 사람에게 잠깐 반격 (어디서나. 열린 격납고 안이면 안 쏨)
-	if p.aggro and now >= p.aggroUntil then
-		p.aggro = nil
-		p.config:SetAttribute("Angry", nil)
-	end
-	if p.aggro and now >= p.nextShot then
-		local model = PlaneService:Get(p.aggro)
-		local root = model and model.PrimaryPart
-		if model and root and model:GetAttribute("Safe") ~= true
-			and (root.Position - pos).Magnitude <= W.AI_SHOT_RANGE then
-			local dmg = p.tier.damage[2]
-			p.nextShot = now + p.tier.every
-			Net.event("AiShot"):FireAllClients(p.id, root.Position, p.weapon)
-			PlaneService:Damage(p.aggro, dmg, false, nil) -- AI 에게 격추돼도 화물은 안 떨어뜨림
-			Net.event("Hit"):FireAllClients(model, root.Position, dmg, 0)
-			return
+	if p.chase and enemy and eroot then
+		-- 쫓는 동안엔 캐기·몹 사냥 안 함. 기수 앞에 있으면 쏨
+		if now >= p.nextShot then
+			local to = eroot.Position - pos
+			local d = to.Magnitude
+			if d <= W.AI_SHOT_RANGE and d > 1 and cf.LookVector:Dot(to / d) >= math.cos(math.rad(W.AI_CHASE_CONE)) then
+				local dmg = p.tier.damage[2]
+				p.nextShot = now + p.tier.every
+				Net.event("AiShot"):FireAllClients(p.id, eroot.Position, p.weapon)
+				PlaneService:Damage(p.aggro, dmg, false, nil) -- AI 에게 격추돼도 화물은 안 떨어뜨림
+				Net.event("Hit"):FireAllClients(enemy, eroot.Position, dmg, 0)
+			end
 		end
+		return
 	end
 	-- 채굴 폭탄: 섬 위를 지날 때만
 	if now >= p.nextBomb then
@@ -353,7 +473,7 @@ function WorldAiService:Damage(hitbox: Model, amount: number, attacker: any, at:
 	end
 	if shooter then
 		p.aggro = shooter
-		p.aggroUntil = os.clock() + W.AI_AGGRO_TIME
+		p.aggroUntil = os.clock() + W.AI_CHASE_TIME
 		if p.config:GetAttribute("Angry") ~= shooter.UserId then
 			p.config:SetAttribute("Angry", shooter.UserId)
 			p.nextShot = math.max(p.nextShot, os.clock() + 0.6) -- 화났다는 표시가 먼저 보이게
@@ -423,11 +543,12 @@ function WorldAiService:Start()
 		if acc < 0.1 then
 			return
 		end
+		local step = math.min(acc, 0.3)
 		acc = 0
 		local now = os.clock()
 		local serverNow = workspace:GetServerTimeNow()
 		for _, p in pilots do
-			local ok, err = pcall(act, p, now, serverNow)
+			local ok, err = pcall(act, p, now, serverNow, step)
 			if not ok then
 				warn(`[WorldAi] 오류: {err}`)
 			end

@@ -959,6 +959,7 @@ return {
 	["희귀 블록 +{1}"] = "Rare blocks +{1}",
 	["＋ 새 방 만들기 ({1}명 모이면 시작)"] = "＋ New Room (starts at {1} players)",
 	["＋ 새 섬 만들기"] = "＋ New Island",
+	["🌅 하루 초기화! {1}초 뒤 모든 섬이 처음 모습으로 돌아가요"] = "🌅 Daily reset! All islands return to their original shape in {1}s",
 	["🌍 넓은 하늘 월드"] = "🌍 Wide Sky World",
 	["🌍 넓은 하늘 월드 열림!"] = "🌍 Wide Sky World unlocked!",
 	["🌍 넓은 하늘 월드가 열렸어요!"] = "🌍 The Wide Sky World is open!",

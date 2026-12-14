@@ -65,6 +65,7 @@
 --   /hall off     (허브) 진짜 순위로 돌아가기.  /hall 만 쓰면 순위를 지금 바로 다시 읽기
 --   ── 넓은 원정 월드 (world1) ──
 --   /world        (섬) 섬 5개 넓은 월드로 다시 만들기 (/world 0 = 섬 하나). /survival·/beginner 는 저절로 섬 하나로
+--   /regen day    (섬) 하루 초기화를 지금 (예고 60초 뒤 모든 섬 처음 모습)
 --   /regen 2      (섬) 2번 섬(1 가운데·2 북·3 동·4 남·5 서)을 30초 예고 뒤 다시 채우기. /regen 2 now = 바로
 --   /where        (섬) 지금 내 위치·가장 가까운 섬·화면에 그린 섬 수 출력
 --   /worldai 6    (섬) 넓은 월드 AI 비행사를 6명으로 고정 (/worldai -1 = 사람 수에 따라 자동)
@@ -449,6 +450,9 @@ local function onChat(player: Player, message: string)
 			end
 			IslandService:SetWorld(on)
 			print(`[Dev] {if IslandService:IsWorld() then `넓은 월드 (섬 {#IslandService:GetIslands()}개)` else "섬 하나"}`)
+		elseif cmd == "regen" and string.find(message, "day") ~= nil then
+			IslandService:DevDailyReset()
+			print("[Dev] 하루 초기화를 지금 시작 (예고 뒤 모든 섬 처음 모습)")
 		elseif cmd == "regen" then
 			local i = if arg ~= "" then n else 1
 			local now = string.find(message, "now") ~= nil
