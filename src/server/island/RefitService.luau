@@ -280,7 +280,10 @@ function RefitService:Start()
 		if not data or not Config.Unlocks.has(data.level, "WORLD") then
 			return
 		end
-		data.hubIntro = true
+		-- world1-23 (사용자 결정 2026-12-15): 첫 섬 끝 → 허브에 내리자마자 넓은 월드로 (MatchService 가 nextWorld 를 봄).
+		-- 「내 비행기」 꾸미기 안내는 월드에서 처음 허브로 돌아올 때 (hubIntroLater)
+		data.nextWorld = true
+		data.hubIntroLater = true
 		ExpeditionService:FinishRun(player)
 	end)
 	Players.PlayerRemoving:Connect(function(player)

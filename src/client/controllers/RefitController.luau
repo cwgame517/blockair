@@ -4,7 +4,7 @@
 --   · 누르면: 블록이 격납고 상자 더미에서 하나씩 날아와 비행기 칸에 쾅! 박히고, HP 숫자가 쭉 올라간다
 --   · 그다음: 할 일 한 줄 + 화살표 하나 (넓은 월드: 내 레벨 추천 섬 / 화물칸 가득이면 격납고)
 --   · refit2: 레벨 3부터 「🚀 미사일 강화!」 창도 (블록으로 무기 단계 올림, 블록이 무기로 날아 들어감)
---   · 첫 섬을 끝내 레벨 5 가 되면: 「🏠 허브가 열렸어요!」 카드 + 「허브로!」
+--   · 첫 섬을 끝내 레벨 5 가 되면: 「🌍 넓은 하늘 월드가 열렸어요!」 카드 + 「월드로 출발!」 (world1-23: 허브 대신 바로 월드)
 -- 사용자: 설명 많은 시스템 싫어함 → 글은 짧게, 연출은 과장되고 신나게.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -155,9 +155,9 @@ local function mount()
 
 	-- 새 섬 열림 카드 (첫 섬 끝)
 	worldPanel = panel(UDim2.fromOffset(420, 200), UDim2.new(0.5, 0, 0.5, 0))
-	centered(worldPanel, "🏠 허브가 열렸어요!", 40, 14, 32, Widgets.GOLD)
-	centered(worldPanel, "나만의 멋진 비행기로 꾸미러 가요!", 26, 58, 20, Color3.new(1, 1, 1))
-	worldButton = Widgets.button(worldPanel, "허브로!", Widgets.GREEN, UDim2.fromOffset(240, 62), UDim2.new(0.5, -120, 0, 104), 32)
+	centered(worldPanel, "🌍 넓은 하늘 월드가 열렸어요!", 40, 14, 30, Widgets.GOLD)
+	centered(worldPanel, "다른 비행사들과 섬 5개를 누비러 가요!", 26, 58, 20, Color3.new(1, 1, 1))
+	worldButton = Widgets.button(worldPanel, "월드로 출발!", Widgets.GREEN, UDim2.fromOffset(240, 62), UDim2.new(0.5, -120, 0, 104), 32)
 	worldButton.Name = "GoWorld"
 	local later = Widgets.label(worldPanel, "", UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 172), 14)
 	later.TextXAlignment = Enum.TextXAlignment.Center
@@ -178,7 +178,7 @@ local function mount()
 		worldButton.Active = false
 		Net.event("GoWorld"):FireServer()
 		task.delay(8, function()
-			worldButton.Text = "허브로!"
+			worldButton.Text = "월드로 출발!"
 			worldButton.Active = true
 		end)
 	end)

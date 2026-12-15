@@ -538,6 +538,15 @@ function MatchService:Start()
 				end
 			end)
 		end
+		-- world1-23: 첫 섬 → 월드로 곧장 간 사람이 월드에서 처음 허브로 돌아옴 → 꾸미기 안내
+		if data.hubIntroLater == true and data.nextWorld ~= true then
+			data.hubIntroLater = nil
+			task.delay(2, function()
+				if player.Parent then
+					Net.event("HubIntro"):FireClient(player)
+				end
+			end)
+		end
 		if data.nextWorld ~= true then
 			return
 		end
