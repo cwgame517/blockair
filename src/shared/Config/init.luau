@@ -13,6 +13,8 @@ return {
 	PaintBlocks = require(script.PaintBlocks),
 	Modes = require(script.Modes),
 	Islands = require(script.Islands),
+	World = require(script.World),
+	Pickup = require(script.Pickup),
 	Themes = require(script.Themes),
 	ThemeFx = require(script.ThemeFx),
 	Rooms = require(script.Rooms),
@@ -44,5 +46,8 @@ return {
 	Sounds = require(script.Sounds),
 	HubLife = require(script.HubLife),
 	Onboard = require(script.Onboard),
+	Unlocks = require(script.Unlocks),
+	Refit = require(script.Refit),
+	NpcTiers = require(script.NpcTiers),
 	Build = require(script.Build),
 }

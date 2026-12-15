@@ -58,7 +58,8 @@ local Onboard = {
 	-- 첫 섬: 블록을 얻은 폭탄 수
 	MINE_NEED = 2,
 
-	-- 단계 XP (모두 240 = 레벨 3, 협동 섬이 열림)
+	-- 단계 XP. refit1: 예전 주석은 "모두 240 = 레벨 3" 이었지만 실제로는 레벨 2 (레벨 3 = 380 XP) 였음.
+	-- 첫 섬 마지막 목표 「비행기 강화」 150 XP 를 더해 390 → 레벨 3 (Config.Beginner.GOALS)
 	XP = { rings = 40, drone1 = 40, drones2 = 60, mine = 40, deposit = 60 },
 
 	-- 문구 (영어는 tools/lang/en.tsv). 사용자 요청: 짧게, 하지만 신나고 과장되게
@@ -80,13 +81,19 @@ local Onboard = {
 		goIslandPc = "(Enter 키)",
 		arrive = "🏝 첫 섬 도착! 보물 블록이 가득해요!",
 		mine = "💣 블록을 캐서 최강 비행기를 만들어요!",
+		leaveHangar = "🚀 격납고에서 출발! 속도를 올려요!", -- refit2-3: 첫 섬은 격납고 안에서 시작
+		leavePc = "W 를 꾹 누르면 앞으로 쭉!",
+		leaveTouch = "조이스틱을 위로 쭉 밀면 출발!",
 		mineTouch = "「폭탄」 버튼! 앞쪽 땅으로 날아가요",
 		minePc = "Space = 폭탄! 앞쪽 땅으로 날아가요",
 		mineNice = "와르르! 블록 획득!",
 		deposit = "📦 캔 블록을 격납고에 맡겨요!",
 		depositSub = "화살표를 따라가요",
 		doneTitle = "🎉 첫 비행 대성공!",
-		doneSub = "캔 블록으로 나만의 비행기를 꾸며 봐요!",
+		doneSub = "🚀 미사일 강화가 열렸어요! 블록을 더 캐 와요",
+		depositNice = "📦 맡기기 성공!",
+		upgrade = "🔧 캔 블록으로 비행기 강화!",
+		upgradeSub = "「강화!」를 눌러요",
 	},
 }
 

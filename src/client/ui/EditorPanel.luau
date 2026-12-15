@@ -479,7 +479,10 @@ local function renderTabs()
 	end
 	table.insert(defs, { "weapon", "🔫 무기", 88 })
 	table.insert(defs, { "shape", if passes.shape then "◆ 모양" else "🔒 모양", 88 })
-	table.insert(defs, { "addremove", if passes.free then "➕ 더하기·빼기" else "🔒 더하기·빼기", 136 })
+	-- refit1: 자유틀(더하기·빼기)은 레벨 Unlocks.FREE_FRAME 부터 보임 (이미 패스가 있거나 자유틀이면 늘)
+	if passes.free or freeMode or Config.Unlocks.has(playerLevel, "FREE_FRAME") then
+		table.insert(defs, { "addremove", if passes.free then "➕ 더하기·빼기" else "🔒 더하기·빼기", 136 })
+	end
 	for i, d in defs do
 		local id = d[1] :: string
 		local b = button(tabRow, d[2] :: string, GRAY, UDim2.fromOffset(d[3] :: number, 38))

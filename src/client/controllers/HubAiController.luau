@@ -1,5 +1,5 @@
 --!strict
--- (허브에서만) AI 비행사 그리기 (hublife1).
+-- AI 비행사 그리기 (hublife1). 허브(workspace.HubAi)와 넓은 원정 월드(workspace.WorldAi, world1) 둘 다.
 -- 서버가 workspace.HubAi 에 적어 둔 비행사(이름·제작사 비행기·길 점들·빠르기·출발 시각)를 보고
 -- 내 화면에서 비행기를 만들어 같은 길을 같은 시각으로 날린다 (서버가 매 순간 위치를 보내지 않아 부드럽고 통신이 적다).
 -- 이름표에는 (AI) 를 붙인다. 훈련장 사냥 비행사가 쏘면(AiShot) 총알·레이저를 그린다.
@@ -12,6 +12,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local PlaneBuilder = require(ReplicatedStorage.Shared.PlaneBuilder)
 local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
 local HubAiPath = require(ReplicatedStorage.Shared.HubAiPath)
+local NpcTag = require(ReplicatedStorage.Shared.NpcTag)
+local NpcLook = require(ReplicatedStorage.Shared.NpcLook)
 local getPlaceKind = require(script.Parent.Parent.util.PlaceKind)
 
 local A = Config.HubLife.AI
@@ -28,6 +30,8 @@ type Shown = {
 	path: HubAiPath.Path,
 	speed: number,
 	start: number,
+	core: BasePart?, -- world1-15: 쫓는 동안 서버가 옮기는 맞는 자리 (workspace.WorldAiTargets)
+	blendUntil: number, -- 쫓기가 끝나면 길 자리로 천천히 섞어 감
 }
 
 local CombatController: any
@@ -123,6 +127,17 @@ local function show(cfg: Configuration)
 			d:Destroy()
 		end
 	end
+	-- refit2: NPC 크기 (큰 NPC 는 검붉고 눈이 빛남)
+	local tierKey = cfg:GetAttribute("Tier") :: string?
+	if tierKey then
+		local tier = Config.NpcTiers.get(tierKey)
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+			end
+		end
+		NpcLook.apply(model, tier.scale, tier.dark)
+	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = true
@@ -139,7 +154,12 @@ local function show(cfg: Configuration)
 	model.Name = "AI_" .. tostring(cfg:GetAttribute("Name"))
 	model:SetAttribute("Weapon", design.weapon)
 	local _, size = model:GetBoundingBox()
-	nameTag(root, `{cfg:GetAttribute("Name")} {A.TAG}`, size.Y / 2 + 4)
+	if cfg:GetAttribute("MaxHP") ~= nil then
+		-- 넓은 월드 NPC (refit1-3): 맞힐 수 있음 → HP 막대 + 화나면 「반격!」
+		NpcTag.create(root, tostring(cfg:GetAttribute("Name")), size.Y / 2 + 5, cfg)
+	else
+		nameTag(root, `{cfg:GetAttribute("Name")} {A.TAG}`, size.Y / 2 + 4)
+	end
 	contrail(model, root)
 	local path = HubAiPath.new(points)
 	local speed = cfg:GetAttribute("Speed") :: number? or 50
@@ -148,10 +168,26 @@ local function show(cfg: Configuration)
 	model.Parent = planesFolder
 	local s: Shown = {
 		config = cfg, model = model, root = root, parts = parts, offsets = offsets, cfs = table.create(#parts),
-		path = path, speed = speed, start = start,
+		path = path, speed = speed, start = start, core = nil, blendUntil = 0,
 	}
 	place(s, root.CFrame)
 	shown[cfg] = s
+	-- world1-15: 쫓기가 끝나면 서버가 새 길(Points·Start)을 줌
+	local function repath()
+		local pts = HubAiPath.decode(cfg:GetAttribute("Points") :: string? or "")
+		if #pts >= 3 then
+			s.path = HubAiPath.new(pts)
+		end
+		s.start = cfg:GetAttribute("Start") :: number? or s.start
+		s.blendUntil = os.clock() + 2.5
+	end
+	cfg:GetAttributeChangedSignal("Points"):Connect(repath)
+	cfg:GetAttributeChangedSignal("Start"):Connect(repath)
+	cfg:GetAttributeChangedSignal("Chase"):Connect(function()
+		if cfg:GetAttribute("Chase") ~= true then
+			s.blendUntil = os.clock() + 2.5
+		end
+	end)
 	local id = cfg:GetAttribute("Id") :: number?
 	if id then
 		byId[id] = s
@@ -172,19 +208,26 @@ local function hide(cfg: Instance)
 	s.model:Destroy()
 end
 
+-- world1-20: 킬캠이 넓은 월드 NPC 를 비출 때 (내 화면의 AI 비행기 모델)
+function HubAiController:GetModel(id: number): Model?
+	local s = byId[id]
+	return if s then s.model else nil
+end
+
 function HubAiController:Init(controllers)
 	CombatController = controllers.CombatController
 end
 
 function HubAiController:Start()
-	if getPlaceKind() ~= "hub" then
+	local kind = getPlaceKind()
+	if kind ~= "hub" and kind ~= "island" then
 		return
 	end
 	planesFolder = Instance.new("Folder")
 	planesFolder.Name = "HubAiPlanes"
 	planesFolder.Parent = workspace
 
-	local folder = workspace:WaitForChild("HubAi", 120)
+	local folder = workspace:WaitForChild(if kind == "hub" then "HubAi" else "WorldAi", 120)
 	if not folder then
 		return
 	end
@@ -218,11 +261,35 @@ function HubAiController:Start()
 			offset += (target - offset) * math.min(1, dt * 0.5)
 		end
 		local now = os.clock() + offset
+		local clock = os.clock()
 		for _, s in shown do
+			if s.config:GetAttribute("Chase") == true then
+				-- world1-15: 쫓아 싸우는 중 → 서버가 옮기는 맞는 자리를 부드럽게 따라감
+				local core = s.core
+				if not core or not core.Parent then
+					local hit = workspace:FindFirstChild("WorldAiTargets")
+					local m = hit and hit:FindFirstChild(`AiHit{s.config:GetAttribute("Id")}`)
+					core = m and m:FindFirstChild("Core") :: BasePart?
+					s.core = core
+				end
+				if core then
+					local a = math.min(1, dt * 8)
+					local cur = s.root.CFrame
+					local pos = cur.Position:Lerp(core.Position, a)
+					local turn = cur.Rotation:Lerp(core.CFrame.Rotation, math.min(1, dt * 5))
+					place(s, CFrame.new(pos) * turn)
+				end
+				continue
+			end
 			-- 자리는 길 그대로, 방향(기울기)만 살짝 부드럽게 따라감 (작은 떨림 없애기)
 			local goal = HubAiPath.cframeAt(s.path, s.start, s.speed, now)
+			local pos = goal.Position
+			if clock < s.blendUntil then
+				-- 쫓기 끝: 지금 자리에서 길 자리로 섞어 감 (순간이동 없이)
+				pos = s.root.Position:Lerp(goal.Position, math.min(1, dt * 3))
+			end
 			local turn = s.root.CFrame.Rotation:Lerp(goal.Rotation, math.min(1, dt * 6))
-			place(s, CFrame.new(goal.Position) * turn)
+			place(s, CFrame.new(pos) * turn)
 		end
 	end)
 	print("[HubAi] AI 비행사 그리기 준비")

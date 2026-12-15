@@ -28,6 +28,8 @@ export type Renderer = typeof(setmetatable(
 		ncy: number,
 		ncz: number,
 		conn: RBXScriptConnection?,
+		dead: boolean, -- 치운 렌더러 (뒤에서 그리던 일을 멈춤)
+		built: boolean, -- 처음 전부 그리기를 마침
 	},
 	IslandRenderer
 ))
@@ -57,6 +59,8 @@ function IslandRenderer.new(grid: any, parent: Instance?): Renderer
 		ncy = math.ceil(grid.H / CH),
 		ncz = math.ceil(grid.D / CH),
 		conn = nil,
+		dead = false,
+		built = false,
 	}, IslandRenderer)
 end
 
@@ -180,6 +184,9 @@ function IslandRenderer.buildAll(self: Renderer)
 	for cy = self.ncy - 1, 0, -1 do -- 위쪽(땅 표면)부터
 		for cz = 0, self.ncz - 1 do
 			for cx = 0, self.ncx - 1 do
+				if self.dead then
+					return
+				end
 				self:buildChunk(cx, cy, cz)
 				n += 1
 				if n % 4 == 0 then
@@ -187,6 +194,13 @@ function IslandRenderer.buildAll(self: Renderer)
 				end
 			end
 		end
+	end
+	if self.dead then
+		return
+	end
+	self.built = true
+	if self.conn then
+		self.conn:Disconnect()
 	end
 	self.conn = RunService.Heartbeat:Connect(function()
 		local done = 0
@@ -203,6 +217,25 @@ function IslandRenderer.buildAll(self: Renderer)
 			end
 		end
 	end)
+end
+
+-- 다 치우기 (뒤에서 그리던 것도 멈춤)
+function IslandRenderer.destroy(self: Renderer)
+	self.dead = true
+	if self.conn then
+		self.conn:Disconnect()
+		self.conn = nil
+	end
+	self.folder:Destroy()
+end
+
+-- 그린 청크 수
+function IslandRenderer.chunkCount(self: Renderer): number
+	local n = 0
+	for _ in self.chunks do
+		n += 1
+	end
+	return n
 end
 
 -- 쉬지 않고 한 번에 모두 그리기 (작은 미리보기용. 블록이 사라져도 다시 그리지 않음)

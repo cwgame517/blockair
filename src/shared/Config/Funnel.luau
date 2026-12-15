@@ -15,18 +15,25 @@ return {
 		[7] = "첫 섬 도착",
 		[8] = "첫 블록 캐기",
 		[9] = "격납고 맡기기",
-		[10] = "첫 협동 섬",
-		[11] = "협동 1판 끝",
+		-- refit1 (2026-12-13): 격납고 강화 단계를 넣음 (그 뒤 번호가 하나씩 밀림). 대시보드는 게시한 날부터 보기
+		[10] = "비행기 강화",
+		[11] = "첫 협동 섬",
+		[12] = "협동 1판 끝",
 	},
 	ARRIVE_BEGINNER = 7,
 	FIRST_BLOCK = 8,
-	ARRIVE_COOP = 10,
-	COOP_END = 11,
+	DEPOSIT = 9,
+	REFIT = 10,
+	ARRIVE_COOP = 11,
+	COOP_END = 12,
 	-- 다시 온 날: 커스텀 이벤트 "Return" (값 = 첫 접속 뒤 며칠째, 필드1 = 그때까지 간 퍼널 단계)
 	RETURN_EVENT = "Return",
 	RETURN_MAX_DAY = 30, -- 이 날 수까지만 보낸다
 	-- 원정 1판 끝: 커스텀 이벤트 "RunEnd" (값 = 분, 필드1 = 모드, 필드2 = 테마, 필드3 = 레벨 구간)
 	RUN_EVENT = "RunEnd",
+	-- world1-16: 원정 섬 들어올 때마다 "IslandVisit" (필드1 모드·필드2 world/single·필드3 레벨 구간), 나갈 때 "IslandStay" (값 = 분)
+	VISIT_EVENT = "IslandVisit",
+	STAY_EVENT = "IslandStay",
 	-- 결제: 반복 퍼널 "Purchase" (1 결제창 봄 → 2 구매)
 	PURCHASE_FUNNEL = "Purchase",
 }

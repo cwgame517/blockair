@@ -35,6 +35,7 @@ local MatchService = {}
 local TravelService: any
 local DataService: any
 local RoomService: any
+local WorldEntryService: any
 local OnboardService: any
 local last: { [Player]: number } = {}
 local queue: { Player } = {}
@@ -483,8 +484,14 @@ local function onSortie(player: Player, mode: any, theme: any)
 		if onboarding or Bg.needs(data.level, data.beginner) then
 			sendBeginner(player)
 		else
+			-- world1: 넓은 원정 월드는 열린 테마만 (하나뿐이면 늘 그 테마)
+			if Config.World.ENABLED and not table.find(Config.World.OPEN_THEMES, theme) then
+				theme = Config.World.OPEN_THEMES[1]
+			end
 			local t = checkTheme(player, data, theme)
-			if t then
+			if t and WorldEntryService and WorldEntryService:Active() then
+				WorldEntryService:Join(player, t) -- 늘 열린 월드로 바로 (다 찼으면 대기표)
+			elseif t then
 				rememberStudioMode({ player }, "coop")
 				-- donate1-18: 새 협동 섬은 방 목록에 올려 다른 사람도 들어올 수 있게. 안 되면 예전처럼 혼자 섬
 				if not (RoomService and RoomService:Create(player, t)) then
@@ -513,12 +520,46 @@ function MatchService:Init(services)
 	TravelService = services.TravelService
 	DataService = services.DataService
 	RoomService = services.RoomService
+	WorldEntryService = services.WorldEntryService
 	OnboardService = services.OnboardService
 end
 
 function MatchService:Start()
 	Net.event("Sortie").OnServerEvent:Connect(onSortie)
 	Net.event("BeginnerReply").OnServerEvent:Connect(onBeginnerReply)
+	-- refit1: 첫 섬에서 「🌍 넓은 하늘 월드로 출발!」을 누르고 온 사람은 허브에 내리자마자 월드로 (한 번만)
+	DataService.ProfileLoaded:Connect(function(player: Player, data: any)
+		-- refit2: 첫 섬을 끝내고 「🏠 허브로!」 누르고 온 사람 → 「내 비행기」 꾸미기 안내 (한 번만)
+		if data.hubIntro == true then
+			data.hubIntro = nil
+			task.delay(2, function()
+				if player.Parent then
+					Net.event("HubIntro"):FireClient(player)
+				end
+			end)
+		end
+		-- world1-23: 첫 섬 → 월드로 곧장 간 사람이 월드에서 처음 허브로 돌아옴 → 꾸미기 안내
+		if data.hubIntroLater == true and data.nextWorld ~= true then
+			data.hubIntroLater = nil
+			task.delay(2, function()
+				if player.Parent then
+					Net.event("HubIntro"):FireClient(player)
+				end
+			end)
+		end
+		if data.nextWorld ~= true then
+			return
+		end
+		data.nextWorld = nil
+		task.delay(3, function()
+			if not player.Parent then
+				return
+			end
+			notify(player, "🌍 넓은 하늘 월드로 출발!")
+			last[player] = nil
+			onSortie(player, "coop", nil)
+		end)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		last[player] = nil
 		leaveQueue(player)

@@ -13,8 +13,8 @@ return {
 		grass = { color = rgb(44, 190, 36), material = M.Grass },
 		dirt = { color = rgb(160, 86, 30), material = M.Ground },
 		sand = { color = rgb(255, 212, 90), material = M.Sand },
-		stone = { color = rgb(118, 126, 150), material = M.Slate },
-		stone1 = { color = rgb(56, 74, 150), material = M.Rock }, -- 중간층: 진한 파랑 돌 (층 줄무늬가 잘 보이게)
+		stone = { color = rgb(150, 148, 144), material = M.Slate }, -- world1-5: 푸른 기를 빼서 회색
+		stone1 = { color = rgb(92, 94, 104), material = M.Rock }, -- 중간층: 진한 회색 돌 (world1-5: 파랑이 섬 옆면에 너무 많아 회색으로)
 		brick = { color = rgb(200, 60, 40), material = M.Brick },
 		concrete = { color = rgb(170, 175, 190), material = M.Concrete },
 		asphalt = { color = rgb(52, 54, 64), material = M.Asphalt },

@@ -28,11 +28,12 @@ local CargoService: any
 local ProgressService: any
 local LeaderboardService: any
 local FunnelService: any
+local ZoneService: any
 local lastHome: { [Player]: number } = {}
 local warnedAt: { [Player]: number } = {}
 
 type Run = {
-	mined: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
+	mined: number, looted: number, lost: number, deposited: number, coins: number, xp: number, levelFrom: number,
 	kills: number, startedAt: number, awarded: boolean, recorded: boolean,
 	rankKills: number, -- hall1: 주간 격추 랭킹에 올릴 유저 격추 수 (같은 상대 3번째부터는 빼고)
 	hitMob: boolean, -- 몹을 한 번이라도 때렸나 (함께 뛰는 사람 판정)
@@ -44,7 +45,7 @@ local runs: { [Player]: Run } = {}
 
 local function newRun(level: number): Run
 	return {
-		mined = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0, rankKills = 0,
+		mined = 0, looted = 0, lost = 0, deposited = 0, coins = 0, xp = 0, levelFrom = level, kills = 0, rankKills = 0,
 		startedAt = os.clock(), awarded = false, recorded = false, hitMob = false, party = 0, rare = 0,
 	}
 end
@@ -53,7 +54,7 @@ end
 function ExpeditionService:AddStat(player: Player, key: string, n: number)
 	local run = runs[player] :: any
 	if run and n ~= 0 then
-		run[key] += n
+		run[key] = (run[key] or 0) + n
 		ExpeditionService.StatAdded:Fire(player, key, n)
 	end
 end
@@ -185,6 +186,9 @@ local function onCharacter(player: Player, char: Model)
 	DataService:Wait(player)
 	task.wait(ARRIVE_DELAY)
 	if player.Character == char and not PlaneService:Get(player) then
+		if ZoneService then
+			ZoneService:PlaceAtStart(player) -- 넓은 월드: 레벨 맞는 섬 앞 격납고에서 출발 (world1-12)
+		end
 		PlaneService:Spawn(player)
 	end
 end
@@ -197,6 +201,7 @@ function ExpeditionService:Init(services)
 	ProgressService = services.ProgressService
 	LeaderboardService = services.LeaderboardService
 	FunnelService = services.FunnelService
+	ZoneService = services.ZoneService
 end
 
 function ExpeditionService:Start()
@@ -212,6 +217,38 @@ function ExpeditionService:Start()
 	for _, p in Players:GetPlayers() do
 		hook(p)
 	end
+	-- world1-18: 협동·첫 섬에서 비행기 없이 서 있으면 (조종석에서 빠짐 등) 4초 뒤 다시 태움.
+	-- 첫 섬 안내 중엔 「비행기 타기」 버튼도 숨어 있어 그대로 멈춰 있었음. 서바이벌은 자기 규칙대로라 건드리지 않음
+	local noPlaneSince: { [Player]: number } = {}
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local now = os.clock()
+			for _, p in Players:GetPlayers() do
+				local char = p.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local alive = hum ~= nil and hum.Health > 0 and char:FindFirstChild("HumanoidRootPart") ~= nil
+				if not alive or isSurvival() or PlaneService:Get(p) or not DataService:Get(p)
+					or (TravelService and TravelService.IsTraveling and TravelService:IsTraveling(p)) then
+					noPlaneSince[p] = nil
+					continue
+				end
+				noPlaneSince[p] = noPlaneSince[p] or now
+				if now - noPlaneSince[p] >= 4 then
+					noPlaneSince[p] = nil
+					local ok, err = pcall(function()
+						PlaneService:Spawn(p)
+					end)
+					if not ok then
+						warn(`[Expedition] 비행기 다시 태우기 실패: {err}`)
+					end
+				end
+			end
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(p)
+		noPlaneSince[p] = nil
+	end)
 	Net.event("GoHome").OnServerEvent:Connect(function(player: Player)
 		local now = os.clock()
 		-- 맡기지 않은 화물이 있으면 한 번 경고하고, 한 번 더 누르면 출발 (화물은 사라짐)

@@ -15,10 +15,17 @@ local EVENTS = {
 	"Travel", -- 서버 → 클라: 맵 이동 로딩 화면 (true, "island"|"hub"|"preview") 켜기 | (false) 이동 실패로 걷기 (hub1-9)
 	"Sortie", -- 클라 → 서버 (허브): 출격 (모드 "coop" | "survival"). 서바이벌은 4명이 모일 때까지 대기 (다시 누르면 취소)
 	"GoHome", -- 클라 → 서버 (섬): 허브로 돌아가기
+	"GoWorld", -- 클라 → 서버 (첫 섬, refit1): 첫 섬 끝 「허브로!」 (refit2: 허브에 가서 꾸미기 안내)
+	"HubIntro", -- 서버 → 주인 (허브, refit2): 첫 섬을 끝내고 막 온 사람 → 「내 비행기」 꾸미기 안내 카드
+	"Refit", -- 서버 → 주인 (섬, refit1): ("offer", 제안 | nil) 격납고 강화 창 · ("done", 결과) 블록이 날아 들어가는 연출 · ("goal", 할 일) · ("world") 새 섬 열림 · ("weaponDone", 결과) · ("weaponNeed", {name,need}|nil) | 클라 → 서버: ("apply") 강화! · ("applyWeapon") 무기 강화
 	"BombDrop", -- 클라 → 서버 (섬): 채굴 폭탄 떨어뜨리기
 	"BombDropped", -- 서버 → 모두: 누가 폭탄을 떨어뜨림 (주인 UserId, 시작 위치, 속도)
 	"BombExploded", -- 서버 → 모두: 폭탄이 터짐 (위치, 반지름 스터드)
 	"BlocksChanged", -- 서버 → 모두: 사라진 칸 번호 목록, 금 간 칸 번호·단계 목록
+	"IslandRegen", -- 서버 → 모두 (world1): ("warn", 섬 번호, 초) 다시 채우기 예고 / ("done", 섬 번호) 다시 채움
+	"WorldQueue", -- 서버 → 클라 (허브, world1): ("wait", 내 앞 순서, 정원) 대기표 | ("go") 출발 | ("off") 대기 끝 · 클라 → 서버: ("cancel")
+	"Pile", -- 서버 → 모두 (world1 블록 줍기): ("add", id, 위치, 블록 번호들, 개수, 주인 UserId, 우선권 초, 수명 초) | ("count", id, 개수, 블록 번호들) | ("remove", id)
+	"WorldRebuilt", -- 서버 → 모두 (world1, Studio): 섬 배치가 바뀜 → 섬 정보를 다시 받아 그림
 	"BlockLoot", -- 서버 → 캔 사람: 내가 얻은 블록 { {idx, id, ok} } (ok=false 면 화물칸이 가득 차 사라짐)
 	"NewBlock", -- 서버 → 캔 사람 (섬): 처음 얻은 블록 (블록 id, 이름) → 잠깐 NEW 알림 (fix3)
 	"CargoChanged", -- 서버 → 클라: 화물칸 { count, cap }
@@ -51,6 +58,7 @@ local EVENTS = {
 	"BeginnerReply", -- 클라 → 서버 (허브): 첫 섬 초대 대답 (초대한 UserId, 같이 가기 true/false)
 	"JoinRoom", -- 클라 → 서버 (허브, donate1-18): 목록의 협동 섬에 들어가기 (방 id)
 	"AiShot", -- 서버 → 모두 (허브, hublife1): AI 비행사가 훈련장 드론을 쏨 (비행사 id, 맞은 위치, 무기)
+	"KilledByNpc", -- 서버 → 한 사람 (world1-20): NPC 에게 격추됨 → 킬캠 (첫 섬 NPC 모델 또는 nil, 월드 AI id, 이름, 아이콘, 격추 위치)
 	"Training", -- 서버 → 클라 (허브, hublife1): 훈련장 드론 격추 ("kill", 드론 이름, XP) | ("cap", 1시간 상한)
 	"Settings", -- 클라 → 서버 (sound1): 설정 저장 (key "lang"|"music"|"sfx", 값) | 서버 → 클라: Studio /lang·/sound 명령 (key, 값)
 }
@@ -60,6 +68,7 @@ local FUNCTIONS = {
 	"PaintReview", -- 클라 → 서버 (paint1): ("submit") 승인 요청 | 게임 주인 허브: ("list") | ("approve" | "reject", 요청 id) → { ok, msg, list }
 	"GetProfile", -- 클라 → 서버: 내 데이터 요약 다시 받기
 	"GetIslandInfo", -- 클라 → 서버 (섬): 섬 지름·씨앗·지문, 지금까지 사라진 칸·금 간 칸
+	"GetPiles", -- 클라 → 서버 (섬, world1): 지금 있는 블록 더미 목록 { { id, 위치, 블록 번호들, 개수, 주인, 우선권 초, 수명 초 } }
 	"GetIslandData", -- 클라 → 서버 (섬): 섬 블록 배열 통째로 (클라가 만든 섬이 서버와 다를 때만)
 	"GetHangar", -- 클라 → 서버 (허브): 창고 블록·강화 단계·코인·레벨
 	"SellBlocks", -- 클라 → 서버 (허브): 블록 팔기 (블록 번호, 없으면 전부) → 결과

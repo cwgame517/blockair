@@ -4,6 +4,7 @@
 --   목표에 닿으면: 축하 → 목표의 MIN_SHARE(3%) 이상 부순 사람 모두 REWARD_COINS 코인
 --   → 섬 수호자가 바로 나옴 (이미 잡았으면 건너뜀) → 보스를 잡으면 END_DELAY 초 뒤 모두 허브로.
 --   서바이벌·첫 섬(Mode 가 coop 이 아닐 때)에는 없다.
+--   넓은 원정 월드(world1)는 허브로 보내지 않고, 보스를 잡으면 잠깐 쉰 뒤 새 목표 (phase "rest" → "run").
 -- 점수판은 Mission 신호로 PUSH 초마다 보낸다: ("state", { total, target, mine, need, phase, endsIn })
 --   축하는 ("done", 받은 코인(0 이면 기준 미달), 기준)
 local Players = game:GetService("Players")
@@ -21,6 +22,9 @@ local DataService: any
 local ProgressService: any
 local ExpeditionService: any
 local MobService: any
+local IslandService: any
+local roundTarget = 0 -- 넓은 월드: 이번 판 목표 (판이 시작될 때 정함, 사람이 늘면 같이 늘어남)
+local round = 1
 
 local mined: { [number]: number } = {} -- [UserId] = 부순 블록 수 (나갔다 들어와도 이어서)
 local seen: { [number]: boolean } = {} -- 이 섬에 온 사람
@@ -37,9 +41,47 @@ local function isCoop(): boolean
 	return ReplicatedStorage:GetAttribute("Mode") == "coop"
 end
 
+local function isWorld(): boolean
+	return IslandService ~= nil and IslandService:IsWorld()
+end
+
+-- 넓은 월드: 지금 있는 사람 기준 목표 (가장 낮은 레벨의 1인 몫 × 사람 수)
+local function liveTarget(): number
+	local low: number? = nil
+	local n = 0
+	for _, p in Players:GetPlayers() do
+		local d = DataService:Get(p)
+		local lv = tonumber(d and d.level) or 1
+		low = math.min(low or lv, lv)
+		n += 1
+	end
+	local perPlayer = M.PER_PLAYER + M.PER_LEVEL * math.max((low or 1) - 1, 0)
+	return perPlayer * math.max(n, 1)
+end
+
 function MissionService:Target(): number
+	if targetOverride then
+		return targetOverride
+	end
+	if isWorld() then
+		roundTarget = math.max(roundTarget, liveTarget())
+		return roundTarget
+	end
 	local perPlayer = M.PER_PLAYER + M.PER_LEVEL * math.max((minLevel or 1) - 1, 0)
-	return targetOverride or (perPlayer * math.max(peak, 1))
+	return perPlayer * math.max(peak, 1)
+end
+
+-- 넓은 월드: 새 판 (부순 수·목표를 처음부터)
+local function newRound()
+	round += 1
+	phase = "run"
+	total = 0
+	table.clear(mined)
+	roundTarget = 0
+	roundTarget = liveTarget()
+	dirty = true
+	Net.event("Notify"):FireAllClients(`새 공동 목표! 다 같이 블록 {roundTarget}개를 캐요`)
+	print(`[Mission] {round}번째 공동 목표 {roundTarget}`)
 end
 
 -- 방 목록용 (donate1-18): 지금 단계와 진행도
@@ -62,7 +104,20 @@ local function sendHomeAll()
 end
 
 local function startEnding()
-	if phase == "ending" or phase == "over" then
+	if phase == "ending" or phase == "over" or phase == "rest" then
+		return
+	end
+	if isWorld() then
+		-- 넓은 월드는 늘 열려 있다: 허브로 보내지 않고 잠깐 쉰 뒤 새 목표
+		phase = "rest"
+		endAt = os.clock() + M.ROUND_REST
+		dirty = true
+		Net.event("Notify"):FireAllClients(`임무 완료! {M.ROUND_REST}초 뒤 새 공동 목표가 시작돼요`)
+		task.delay(M.ROUND_REST, function()
+			if phase == "rest" then
+				newRound()
+			end
+		end)
 		return
 	end
 	phase = "ending"
@@ -139,7 +194,7 @@ local function push()
 		target = MissionService:Target(),
 		need = need(),
 		phase = phase,
-		endsIn = if phase == "ending" then endAt - os.clock() else nil,
+		endsIn = if phase == "ending" or phase == "rest" then endAt - os.clock() else nil,
 	}
 	local ev = Net.event("Mission")
 	for _, p in Players:GetPlayers() do
@@ -154,6 +209,7 @@ function MissionService:Init(services)
 	ProgressService = services.ProgressService
 	ExpeditionService = services.ExpeditionService
 	MobService = services.MobService
+	IslandService = services.IslandService
 end
 
 function MissionService:Start()
@@ -182,7 +238,7 @@ function MissionService:Start()
 			return
 		end
 		acc = 0
-		if (dirty or phase == "ending") and isCoop() then
+		if (dirty or phase == "ending" or phase == "rest") and isCoop() then
 			dirty = false
 			push()
 		end

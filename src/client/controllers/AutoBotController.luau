@@ -135,15 +135,19 @@ local function islandTop(): number?
 		return nil
 	end
 	local best = -math.huge
-	for x = 0, g.W - 1, 2 do
-		for z = 0, g.D - 1, 2 do
-			for y = g.H - 1, 0, -1 do
-				if g:get(x, y, z) ~= 0 then
-					local top = g.corner.Y + (y + 1) * g.BS
-					if top > best then
-						best = top
+	-- 섬마다 따로 본다 (넓은 월드 world1: 섬 사이 빈 하늘은 건너뜀)
+	for _, isl in g.islands do
+		local sg = isl.grid
+		for x = 0, sg.W - 1, 2 do
+			for z = 0, sg.D - 1, 2 do
+				for y = sg.H - 1, 0, -1 do
+					if sg:get(x, y, z) ~= 0 then
+						local top = g.corner.Y + (y + 1) * g.BS
+						if top > best then
+							best = top
+						end
+						break
 					end
-					break
 				end
 			end
 		end

@@ -45,6 +45,13 @@ local session: Session? = nil
 local selfHideReset: (() -> ())? = nil -- 내 비행기 숨기기를 되돌림 (내릴 때)
 local requestPending = false
 
+local holdDock = false
+
+-- refit1: 격납고 강화 창이 떠 있는 동안 격납고에 멈춘 채로 붙잡아 둔다
+function FlightController:SetHold(on: boolean)
+	holdDock = on
+end
+
 function FlightController:IsFlying(): boolean
 	return session ~= nil
 end
@@ -159,6 +166,29 @@ local function avoid(s: Session, velocity: Vector3, dt: number): Vector3
 	return velocity
 end
 
+-- 땅에 박힘 보정 (world1): 내려가는 중 땅이 곧 앞이면 기수(조준)를 저절로 든다
+local function noseUp(s: Session, dt: number)
+	if not Flight.ASSIST or s.state.hover then
+		return
+	end
+	local v = s.lastVel
+	local speed = v.Magnitude
+	if speed < 15 or v.Y > -speed * 0.05 then
+		return -- 거의 수평이거나 올라가는 중
+	end
+	local look = math.max(speed * Flight.ASSIST_LOOKAHEAD, Flight.ASSIST_MIN_DIST) + s.nose
+	local hit = workspace:Spherecast(s.root.Position, Flight.PROBE_RADIUS, v.Unit * look, s.params)
+	if not hit or hit.Normal.Y < Flight.ASSIST_GROUND_NY then
+		return
+	end
+	local urgency = math.clamp(1 - hit.Distance / look, 0, 1)
+	local floorPitch = math.rad(-Flight.ASSIST_MAX_DIVE) * (1 - urgency) + math.rad(Flight.ASSIST_LIFT) * urgency
+	local st = s.state
+	if st.aimPitch < floorPitch then
+		st.aimPitch += (floorPitch - st.aimPitch) * math.min(1, dt * Flight.ASSIST_RATE * (0.5 + urgency))
+	end
+end
+
 -- 격납고 빛나는 구역(원기둥) 안인가. 서버 HangarService.inZone 과 같은 기준
 local function inHangarZone(pos: Vector3): boolean
 	local hangars = workspace:FindFirstChild("Hangars")
@@ -194,6 +224,11 @@ local function stop()
 	InputController:SetFlying(false)
 	CameraController:Release()
 	FlightHUD.Hide()
+	-- world1-18: 타는 동안 막았던 점프를 되돌림
+	local hum = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+	end
 	FlightController.FlyingChanged:Fire(false)
 end
 
@@ -249,7 +284,8 @@ local function start(plane: Model)
 		-- 오토 봇이 켜져 있으면 사람 입력 대신 봇의 명령 (테스트용)
 		local cmd = (AutoBotController and AutoBotController:GetCommand(dt, state, root)) or InputController:GetCommand(dt, state.hover, FlightModel.turnMul(state, stats))
 		-- onboard1: 첫 비행 안내 중에는 속도 막대가 숨겨져 있고 아주 느린 속도로 고정 (PC Shift/Ctrl 도)
-		if not Reveal.Shows("throttle") then
+		local forcedThrottle = not Reveal.Shows("throttle")
+		if forcedThrottle then
 			cmd.throttleSet = Onboard.THROTTLE
 			cmd.throttleAxis = 0
 		end
@@ -275,8 +311,10 @@ local function start(plane: Model)
 				dockNeutral = true
 			end
 			-- 속도 막대: 멈출 때 0 으로 내려 두었으니, 다시 올리면 출발
-			local slider = cmd.throttleSet ~= nil and cmd.throttleSet > Flight.HOVER_ZONE
-			local go = (pressed and dockNeutral) or slider
+			-- refit1: 첫 비행 안내 중엔 속도가 고정값(0.29)이라 막대로 친 출발로 보면 격납고에서 저절로 떠나 버렸음 → 키·스틱만
+			local slider = not forcedThrottle and cmd.throttleSet ~= nil and cmd.throttleSet > Flight.HOVER_ZONE
+			-- refit1: 강화 창·연출이 떠 있는 동안은 출발하지 않음 (창의 ✕ 를 누르면 다시 출발 가능)
+			local go = ((pressed and dockNeutral) or slider) and not holdDock
 			if go and os.clock() - dockTime >= Flight.DOCK_MIN_TIME then
 				docked = false
 			else
@@ -330,6 +368,7 @@ local function start(plane: Model)
 			end
 			velocity = Vector3.new(flatV.X, vy, flatV.Z)
 		else
+			noseUp(s, dt)
 			orientation, velocity = FlightModel.step(state, cmd, stats, dt)
 		end
 		-- 끼임 감시: 지난 프레임에 빠르게 가라고 했는데 실제로는 거의 안 움직였으면 시간을 센다
@@ -362,6 +401,13 @@ local function start(plane: Model)
 		lastVel = Vector3.zero,
 	}
 	session = s
+	-- world1-18: 타는 동안 점프 막기 (모바일 점프 버튼·스페이스로 조종석에서 튕겨 나가지 않게)
+	do
+		local hum = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		end
+	end
 
 	InputController:SetFlying(true, state.throttle)
 	FlightHUD.SetHint(InputController:GetHint())
@@ -537,6 +583,33 @@ function FlightController:Start()
 	if player.Character then
 		task.spawn(hookCharacter, player.Character)
 	end
+	-- world1-18: 비행기에 앉았는데 조종 화면이 안 켜지는 일이 가끔 있었음 (사용자: 첫 섬 도착 5번 중 1번).
+	-- 앉음 신호(Seated)를 놓치거나, 비행기 부품이 늦게 와서 start 가 그냥 끝난 경우 → 1초마다 확인해 다시 켬
+	task.spawn(function()
+		local missed = 0 -- 앉았는데 화면 없음이 몇 번째 이어졌나 (start 가 기다리는 중일 수 있어 2번 이어져야)
+		local nextTry = 0
+		while true do
+			task.wait(1)
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not hum then
+				continue
+			end
+			local plane = isMyPlaneSeat(hum.SeatPart)
+			local needs = plane ~= nil and (session == nil or session.plane ~= plane)
+			missed = if needs then missed + 1 else 0
+			if plane and needs and missed >= 2 and os.clock() >= nextTry then
+				nextTry = os.clock() + 6 -- start 는 부품을 최대 5초 기다림
+				warn("[Flight] 조종 화면이 안 켜져 있어 다시 켬")
+				local ok, err = pcall(start, plane)
+				if not ok then
+					warn(`[Flight] 조종 화면 켜기 실패: {err}`)
+				end
+			elseif not plane and session ~= nil and (session.plane.Parent == nil) then
+				stop()
+			end
+		end
+	end)
 end
 
 return FlightController

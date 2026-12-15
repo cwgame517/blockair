@@ -40,6 +40,7 @@ local weaponPanel: Frame
 local weaponLabel: TextLabel
 local weaponBar: { set: (number) -> (), fill: Frame }
 local modeLabels: { [string]: { TextLabel } } = {} -- 모드 버튼 [제목, 설명] (첫 섬이면 협동 버튼 글을 바꿈, fix10)
+local modeActions: { [string]: () -> () } = {} -- refit1: 모드 버튼을 누른 것과 같은 일 (서바이벌 전엔 출격 = 바로 협동)
 
 local function button(parent: Instance, text: string, color: Color3, order: number): TextButton
 	local b = Instance.new("TextButton")
@@ -148,6 +149,11 @@ function HubHUD.Mount(playerGui: Instance)
 		if IslandPicker.IsOpen() or RoomList.IsOpen() then
 			IslandPicker.Close()
 			RoomList.Close()
+			return
+		end
+		-- refit1: 서바이벌이 아직 안 열렸으면(레벨 5 전) 고를 게 없으니 바로 협동(첫 섬·넓은 월드)으로
+		if not Config.Unlocks.has(myLevel, "SURVIVAL") and modeActions.coop then
+			modeActions.coop()
 			return
 		end
 		modePanel.Visible = not modePanel.Visible
@@ -267,10 +273,26 @@ function HubHUD.Mount(playerGui: Instance)
 		st.TextWrapped = true
 		st.TextColor3 = Color3.fromRGB(235, 240, 250)
 		modeLabels[mode] = { t, st }
-		b.Activated:Connect(function()
+		local function go()
 			modePanel.Visible = false
 			-- 협동 (레벨 3부터): 섬 그림 카드로 갈 섬을 고른다. 첫 섬(레벨 2 이하)은 바로 출발
 			-- donate1-18: 먼저 열린 협동 섬 목록 → 「새 섬 만들기」면 섬 고르기 카드
+			-- world1: 넓은 원정 월드는 방 목록 없이 늘 열린 월드로 바로 (열린 테마가 여럿이면 그중 고르기)
+			if mode == "coop" and Config.World.ENABLED and not Config.Beginner.needs(myLevel, myBeginner) then
+				local open = Config.World.OPEN_THEMES
+				if #open <= 1 then
+					if sortieCallback then
+						sortieCallback("coop", open[1])
+					end
+				else
+					IslandPicker.Open(myLevel, function(theme: string)
+						if sortieCallback then
+							sortieCallback("coop", theme)
+						end
+					end, open)
+				end
+				return
+			end
 			if mode == "coop" and not Config.Beginner.needs(myLevel, myBeginner) then
 				RoomList.Open(myLevel, function()
 					IslandPicker.Open(myLevel, function(theme: string)
@@ -293,9 +315,17 @@ function HubHUD.Mount(playerGui: Instance)
 			if sortieCallback then
 				sortieCallback(mode)
 			end
-		end)
+		end
+		modeActions[mode] = go
+		b.Activated:Connect(go)
 	end
-	modeButton("협동", "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기", Color3.fromRGB(70, 150, 230), 14, "coop")
+	modeButton(
+		"협동",
+		if Config.World.ENABLED then "늘 열린 넓은 하늘 섬 월드로 바로 출발\n몹을 함께 물리치고 블록 캐기" else "다른 사람 섬에 들어가거나 새 섬 만들기\n몹을 함께 물리치고 블록 캐기",
+		Color3.fromRGB(70, 150, 230),
+		14,
+		"coop"
+	)
 	modeButton("서바이벌", "방을 고르거나 새로 만들기 · 10분 개인전\n격추 1위 경쟁 · 격추되면 화물 절반", Color3.fromRGB(220, 80, 70), 226, "survival")
 
 	gui.Parent = playerGui
@@ -396,7 +426,19 @@ end
 
 function HubHUD.SetEditing(on: boolean)
 	editing = on
+	if on and wanted == "editor" then
+		HubHUD.Highlight(nil) -- refit2: 꾸미기 안내로 반짝이던 「내 비행기」를 열었으면 그만
+	end
 	refreshButtons()
+end
+
+-- refit2: 허브 도착 안내 카드의 「꾸미러 가기!」 (날고 있으면 버튼만 반짝임)
+function HubHUD.OpenEditor(): boolean
+	if flying or editing or not editorCallback then
+		return false
+	end
+	editorCallback()
+	return true
 end
 
 function HubHUD.Show()

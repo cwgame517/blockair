@@ -68,6 +68,10 @@ local function randomAir(): Vector3
 	local a = rng:NextNumber() * math.pi * 2
 	local d = math.sqrt(rng:NextNumber()) * roamRadius()
 	local x, z = math.cos(a) * d, math.sin(a) * d
+	if IslandService:IsWorld() then
+		local p = IslandService:RandomPoint(1.2) -- 넓은 월드: 무작위 섬 위 (world1)
+		x, z = p.X, p.Z
+	end
 	local ground = IslandService:SurfaceY(x, z) or 0
 	return Vector3.new(x, ground + rng:NextNumber(BOT.height[1], BOT.height[2]), z)
 end

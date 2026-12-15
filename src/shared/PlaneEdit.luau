@@ -604,6 +604,60 @@ function PlaneEdit.setShape(design: any, key: string, shape: string): boolean
 	return true
 end
 
+-- 격납고 강화 (refit1): 창고에 지금 칸보다 좋은 블록이 있으면 바꿔 넣는다. 중요한 칸(가운데)부터.
+--   · 기본 블록 칸은 같은 급(품질이 같거나 높음)이라도 내 블록으로 채운다 (캔 블록이 비행기에 들어간 게 보이게)
+--   · 이미 블록이 든 칸은 더 좋은 블록일 때만 바꾸고, 빼낸 블록은 창고로 돌아간다
+--   · level: 블록 해금 레벨 검사. cap: 레벨 한도(빈 칸이 될 칸에는 안 넣음)
+-- 돌려줌: 바뀐 칸 목록 { key, from(0 = 기본 블록), to, count }
+function PlaneEdit.upgrade(design: any, inv: any, level: number, cap: number?): { { key: string, from: number, to: number, count: number } }
+	local changes = {}
+	local void: { [string]: boolean } = {}
+	if cap then
+		local probe = table.clone(design)
+		probe.blockCap = cap
+		void = PlaneBuilder.voidKeys(probe)
+	end
+	local defaultQ = PlaneEdit.quality(Blocks.byKey[Config.Flight.DEFAULT_BLOCK].id)
+	-- 후보: 창고 블록 중 쓸 수 있는 것 (좋은 순)
+	local function candidates(): { number }
+		local list = {}
+		for key, n in inv do
+			local id = tonumber(key)
+			local b = id and Blocks.byId[id]
+			if id and b and n > 0 and b.unlockLevel <= level then
+				table.insert(list, id)
+			end
+		end
+		table.sort(list, function(x, y)
+			return PlaneEdit.quality(x) > PlaneEdit.quality(y)
+		end)
+		return list
+	end
+	for _, s in PlaneBuilder.slots(design) do
+		if void[s.key] then
+			continue
+		end
+		local cur = design.cells[s.key]
+		local curQ = if cur and Blocks.byId[cur] then PlaneEdit.quality(cur) else defaultQ
+		for _, id in candidates() do
+			local q = PlaneEdit.quality(id)
+			local better = if cur then q > curQ else q >= curQ
+			if not better then
+				break -- 좋은 순이라 뒤는 더 나쁨
+			end
+			if id ~= cur and take(inv, id, s.count) then
+				if cur then
+					give(inv, cur, s.count)
+				end
+				design.cells[s.key] = id
+				table.insert(changes, { key = s.key, from = cur or 0, to = id, count = s.count })
+				break
+			end
+		end
+	end
+	return changes
+end
+
 -- 설계에 실제로 들어 있는 블록 수
 function PlaneEdit.placedBlocks(design: any): number
 	local n = 0

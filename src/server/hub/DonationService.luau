@@ -1358,6 +1358,9 @@ local function donate(player: Player, arg: any): any
 	if not data or not gstate then
 		return { ok = false, msg = "잠시 후 다시 해 주세요" }
 	end
+	if not Config.Unlocks.has(data.level, "DONATE") then -- refit1: 기부 탑은 레벨 Unlocks.DONATE 부터
+		return { ok = false, msg = `기부 탑은 레벨 {Config.Unlocks.DONATE}부터 열려요` }
+	end
 	local now = os.clock()
 	if now - (lastRequest[player] or 0) < D.REQUEST_COOLDOWN then
 		return { ok = false, state = snapshot(player) }

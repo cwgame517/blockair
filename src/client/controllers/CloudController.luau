@@ -29,6 +29,7 @@ local wallR = 0
 local seaY = 0
 local islandR = 0
 local islandBottom = 0
+local spots: { { number } } = {} -- 섬마다 { x, z, 반지름 } (넓은 월드 world1, 섬 하나면 가운데 하나)
 local toastLabel: TextLabel? = nil
 local lastToast = 0
 
@@ -95,7 +96,9 @@ local function buildSea(rng: Random)
 	end
 	-- 윗면의 뭉게구름 무더기
 	local lo, hi = Sky.SEA_PUFF_SIZE[1], Sky.SEA_PUFF_SIZE[2]
-	for _ = 1, Sky.SEA_CLUSTERS do
+	-- 넓은 월드는 넓이만큼 무더기를 늘린다 (최대 SEA_CLUSTERS_MAX)
+	local count = math.clamp(math.floor(Sky.SEA_CLUSTERS * (R / 1300) ^ 2), Sky.SEA_CLUSTERS, Config.World.SEA_CLUSTERS_MAX)
+	for _ = 1, count do
 		local a = rng:NextNumber() * math.pi * 2
 		local d = math.sqrt(rng:NextNumber()) * R
 		local s = rng:NextNumber(lo, hi)
@@ -109,13 +112,17 @@ local function buildBelt(rng: Random)
 		return
 	end
 	local thick = math.max(0 - islandBottom, 20) -- 섬 윗면(Y=0)에서 바닥까지
-	for i = 1, Sky.BELT_PUFFS do
-		local a = (i - 1 + rng:NextNumber(-0.3, 0.3)) / Sky.BELT_PUFFS * math.pi * 2
-		local d = islandR * rng:NextNumber(Sky.BELT_RADIUS[1], Sky.BELT_RADIUS[2])
-		local y = islandBottom + thick * rng:NextNumber(Sky.BELT_HEIGHT[1], Sky.BELT_HEIGHT[2])
-		local s = islandR * rng:NextNumber(Sky.BELT_SIZE[1], Sky.BELT_SIZE[2])
-		local cf = CFrame.new(math.cos(a) * d, y, math.sin(a) * d)
-		cloudPart(Vector3.new(s, s * 0.45, s * rng:NextNumber(0.8, 1.3)), cf, shade(Sky.SEA_COLOR, rng), Sky.BELT_TRANSPARENCY, true)
+	local list = if #spots > 0 then spots else { { 0, 0, islandR } }
+	for _, sp in list do -- 섬마다 (world1)
+		local ox, oz, r = sp[1], sp[2], sp[3]
+		for i = 1, Sky.BELT_PUFFS do
+			local a = (i - 1 + rng:NextNumber(-0.3, 0.3)) / Sky.BELT_PUFFS * math.pi * 2
+			local d = r * rng:NextNumber(Sky.BELT_RADIUS[1], Sky.BELT_RADIUS[2])
+			local y = islandBottom + thick * rng:NextNumber(Sky.BELT_HEIGHT[1], Sky.BELT_HEIGHT[2])
+			local s = r * rng:NextNumber(Sky.BELT_SIZE[1], Sky.BELT_SIZE[2])
+			local cf = CFrame.new(ox + math.cos(a) * d, y, oz + math.sin(a) * d)
+			cloudPart(Vector3.new(s, s * 0.45, s * rng:NextNumber(0.8, 1.3)), cf, shade(Sky.SEA_COLOR, rng), Sky.BELT_TRANSPARENCY, true)
+		end
 	end
 end
 
@@ -232,9 +239,17 @@ end
 function CloudController:Start()
 	local kind = getPlaceKind()
 	if kind == "island" then
-		-- 섬 서버가 경계와 구름 높이를 알려 줄 때까지 기다린다
-		while ReplicatedStorage:GetAttribute("CloudSeaY") == nil do
-			ReplicatedStorage:GetAttributeChangedSignal("CloudSeaY"):Wait()
+		-- 섬 서버가 섬 배치(넓은 월드인지)를 정하고 경계와 구름 높이를 알려 줄 때까지 기다린다
+		while ReplicatedStorage:GetAttribute("IslandReady") ~= true or ReplicatedStorage:GetAttribute("CloudSeaY") == nil do
+			ReplicatedStorage.AttributeChanged:Wait()
+		end
+		spots = {}
+		local text = ReplicatedStorage:GetAttribute("IslandSpots") :: string? or ""
+		for part in string.gmatch(text, "[^;]+") do
+			local x, z, r = string.match(part, "^([^,]+),([^,]+),([^,]+)$")
+			if x and z and r then
+				table.insert(spots, { tonumber(x) or 0, tonumber(z) or 0, tonumber(r) or 0 })
+			end
 		end
 		seaY = ReplicatedStorage:GetAttribute("CloudSeaY") :: number
 		wallR = ReplicatedStorage:GetAttribute("WorldRadius") :: number? or Flight.WORLD_RADIUS

@@ -63,6 +63,12 @@
 --   ── 명예의 전당 (hall1) ──
 --   /hall demo    (허브) 내 아바타로 동상 3개를 모두 세워 보기 (기부왕 자리는 '이번 주 진행 중' 모양)
 --   /hall off     (허브) 진짜 순위로 돌아가기.  /hall 만 쓰면 순위를 지금 바로 다시 읽기
+--   ── 넓은 원정 월드 (world1) ──
+--   /world        (섬) 섬 5개 넓은 월드로 다시 만들기 (/world 0 = 섬 하나). /survival·/beginner 는 저절로 섬 하나로
+--   /regen day    (섬) 하루 초기화를 지금 (예고 60초 뒤 모든 섬 처음 모습)
+--   /regen 2      (섬) 2번 섬(1 가운데·2 북·3 동·4 남·5 서)을 30초 예고 뒤 다시 채우기. /regen 2 now = 바로
+--   /where        (섬) 지금 내 위치·가장 가까운 섬·화면에 그린 섬 수 출력
+--   /worldai 6    (섬) 넓은 월드 AI 비행사를 6명으로 고정 (/worldai -1 = 사람 수에 따라 자동)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -94,7 +100,10 @@ local FunnelService
 local OnboardService
 local DonationService
 local MissionService
+local IslandService
+local WorldAiService
 local SettingsService: any
+local RefitService: any
 
 local MOB_KINDS = { drone = "patrolDrone", turret = "turret", thief = "oreThief", shield = "shieldDrone" }
 
@@ -280,6 +289,19 @@ local function onChat(player: Player, message: string)
 		end
 		print(`[Dev] {player.Name} 창고에 블록 {count}개`)
 		refreshEditor(player)
+	elseif cmd == "refit" then
+		-- refit1: /refit = 강화 창 다시 · /refit clear = 지금 비행기 블록을 모두 창고로 (다시 시험하려고)
+		local d = DataService:Get(player)
+		if not d or not RefitService then
+			return
+		end
+		if arg == "clear" and type(d.planes) == "table" and d.planes[d.activePlane or 1] then
+			local PlaneEdit = require(ReplicatedStorage.Shared.PlaneEdit)
+			local n = PlaneEdit.clearAll(d.planes[d.activePlane or 1], d.inventory)
+			PlaneService:Refit(player)
+			print(`[Dev] {player.Name} 비행기 블록 {n}개를 창고로`)
+		end
+		RefitService:Offer(player)
 	elseif cmd == "allblocks" then
 		local d = DataService:Get(player)
 		if not d then
@@ -345,6 +367,9 @@ local function onChat(player: Player, message: string)
 			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
 			return
 		end
+		if cmd == "survival" and IslandService then
+			IslandService:SetWorld(false) -- 서바이벌은 섬 하나 (world1)
+		end
 		if cmd == "survival" and string.find(message, "^/survival%s+wait") then
 			SurvivalService:BeginWaiting()
 			print(`[Dev] 서바이벌 대기방 (모이면 시작, 바로 시작은 /survival)`)
@@ -380,8 +405,64 @@ local function onChat(player: Player, message: string)
 			print("[Dev] 첫 섬 끔 (일반 협동 섬)")
 		else
 			local goal = if arg ~= "" then n else 1
+			if IslandService then
+				IslandService:SetWorld(false) -- 첫 섬은 섬 하나 (world1)
+			end
 			BeginnerService:Begin(goal)
 			print(`[Dev] 첫 섬 시작 (목표 {goal}부터)`)
+		end
+	elseif cmd == "worldai" then
+		if not WorldAiService then
+			print("[Dev] /worldai 는 원정 섬에서만 됩니다")
+			return
+		end
+		WorldAiService:SetCount(if arg ~= "" then n else -1)
+		print(`[Dev] 넓은 월드 AI 비행사 {WorldAiService:Count()}명 (협동 넓은 월드에서만 나옴)`)
+	elseif cmd == "world" or cmd == "regen" or cmd == "where" then
+		if not IslandService then
+			print(`[Dev] /{cmd} 는 원정 섬에서만 됩니다`)
+			return
+		end
+		if cmd == "world" then
+			local on = not (arg ~= "" and n <= 0)
+			-- 이 서버의 모두에게 「다음 Play 도 협동(넓은 월드)」을 기억시킨다 (world1-7).
+			-- Studio 테스트 계정(Player1·2)은 예전 서바이벌 시험의 studioMode 가 남아 늘 서바이벌로 시작했음
+			for _, p in Players:GetPlayers() do
+				local d = DataService:Get(p)
+				if d then
+					d.settings = d.settings or {}
+					d.settings.studioMode = if on then "coop" else nil
+				end
+			end
+			if ReplicatedStorage:GetAttribute("Mode") == "survival" then
+				-- 서바이벌(대기방 포함)은 그 자리에서 협동으로 되돌리기 어려워서, 기억만 바꾸고 다시 Play 하게 한다
+				for _, p in Players:GetPlayers() do
+					Net.event("Notify"):FireClient(p, "다음 Play 부터 넓은 월드로 시작해요. Studio 를 멈추고 다시 Play 해 주세요", true)
+				end
+				print("[Dev] 모두 다음 Play 부터 넓은 월드(협동). 지금은 서바이벌이라 멈췄다가 다시 Play 하세요")
+				return
+			end
+			if SurvivalService and SurvivalService:IsActive() then
+				SurvivalService:EndNow()
+			end
+			if BeginnerService then
+				BeginnerService:Stop()
+			end
+			IslandService:SetWorld(on)
+			print(`[Dev] {if IslandService:IsWorld() then `넓은 월드 (섬 {#IslandService:GetIslands()}개)` else "섬 하나"}`)
+		elseif cmd == "regen" and string.find(message, "day") ~= nil then
+			IslandService:DevDailyReset()
+			print("[Dev] 하루 초기화를 지금 시작 (예고 뒤 모든 섬 처음 모습)")
+		elseif cmd == "regen" then
+			local i = if arg ~= "" then n else 1
+			local now = string.find(message, "now") ~= nil
+			print(`[Dev] {i}번 섬 {if IslandService:DevRegen(i, now) then (if now then "바로 다시 채움" else "30초 뒤 다시 채움") else "없음"}`)
+		else
+			local model = PlaneService:Get(player)
+			local root = model and model.PrimaryPart
+			local pos = if root then root.Position else Vector3.zero
+			local isl, d = IslandService:NearestIsland(pos)
+			print(`[Dev] 위치 {math.floor(pos.X)}, {math.floor(pos.Y)}, {math.floor(pos.Z)} · 가까운 섬 가운데 {math.floor(isl.center.X)}, {math.floor(isl.center.Z)}까지 {math.floor(d)} · 월드 반지름 {ReplicatedStorage:GetAttribute("WorldRadius")}`)
 		end
 	elseif cmd == "bot" then
 		if not BotService then
@@ -520,7 +601,10 @@ function DevService:Init(services)
 	HubAiService = services.HubAiService -- 허브에만 있음
 	TrainingService = services.TrainingService -- 허브에만 있음
 	MissionService = services.MissionService -- 섬에만 있음
+	IslandService = services.IslandService -- 섬에만 있음
+	WorldAiService = services.WorldAiService -- 섬에만 있음
 	SettingsService = services.SettingsService
+	RefitService = services.RefitService -- 섬에만 있음 (refit1)
 end
 
 function DevService:Start()

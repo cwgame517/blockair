@@ -916,3 +916,133 @@ Space = 폭탄! 앞쪽 땅으로 날아가요	Space = Bomb! It flies to the grou
 🖱 마우스나 W·A·S·D로 방향을 바꿔 봐요!	🖱 Steer with the mouse or W·A·S·D!
 🚨 적 드론 출현! 격추하세요!	🚨 Enemy drone! Shoot it down!
 🚨🚨 드론 2대가 몰려와요! 모두 격추!	🚨🚨 Two drones incoming! Take them all down!
+{1}이 {2}초 뒤 다시 채워져요!	{1} refills in {2}s!
+{1}이 다시 채워졌어요	{1} has been refilled
+가운데 섬	Center Island
+남쪽 섬	South Island
+동쪽 섬	East Island
+북쪽 섬	North Island
+새 공동 목표! 다 같이 블록 {1}개를 캐요	New team goal! Mine {1} blocks together
+서쪽 섬	West Island
+섬 {1}	Island {1}
+임무 완료! {1}초 뒤 새 공동 목표가 시작돼요	Mission complete! New team goal in {1}s
+임무 완료! 새 목표까지 {1}초	Mission complete! Next goal in {1}s
+화물칸이 가득 찼어요! 격납고에 맡기고 다시 와서 주워요	Cargo full! Drop it off at a hangar, then come back for the rest
+⏳ 월드 대기 중 · 곧 들어가요 (정원 {1}명)	⏳ Waiting for the world · Almost in (max {1})
+⏳ 월드 대기 중 · 앞에 {1}명 (정원 {2}명)	⏳ Waiting for the world · {1} ahead of you (max {2})
+늘 열린 넓은 하늘 섬 월드로 바로 출발	Fly straight into the always-open sky world
+늘 열린 넓은 하늘 섬 월드로 바로 출발\n몹을 함께 물리치고 블록 캐기	Fly straight into the always-open sky world\nBeat monsters together and mine blocks
+대기를 취소했어요	Left the queue
+월드가 가득 찼어요 ({1}명). 대기표를 받았어요. 자리가 나면 바로 들어가요	The world is full ({1} players). You're in the queue and will join as soon as a spot opens
+월드를 열지 못했어요. 잠시 후 다시 해 주세요	Couldn't open the world. Please try again soon
+자리가 났어요! 월드로 출발!	A spot opened! Heading to the world!
+취소	Cancel
+HP 수리 · 블록 맡기기	Repair HP · Store blocks
+{1} · {2} · 몹이 강해요!	{1} · {2} · Strong enemies!
+{1} 격추! 화물 {2}개가 떨어졌어요	Shot down {1}! {2} cargo blocks dropped
+{1} 격추!	Shot down {1}!
+{1} 에게 격추! 화물 {2}개를 떨어뜨렸어요	Shot down by {1}! You dropped {2} cargo blocks
+☠ 위험 지역 · PvP	☠ Danger Zone · PvP
+⚠ 위험 지역! 다른 비행기가 공격할 수 있어요. 격추되면 화물을 모두 떨어뜨려요	⚠ Danger Zone! Other planes can attack you. If shot down, you drop all your cargo
+⛔ 격납고 닫힘	⛔ Hangar closed
+위험 지역에서 나왔어요. 이제 안전해요	You left the Danger Zone. You're safe now
+추천 Lv {1}+	Recommended Lv {1}+
+추천 Lv {1}~{2}	Recommended Lv {1}-{2}
+🔧 격납고	🔧 Hangar
+다음 Play 부터 넓은 월드로 시작해요. Studio 를 멈추고 다시 Play 해 주세요	From the next Play you start in the wide world. Stop Studio and press Play again
+{1} (AI) 격추! +{2} 코인	Shot down {1} (AI)! +{2} coins
+1번 섬	Island 1
+2번 섬	Island 2
+3번 섬	Island 3
+4번 섬	Island 4
+5번 섬	Island 5
+★ 자유틀	★ Free Frame
+⚔ 서바이벌	⚔ Survival
+「강화!」를 눌러요	Press "Upgrade!"
+강화!	Upgrade!
+격납고의 「출발!」을 누르면 다른 조종사들이 있는 월드로 가요	Press "Go!" at the hangar to fly to the world with other pilots
+기부 탑은 레벨 {1}부터 열려요	The Donation Tower opens at level {1}
+넓은 하늘 월드	Wide Sky World
+다른 조종사들과 함께 캐고 싸워요!	Mine and battle with other pilots!
+다음에 갈게요	Maybe later
+블록 {1}개 장착!	{1} blocks equipped!
+블록 {1}개 장착! 내 비행기가 강해졌어요	{1} blocks equipped! Your plane got stronger
+비행기 강화	Plane Upgrade
+출발 중…	Departing…
+🌍 넓은 하늘 월드	🌍 Wide Sky World
+🌍 넓은 하늘 월드 열림!	🌍 Wide Sky World unlocked!
+🌍 넓은 하늘 월드가 열렸어요!	🌍 The Wide Sky World is open!
+🌍 넓은 하늘 월드로 출발!	🌍 Off to the Wide Sky World!
+🏆 명예의 전당	🏆 Hall of Fame
+🏗 기부 탑	🏗 Donation Tower
+🏝 추천 섬으로! ({1})	🏝 To your island! ({1})
+💣 깊이 캘수록 단단한 블록! 캐서 비행기를 강화해요	💣 Dig deeper for tougher blocks! Mine them to upgrade your plane
+💣 블록을 캐서 격납고로! 비행기가 강해져요	💣 Mine blocks and bring them to the hangar! Your plane gets stronger
+💪 강화 완료!	💪 Upgrade complete!
+📦 맡기기 성공!	📦 Stored!
+📦 화물칸 가득! 격납고에서 맡기고 강화해요	📦 Cargo full! Store it at the hangar and upgrade
+🔓 새 기능 열림!	🔓 New feature unlocked!
+🔧 비행기 강화!	🔧 Plane Upgrade!
+🔧 캔 블록으로 비행기 강화!	🔧 Upgrade your plane with mined blocks!
+💥 {1} 격추! +{2} 코인	💥 Shot down {1}! +{2} coins
+😡 {1} 반격!	😡 {1} strikes back!
+W 를 꾹! (또는 속도 막대 ⬆)	Hold W! (or push the speed bar ⬆)
+⚡ 레이저 강화!	⚡ Laser Upgrade!
+⚡ 블록 {1}개 더 캐 오면 레이저 강화!	⚡ Mine {1} more blocks to upgrade your laser!
+✨ 나만의 비행기를 만들 시간!	✨ Time to build YOUR plane!
+「공격」 버튼으로 발사!	Fire with the 「Attack」 button!
+「내 비행기」에서 모양·색을 바꾸고	Change shape and color in 「My Plane」
+「내 비행기」에서 모양·색을 바꾸고\n새 무기(기관포·레이저)도 골라요!	Change shape and color in 「My Plane」\nand pick new weapons (cannon, laser)!
+검은 까마귀	Black Crow
+격납고의 「허브로!」를 누르면 나만의 비행기를 꾸미러 가요	Press 「To Hub!」 in the hangar to customize your plane
+깊은 블록일수록 비행기가 튼튼해져요	Deeper blocks make your plane tougher
+꾸미러 가기!	Let's customize!
+나만의 멋진 비행기로 꾸미러 가요!	Go make your plane awesome!
+나중에	Later
+독수리	Eagle
+돌풍	Gust
+뭉치	Bundle
+블록으로 기관포가 세졌어요! 두두두!	Blocks powered up your cannon! Ratatat!
+블록으로 레이저가 세졌어요! 지잉!	Blocks powered up your laser! Zzzing!
+블록으로 무기가 세졌어요! 💥	Blocks powered up your weapon! 💥
+블록으로 미사일이 세졌어요! 쾅쾅!	Blocks powered up your missiles! Boom!
+블록을 모아 격납고로!	Collect blocks and fly to the hangar!
+블록을 모아 격납고로! 블록으로 미사일이 세져요	Bring blocks to the hangar! Blocks make missiles stronger
+새 무기(기관포·레이저)도 골라요!	and pick new weapons (cannon, laser)!
+서바이벌 입장	Survival entry
+오른쪽 속도 막대를 위로 쭉! ⬆	Push the right speed bar all the way up! ⬆
+위력 {1} → {2}  ▲	Power {1} → {2}  ▲
+중형 틀, 허브·넓은 하늘 월드	Medium frame, Hub & Wide Sky World
+콩콩이	Bouncy
+클릭 또는 E = 발사!	Click or E = Fire!
+폭풍 대왕	Storm King
+해골 대장	Skull Boss
+허브로!	To Hub!
+회오리	Twister
+흑룡	Black Dragon
+🎯 세진 미사일로 드론 3대 격추!	🎯 Shoot down 3 drones with your powered-up missiles!
+🏠 허브가 열렸어요!	🏠 The Hub is open!
+💎 깊이 캘수록 단단한 블록 = 더 센 비행기!	💎 Dig deeper = tougher blocks = stronger plane!
+💎 더 깊이 캐서 단단한 블록을!	💎 Dig deeper for tougher blocks!
+💥 위력 {1}!	💥 Power {1}!
+🔫 기관포 강화!	🔫 Cannon Upgrade!
+🔫 블록 {1}개 더 캐 오면 기관포 강화!	🔫 Mine {1} more blocks to upgrade your cannon!
+🚀 무기 강화!	🚀 Weapon Upgrade!
+🚀 미사일 강화	🚀 Missile Upgrade
+🚀 미사일 강화 (격납고)	🚀 Missile Upgrade (hangar)
+🚀 미사일 강화 열림! 블록을 캐 와요	🚀 Missile Upgrade unlocked! Go mine blocks
+🚀 미사일 강화!	🚀 Missile Upgrade!
+🚀 미사일 강화가 열렸어요! 블록을 더 캐 와요	🚀 Missile Upgrade unlocked! Mine more blocks
+🚀 미사일 한 번 더 강화!	🚀 Upgrade your missiles once more!
+🚀 블록 {1}개 더 캐 오면 미사일 강화!	🚀 Mine {1} more blocks to upgrade your missiles!
+🚀 속도를 올려 다시 캐러 출발!	🚀 Speed up and go mine again!
+🚀 속도를 올려 다시 캐러 출발!\n{1}\n{2}	🚀 Speed up and go mine again!\n{1}\n{2}
+🚀 격납고에서 출발! 속도를 올려요!	🚀 Leave the hangar! Speed up!
+W 를 꾹 누르면 앞으로 쭉!	Hold W to zoom forward!
+조이스틱을 위로 쭉 밀면 출발!	Push the joystick up to take off!
+🌅 하루 초기화! {1}초 뒤 모든 섬이 처음 모습으로 돌아가요	🌅 Daily reset! All islands return to their original shape in {1}s
+블록을 캐서 격납고에서 강화하면 더 버텨요. 복수하러 가요!	Mine blocks and upgrade at the hangar to last longer. Go get revenge!
+💥 {1} {2}에게 격추!	💥 Shot down by {1} {2}!
+격납고의 「월드로 출발!」을 누르면 다른 비행사들이 있는 월드로 가요	Press 「To the World!」 in the hangar to join other pilots in the world
+다른 비행사들과 섬 5개를 누비러 가요!	Explore 5 islands with other pilots!
+월드로 출발!	To the World!
