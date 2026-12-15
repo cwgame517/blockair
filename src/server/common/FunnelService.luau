@@ -86,7 +86,14 @@ function FunnelService:Step(player: Player, n: number)
 end
 
 -- 첫 섬 목표 하나 해냄 (BeginnerService). onboard1: 단계는 OnboardService 가 남기므로 여기선 안 셈
-function FunnelService:BeginnerGoal(_player: Player, _goal: number, _total: number) end
+-- world1-22: 첫 섬 목표 하나 끝 → 커스텀 이벤트 "BeginnerGoal" (값 = 목표 번호 1~7, 필드1 = 「번호/전체」)
+-- 퍼널 10단계(강화 = 목표 3) 뒤 11단계(첫 협동 섬)까지 목표 4~7 에서 어디서 끊기는지 보려고
+function FunnelService:BeginnerGoal(player: Player, goal: number, total: number)
+	local label = `{goal}/{total}`
+	send(`{player.Name} BeginnerGoal {label}`, function()
+		AnalyticsService:LogCustomEvent(player, "BeginnerGoal", goal, fields(label))
+	end)
+end
 
 -- 예전 안내 단계 (TutorialService). onboard1: 단계 번호가 한 칸 밀려 기록되던 문제가 있었고,
 -- 새 유저는 첫 비행 안내(OnboardService)로 세니 여기선 안 셈
