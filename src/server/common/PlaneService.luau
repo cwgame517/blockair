@@ -396,7 +396,7 @@ function PlaneService:Damage(player: Player, amount: number, ignoreGod: boolean?
 		savedHp[player] = nil
 		PlaneService.ShotDown:Fire(player, attacker, entry.model:GetPivot().Position)
 		PlaneService:Despawn(player, true)
-		if not isSurvival() then
+		if not isSurvival() and attacker ~= "onboardBoss" then -- dogfight1: 흑룡에게 격추는 킬캠·카드가 알려 줌
 			Net.event("Notify"):FireClient(player, "격추됐어요! 다시 타면 HP 가 가득 차요", true)
 		end
 	end

@@ -48,6 +48,7 @@ type State = {
 	turret: Model?,
 	retryAt: number, -- 목표 터렛을 다시 놓아 볼 수 있는 시각
 	done: boolean,
+	boss: any?, -- dogfight1: 복수전 흑룡 (Ai)
 }
 
 type Ai = {
@@ -64,6 +65,9 @@ type Ai = {
 	nextShot: number,
 	deadUntil: number, -- 0 이면 살아 있음
 	tier: any, -- Config.NpcTiers (refit2)
+	boss: boolean?, -- dogfight1: 복수전 흑룡 (주인 하나, 다시 안 나옴)
+	owner: Player?,
+	home: Vector3?, -- 흑룡이 기다리는 자리
 }
 
 local on = false
@@ -98,6 +102,7 @@ local function push(player: Player, gained: number?)
 		ringsDone = s.ringsDone,
 		beacon = s.beacon,
 		turret = s.turret,
+		boss = s.boss and s.boss.model,
 		done = s.done,
 		xp = gained,
 	})
@@ -153,6 +158,8 @@ local function angleOf(player: Player): number
 	return math.atan2(p.Z, p.X)
 end
 
+local spawnBoss: (player: Player, s: State) -> () -- 아래 (AI 비행기 쪽)
+
 -- 목표를 시작할 때 필요한 것을 놓는다 (빛기둥·터렛)
 local function setupGoal(player: Player, s: State, keepProgress: boolean?)
 	if not keepProgress then
@@ -181,6 +188,9 @@ local function setupGoal(player: Player, s: State, keepProgress: boolean?)
 		end
 		s.turret = MobService:SpawnDroneAt(spot, player, spot)
 	end
+	if g.kind == "boss" and not (s.boss and s.boss.model.Parent and s.boss.hp > 0) then
+		spawnBoss(player, s)
+	end
 end
 
 local function allDone(): boolean
@@ -193,7 +203,7 @@ local function allDone(): boolean
 end
 
 -- refit2: 모두가 비행기 강화(3번째 목표)까지 하면 조용함을 풀어 드론이 나온다 (그 뒤 목표는 미사일 강화·드론)
-local CALM_UNTIL = 3
+local CALM_UNTIL = 4 -- dogfight1: 흑룡 복수(4번째)까지 조용히
 local function checkCalm()
 	for _, s in states do
 		if not s.done and s.goal <= CALM_UNTIL then
@@ -260,7 +270,11 @@ local function advance(player: Player, s: State)
 		end
 	end
 	if g.kind == "upgrade" then
-		onboardDone(player) -- refit2: 비행기 강화까지가 첫 비행 안내. 미사일 강화부터는 첫 섬 목표 상자로
+		FunnelService:Step(player, Config.Funnel.REFIT) -- 비행기 강화
+	end
+	if g.kind == "boss" then
+		FunnelService:Step(player, Config.Funnel.REVENGE) -- 흑룡 복수
+		onboardDone(player) -- dogfight1: 흑룡 복수까지가 첫 비행 안내. 미사일 강화부터는 첫 섬 목표 상자로
 	end
 	s.goal += 1
 	checkCalm()
@@ -303,7 +317,7 @@ local function startFor(player: Player, startGoal: number?)
 	first = math.clamp(first, 1, #GOALS + 1)
 	local s: State = {
 		goal = first, progress = 0, rings = nil, ringsDone = 0, prevZ = nil,
-		hoverFor = 0, beacon = nil, turret = nil, retryAt = 0, done = false,
+		hoverFor = 0, beacon = nil, turret = nil, retryAt = 0, done = false, boss = nil,
 	}
 	states[player] = s
 	if first > #GOALS then
@@ -358,6 +372,10 @@ local function checkPlayers(dt: number)
 		elseif g.kind == "drone" and not (s.turret and s.turret.Parent) and os.clock() >= s.retryAt then
 			s.retryAt = os.clock() + 2
 			setupGoal(player, s, true) -- 연습 드론이 없어졌으면(격추·/killall 등) 다시 놓는다 (진행은 그대로)
+			push(player)
+		elseif g.kind == "boss" and not (s.boss and s.boss.model.Parent ~= nil) and os.clock() >= s.retryAt then
+			s.retryAt = os.clock() + 3
+			setupGoal(player, s, true)
 			push(player)
 		end
 	end
@@ -518,7 +536,114 @@ local function retaliate(ai: Ai, now: number, dt: number): boolean
 	return true
 end
 
+-- dogfight1: 복수전 흑룡. 허브에서 나를 격추한 그 모양 (제작사 비행기 + 큰 검붉은 NpcLook)
+spawnBoss = function(player: Player, s: State)
+	if s.boss then
+		local i = table.find(ais, s.boss)
+		if i then
+			table.remove(ais, i)
+		end
+		s.boss.model:Destroy()
+		s.boss = nil
+	end
+	local list = Config.Catalog.LIST
+	local entry = list[math.min(#list, 3)]
+	local model = PlaneBuilder.build(PlaneEdit.catalogDesign(entry))
+	for _, d in model:GetDescendants() do
+		if d:IsA("Constraint") or d:IsA("Seat") or (d:IsA("Attachment") and d.Name == "Drive") then
+			d:Destroy()
+		end
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		end
+	end
+	NpcLook.apply(model, B.BOSS_SCALE, true)
+	model.Name = "Boss_" .. player.Name
+	model:SetAttribute("Npc", true)
+	model:SetAttribute("Boss", true)
+	model:SetAttribute("OwnerId", player.UserId)
+	model:SetAttribute("HP", B.BOSS_HP)
+	model:SetAttribute("MaxHP", B.BOSS_HP)
+	model:SetAttribute("HitRadius", B.BOSS_HIT_RADIUS)
+	model:SetAttribute("Icon", B.BOSS_ICON)
+	model:SetAttribute("Scary", true)
+	local _, size = model:GetBoundingBox()
+	NpcTag.create(model.PrimaryPart :: BasePart, B.BOSS_NAME, size.Y / 2 + 8, model)
+	-- 격납고(지금 자리)에서 섬 가운데 쪽 공중
+	local root = planeRoot(player)
+	local home: Vector3
+	if root then
+		local toCenter = Vector3.new(-root.Position.X, 0, -root.Position.Z)
+		local dir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+		home = root.Position + dir * B.BOSS_AHEAD + Vector3.new(0, 25, 0)
+	else
+		home = (groundSpot(angleOf(player), 0.4) or Vector3.zero) + Vector3.new(0, 60, 0)
+	end
+	model:PivotTo(CFrame.new(home))
+	model.Parent = aiFolder
+	local tier = Config.NpcTiers.get("big")
+	local ai: Ai = {
+		model = model, pos = home, facing = Vector3.new(0, 0, -1), goal = nil, hoverUntil = 0, nextBomb = 0,
+		name = B.BOSS_NAME, hp = B.BOSS_HP, aggro = player, aggroUntil = math.huge, nextShot = 0, deadUntil = 0,
+		tier = tier, boss = true, owner = player, home = home,
+	}
+	table.insert(ais, ai)
+	s.boss = ai
+end
+
+-- 흑룡: 내가 격납고 안이면 기다리고, 나오면 90 거리를 두고 나를 보며 쏜다
+local function updateBoss(ai: Ai, now: number, dt: number)
+	local player = ai.owner
+	if not player or not player.Parent then
+		return
+	end
+	local model = PlaneService:Get(player)
+	local root = model and model.PrimaryPart
+	local want = ai.home or ai.pos
+	local engaged = false
+	if model and root and model:GetAttribute("Safe") ~= true and (root.Position - ai.pos).Magnitude < B.BOSS_RANGE * 1.4 then
+		engaged = true
+		local away = ai.pos - root.Position
+		away = if away.Magnitude > 1 then away.Unit else Vector3.new(0, 0, 1)
+		want = root.Position + away * 90 + Vector3.new(0, 10, 0)
+		local ground = IslandService:SurfaceY(want.X, want.Z)
+		if ground and want.Y < ground + 25 then
+			want = Vector3.new(want.X, ground + 25, want.Z)
+		end
+	end
+	local bob = Vector3.new(0, math.sin(now * 0.8) * 4, 0)
+	ai.pos = ai.pos:Lerp(want + bob, math.min(1, dt * 1.2))
+	local lookAt = if root then root.Position else want
+	local look = flat(lookAt - ai.pos)
+	if look.Magnitude > 0.1 then
+		ai.facing = ai.facing:Lerp(look.Unit, math.min(1, dt * 3))
+	end
+	if not (engaged and model and root) or now < ai.nextShot then
+		return
+	end
+	if (root.Position - ai.pos).Magnitude > B.BOSS_RANGE then
+		return
+	end
+	ai.nextShot = now + B.BOSS_EVERY
+	tracer(ai.pos + ai.facing * 10, root.Position, true)
+	local deathPos = root.Position
+	PlaneService:Damage(player, B.BOSS_DAMAGE, false, nil)
+	Net.event("Hit"):FireAllClients(model, deathPos, B.BOSS_DAMAGE, 0)
+	if not PlaneService:Get(player) then
+		Net.event("KilledByNpc"):FireClient(player, ai.model, 0, ai.name, B.BOSS_ICON, deathPos)
+	end
+end
+
 local function updateAi(ai: Ai, now: number, dt: number)
+	if ai.boss then
+		updateBoss(ai, now, dt)
+		return
+	end
 	if ai.deadUntil > 0 then
 		if now < ai.deadUntil then
 			return
@@ -589,6 +714,39 @@ function BeginnerService:DamageAi(model: Model, amount: number, attacker: any, a
 	model:SetAttribute("HP", ai.hp)
 	Net.event("Hit"):FireAllClients(model, at, math.floor(amount + 0.5), if shooter then shooter.UserId else 0)
 	local now = os.clock()
+	if ai.boss then
+		if ai.hp > 0 then
+			return
+		end
+		-- 흑룡 격추: 크게 터지고 복수 목표 해냄 (다시 안 나옴)
+		for k = 0, 2 do
+			task.delay(k * 0.25, function()
+				local e = Instance.new("Explosion")
+				e.Position = at + Vector3.new(rng:NextNumber(-8, 8), rng:NextNumber(-4, 6), rng:NextNumber(-8, 8))
+				e.BlastRadius = 18
+				e.BlastPressure = 0
+				e.DestroyJointRadiusPercent = 0
+				e.ExplosionType = Enum.ExplosionType.NoCraters
+				e.Parent = workspace
+			end)
+		end
+		local owner = ai.owner
+		local i = table.find(ais, ai)
+		if i then
+			table.remove(ais, i)
+		end
+		model:Destroy()
+		if owner then
+			local st = states[owner]
+			if st and st.boss == ai then
+				st.boss = nil
+			end
+			ProgressService:AddCoins(owner, B.BOSS_COINS)
+			Net.event("Notify"):FireClient(owner, `💥 {ai.name} 격추! +{B.BOSS_COINS} 코인`)
+			addProgress(owner, "boss", 1)
+		end
+		return
+	end
 	local fights = shooter ~= nil and Config.Unlocks.has(ProgressService:GetLevel(shooter), "NPC_FIGHT")
 	if shooter and fights then -- refit2: 레벨 3 전엔 실수로 맞혀도 반격 안 함
 		if ai.aggro ~= shooter then
@@ -690,6 +848,13 @@ function BeginnerService:Start()
 		states[player] = nil
 		if s and s.turret then
 			MobService:Remove(s.turret)
+		end
+		if s and s.boss then
+			local i = table.find(ais, s.boss)
+			if i then
+				table.remove(ais, i)
+			end
+			s.boss.model:Destroy()
 		end
 	end)
 	-- 비행기가 처음 나오면 그 앞에 고리를 놓는다
