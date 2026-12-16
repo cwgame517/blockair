@@ -297,7 +297,7 @@ local function spawnBoss(player: Player, s: State)
 	local model = buildEnemy(3, O.BOSS_SCALE, O.BOSS_NAME, O.BOSS_ICON)
 	model:SetAttribute("Boss", true)
 	local p = bossPos(player) or O.SKY_START
-	s.boss = TrainingService:SpawnPersonal(player, O.BOSS_HP, p + Vector3.new(0, 60, 0), function()
+	s.boss = TrainingService:SpawnPersonal(player, O.BOSS_HP, p + Vector3.new(0, 40, 0), function()
 		return bossPos(player)
 	end, {
 		model = model, name = O.BOSS_NAME, radius = O.BOSS_RADIUS, faceMove = false, followRate = 1.2,
@@ -322,6 +322,12 @@ local function bossShoot(player: Player, s: State, now: number)
 		return
 	end
 	local from = (boss :: Model):GetPivot()
+	local fwd = flat(root.CFrame.LookVector)
+	local to = flat(from.Position - root.Position)
+	if fwd.Magnitude > 0.1 and to.Magnitude > 0.1 and to.Unit:Dot(fwd.Unit) < math.cos(math.rad(O.BOSS_VIEW_DEG)) then
+		s.nextShot = now + 0.2 -- dogfight1-2: 화면 앞에 있을 때만 쏨
+		return
+	end
 	tracer(from.Position + from.LookVector * 8, root.Position, true)
 	local maxHp = model:GetAttribute("MaxHP") :: number? or 1000
 	local deathPos = root.Position

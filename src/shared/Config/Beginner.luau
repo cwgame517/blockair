@@ -100,8 +100,10 @@ local Beginner = {
 	BOSS_HP = 2000,
 	BOSS_DAMAGE = 60,
 	BOSS_EVERY = 0.9,
-	BOSS_RANGE = 220, -- 이 안이면 쏨
-	BOSS_AHEAD = 130, -- 내 자리에서 섬 가운데 쪽으로 이만큼에 기다림
+	BOSS_RANGE = 240,
+	BOSS_KEEP = 175, -- 싸울 때 내 비행기 앞 이만큼 (화면에 보이게)
+	BOSS_VIEW_DEG = 50, -- 내 앞 이 각도 안에 있을 때만 쏨 -- 이 안이면 쏨
+	BOSS_AHEAD = 230, -- dogfight1-2: 격납고에서 멀리 보이게 기다림
 	BOSS_HIT_RADIUS = 16,
 	BOSS_COINS = 300,
 

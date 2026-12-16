@@ -73,6 +73,7 @@ type Ai = {
 local on = false
 local states: { [Player]: State } = {}
 local ais: { Ai } = {}
+local bossPending: () -> boolean
 local aiFolder: Folder? = nil
 local rng = Random.new()
 
@@ -606,11 +607,14 @@ local function updateBoss(ai: Ai, now: number, dt: number)
 	local root = model and model.PrimaryPart
 	local want = ai.home or ai.pos
 	local engaged = false
-	if model and root and model:GetAttribute("Safe") ~= true and (root.Position - ai.pos).Magnitude < B.BOSS_RANGE * 1.4 then
+	local fwd = Vector3.new(0, 0, -1)
+	if model and root and model:GetAttribute("Safe") ~= true and (root.Position - ai.pos).Magnitude < B.BOSS_RANGE * 1.6 then
 		engaged = true
-		local away = ai.pos - root.Position
-		away = if away.Magnitude > 1 then away.Unit else Vector3.new(0, 0, 1)
-		want = root.Position + away * 90 + Vector3.new(0, 10, 0)
+		-- dogfight1-2: 늘 내 비행기 앞쪽 멀리(BOSS_KEEP)에 있어 화면에 보이게. 뒤에서 쏘지 않음
+		local f = flat(root.CFrame.LookVector)
+		fwd = if f.Magnitude > 0.1 then f.Unit else fwd
+		local right = fwd:Cross(Vector3.yAxis)
+		want = root.Position + fwd * B.BOSS_KEEP + right * math.sin(now * 0.4) * 35 + Vector3.new(0, 18, 0)
 		local ground = IslandService:SurfaceY(want.X, want.Z)
 		if ground and want.Y < ground + 25 then
 			want = Vector3.new(want.X, ground + 25, want.Z)
@@ -626,7 +630,13 @@ local function updateBoss(ai: Ai, now: number, dt: number)
 	if not (engaged and model and root) or now < ai.nextShot then
 		return
 	end
-	if (root.Position - ai.pos).Magnitude > B.BOSS_RANGE then
+	local toBoss = ai.pos - root.Position
+	if toBoss.Magnitude > B.BOSS_RANGE then
+		return
+	end
+	-- 내 화면 앞쪽(BOSS_VIEW_DEG 안)에 있을 때만 쏜다: 누가 쏘는지 보이게
+	local tf = flat(toBoss)
+	if tf.Magnitude > 0.1 and tf.Unit:Dot(fwd) < math.cos(math.rad(B.BOSS_VIEW_DEG)) then
 		return
 	end
 	ai.nextShot = now + B.BOSS_EVERY
@@ -637,6 +647,22 @@ local function updateBoss(ai: Ai, now: number, dt: number)
 	if not PlaneService:Get(player) then
 		Net.event("KilledByNpc"):FireClient(player, ai.model, 0, ai.name, B.BOSS_ICON, deathPos)
 	end
+end
+
+-- 아직 흑룡 복수 전인 사람이 있나 (dogfight1-2)
+local BOSS_GOAL = 0
+for i, g in GOALS do
+	if g.kind == "boss" then
+		BOSS_GOAL = i
+	end
+end
+bossPending = function(): boolean
+	for _, st in states do
+		if not st.done and st.goal <= BOSS_GOAL then
+			return true
+		end
+	end
+	return false
 end
 
 local function updateAi(ai: Ai, now: number, dt: number)
@@ -927,7 +953,18 @@ function BeginnerService:Start()
 		local step = aiAcc
 		aiAcc = 0
 		local now = os.clock()
+		local hideBig = bossPending()
 		for _, ai in ais do
+			-- dogfight1-2: 흑룡을 잡기 전엔 흑룡과 닮은 큰 NPC 를 숨김
+			if not ai.boss and ai.tier and ai.tier.key == "big" then
+				if hideBig then
+					ai.model.Parent = nil
+					ai.aggro = nil
+					continue
+				elseif ai.model.Parent == nil and ai.deadUntil == 0 then
+					ai.model.Parent = aiFolder
+				end
+			end
 			local okAi, errAi = pcall(updateAi, ai, now, step)
 			if not okAi then
 				warn(`[Beginner] AI 오류: {errAi}`)
