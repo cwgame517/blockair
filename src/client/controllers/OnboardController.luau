@@ -1,9 +1,9 @@
 --!strict
--- 새 유저 첫 비행 안내 — 화면 (onboard1). 단계는 서버가 정하고(플레이어 속성 Onboard), 여기서는
+-- 새 유저 첫 비행 안내 — 화면 (onboard1 → dogfight1). 단계는 서버가 정하고(플레이어 속성 Onboard), 여기서는
 --   1) 조종 화면을 숨기고 그 단계에 필요한 버튼만 보이게 (client/util/Reveal 문 달기)
---   2) 크고 신나는 한 줄 안내 + 칭찬 연출 + 화면 가장자리 화살표(고리·드론·격납고)
---   3) 움직이기 판단(조준을 돌려 봤나), 하늘에서 시작했음을 서버에 알림
---   4) 고리 그림, 버튼 둘레 반짝임(스틱·공격·폭탄), 「첫 섬으로」 버튼
+--   2) 크고 신나는 한 줄 안내 + 칭찬 연출 + 화면 가장자리 화살표(해적·흑룡·격납고)
+--   3) 움직이기 판단(조준을 돌려 봤나), 해적 조준 원(록온) 판단 → 서버에 알림
+--   4) 흑룡전: 큰 내 HP 막대·빨간 화면 테두리·「막힘!」 · 격추 뒤 「왜 졌을까?」 카드 + 「💪 강해져서 복수하기」
 -- 설명 글은 짧게, 버튼이 생기는 순서가 곧 안내 (사용자 결정 2026-12-12).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -51,10 +51,25 @@ local movedSent = false
 local moveAngle = 0
 local lastAim: Vector3? = nil
 local flyingSince = 0
-local rings: { CFrame } = {}
-local ringsDone = 0
-local ringModels: { Model } = {}
-local ringFolder: Folder? = nil
+local lockFill = 0 -- 조준 원 (0~1)
+local lockedSent = false
+local alertUntil = 0
+local enemyMain: Model? = nil -- 화살표·조준 원이 가리킬 적 (해적 1·흑룡)
+local hpFrac = 1
+local lastHpFrac = 1
+local lostAt = 0 -- 흑룡에게 격추된 시각 (카드는 킬캠 뒤에)
+local bossModel: Model? = nil -- 첫 섬 복수전 흑룡
+local lastBeginnerKind: string? = nil
+local lockRing: Frame
+local lockStroke: UIStroke
+local lockScale: UIScale
+local lockText: TextLabel
+local hpPanel: Frame
+local hpFill: Frame
+local hpWarn: TextLabel
+local edge: Frame
+local card: Frame
+local smokeFx: Instance? = nil
 local mineProgress, mineNeed = 0, O.MINE_NEED
 local beginnerKind: string? = nil -- 첫 섬 지금 목표 종류 (refit1: 맡긴 뒤 "upgrade")
 local inHangarNow = false
@@ -196,7 +211,7 @@ local function mount()
 	goButton.Font = Enum.Font.GothamBlack
 	goButton.TextScaled = true
 	goButton.TextColor3 = Color3.new(1, 1, 1)
-	goButton.Text = TX.goIsland
+	goButton.Text = TX.revengeGo
 	goButton.Visible = false
 	goButton.Parent = gui
 	local gc = Instance.new("UICorner")
@@ -226,6 +241,132 @@ local function mount()
 	flash.BackgroundTransparency = 1
 	flash.ZIndex = 0
 	flash.Parent = gui
+
+	-- dogfight1: 조준 원 (해적 둘레에서 차오름)
+	lockRing = Instance.new("Frame")
+	lockRing.Name = "LockRing"
+	lockRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	lockRing.Size = UDim2.fromOffset(110, 110)
+	lockRing.BackgroundTransparency = 1
+	lockRing.Visible = false
+	lockRing.Parent = gui
+	local lc = Instance.new("UICorner")
+	lc.CornerRadius = UDim.new(1, 0)
+	lc.Parent = lockRing
+	lockStroke = Instance.new("UIStroke")
+	lockStroke.Thickness = 4
+	lockStroke.Color = Color3.new(1, 1, 1)
+	lockStroke.Parent = lockRing
+	lockScale = Instance.new("UIScale")
+	lockScale.Parent = lockRing
+	lockText = label(lockRing, UDim2.fromOffset(160, 26), UDim2.new(0.5, 0, 1, 22), 22, GOLD)
+
+	-- dogfight1: 흑룡전 내 HP (크게, 왼쪽 위)
+	hpPanel = Instance.new("Frame")
+	hpPanel.Name = "BigHp"
+	hpPanel.Position = UDim2.new(0, 24, 0, 70)
+	hpPanel.Size = UDim2.fromOffset(300, 54)
+	hpPanel.BackgroundColor3 = Color3.fromRGB(20, 16, 40)
+	hpPanel.BackgroundTransparency = 0.3
+	hpPanel.Visible = false
+	hpPanel.Parent = gui
+	local hc = Instance.new("UICorner")
+	hc.CornerRadius = UDim.new(0, 12)
+	hc.Parent = hpPanel
+	local hl = label(hpPanel, UDim2.fromOffset(80, 30), UDim2.fromOffset(52, 27), 24, Color3.fromRGB(255, 110, 90))
+	hl.Text = TX.myHp
+	local hb = Instance.new("Frame")
+	hb.Position = UDim2.fromOffset(96, 16)
+	hb.Size = UDim2.new(1, -110, 0, 22)
+	hb.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	hb.BackgroundTransparency = 0.4
+	hb.Parent = hpPanel
+	local hbc = Instance.new("UICorner")
+	hbc.CornerRadius = UDim.new(0, 8)
+	hbc.Parent = hb
+	hpFill = Instance.new("Frame")
+	hpFill.Size = UDim2.fromScale(1, 1)
+	hpFill.BackgroundColor3 = Color3.fromRGB(80, 230, 110)
+	hpFill.Parent = hb
+	local hfc = Instance.new("UICorner")
+	hfc.CornerRadius = UDim.new(0, 8)
+	hfc.Parent = hpFill
+	hpWarn = label(hpPanel, UDim2.fromOffset(240, 30), UDim2.new(0.5, 0, 1, 20), 26, Color3.fromRGB(255, 90, 70))
+	hpWarn.Text = ""
+
+	-- dogfight1: 맞으면 화면 테두리가 빨갛게 번쩍
+	edge = Instance.new("Frame")
+	edge.Name = "HurtEdge"
+	edge.Size = UDim2.fromScale(1, 1)
+	edge.BackgroundTransparency = 1
+	edge.ZIndex = 0
+	edge.Parent = gui
+	local es = Instance.new("UIStroke")
+	es.Name = "Stroke"
+	es.Color = Color3.fromRGB(255, 30, 30)
+	es.Thickness = 28
+	es.Transparency = 1
+	es.Parent = edge
+
+	-- dogfight1: 「왜 졌을까?」 카드 (흑룡에게 격추된 뒤)
+	card = Instance.new("Frame")
+	card.Name = "LostCard"
+	card.AnchorPoint = Vector2.new(0.5, 0.5)
+	card.Position = UDim2.fromScale(0.5, 0.55)
+	card.Size = UDim2.fromOffset(460, 300)
+	card.BackgroundColor3 = Color3.new(1, 1, 1)
+	card.Visible = false
+	card.Parent = gui
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 22)
+	cc.Parent = card
+	local cs = Instance.new("UIStroke")
+	cs.Color = Color3.fromRGB(20, 16, 42)
+	cs.Thickness = 3
+	cs.Parent = card
+	local cscale = Instance.new("UIScale")
+	cscale.Name = "Scale"
+	cscale.Parent = card
+	local dark = Color3.fromRGB(20, 16, 42)
+	local ct = label(card, UDim2.new(0.9, 0, 0, 36), UDim2.new(0.5, 0, 0, 34), 32, dark)
+	ct.TextStrokeTransparency = 1
+	ct.Text = TX.lostTitle
+	local function bar(y: number, name: string, frac: number, color: Color3, tag: string)
+		local n = label(card, UDim2.fromOffset(60, 24), UDim2.fromOffset(52, y), 20, dark)
+		n.TextStrokeTransparency = 1
+		n.Text = name
+		local back = Instance.new("Frame")
+		back.Position = UDim2.fromOffset(90, y - 11)
+		back.Size = UDim2.fromOffset(240, 22)
+		back.BackgroundColor3 = Color3.fromRGB(226, 232, 243)
+		back.Parent = card
+		local bc = Instance.new("UICorner")
+		bc.CornerRadius = UDim.new(1, 0)
+		bc.Parent = back
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(frac, 1)
+		fill.BackgroundColor3 = color
+		fill.Parent = back
+		local fc = Instance.new("UICorner")
+		fc.CornerRadius = UDim.new(1, 0)
+		fc.Parent = fill
+		local t = label(card, UDim2.fromOffset(100, 22), UDim2.fromOffset(392, y), 18, color)
+		t.TextStrokeTransparency = 1
+		t.Text = tag
+	end
+	bar(92, TX.lostBoss, 1, Color3.fromRGB(122, 15, 26), TX.lostBossArmor)
+	bar(132, TX.lostMe, 0.3, Color3.fromRGB(232, 38, 28), TX.lostMyArmor)
+	local line = label(card, UDim2.new(0.92, 0, 0, 26), UDim2.new(0.5, 0, 0, 180), 20, dark)
+	line.TextStrokeTransparency = 1
+	line.Text = TX.lostLine
+	local wait = label(card, UDim2.new(0.92, 0, 0, 22), UDim2.new(0.5, 0, 1, 24), 20, GOLD)
+	wait.Name = "Wait"
+	wait.Text = TX.lostWait
+	-- 「💪 강해져서 복수하기」 = 첫 섬으로 (예전 「첫 섬으로」 버튼을 카드 안으로)
+	goButton.Parent = card
+	goButton.Position = UDim2.new(0.5, 0, 1, -52)
+	goButton.Size = UDim2.fromOffset(330, 70)
+	goButton.BackgroundColor3 = Color3.fromRGB(255, 59, 48)
 
 	gui.Parent = player:WaitForChild("PlayerGui")
 end
@@ -260,56 +401,6 @@ local function cheer(text: string, xp: number?)
 			TweenService:Create(praiseXp, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		end
 	end)
-end
-
------------------------------------------------------------------- 고리
-
-local function neon(parent: Instance, size: Vector3, cf: CFrame, color: Color3): Part
-	local p = Instance.new("Part")
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Material = Enum.Material.Neon
-	p.Color = color
-	p.Size = size
-	p.CFrame = cf
-	p.Parent = parent
-	return p
-end
-
-local function clearRings()
-	for _, m in ringModels do
-		m:Destroy()
-	end
-	table.clear(ringModels)
-end
-
-local function drawRings()
-	clearRings()
-	if not ringFolder then
-		local f = Instance.new("Folder")
-		f.Name = "OnboardRings"
-		f.Parent = workspace
-		ringFolder = f
-	end
-	local SEG = 24
-	for i, cf in rings do
-		local model = Instance.new("Model")
-		local r = O.RING_RADIUS * 0.9
-		local len = 2 * math.pi * r / SEG + 0.6
-		local isNext = i == ringsDone + 1
-		local color = if i <= ringsDone then Color3.new(1, 1, 1) elseif isNext then GOLD else Color3.fromRGB(235, 245, 255)
-		local tr = if i <= ringsDone then 1 elseif isNext then 0 else 0.55
-		for k = 1, SEG do
-			local a = (k / SEG) * math.pi * 2
-			local p = neon(model, Vector3.new(len, 2, 2), cf * CFrame.Angles(0, 0, a) * CFrame.new(0, r, 0), color)
-			p.Transparency = tr
-		end
-		model.Parent = ringFolder
-		table.insert(ringModels, model)
-	end
 end
 
 ------------------------------------------------------------------ 화살표·반짝이
@@ -390,25 +481,6 @@ local function myPlanePos(): Vector3?
 	return plane and plane.PrimaryPart and plane.PrimaryPart.Position
 end
 
-local function nearestDrone(): Vector3?
-	local mobs = workspace:FindFirstChild("Mobs")
-	local from = myPlanePos()
-	if not mobs or not from then
-		return nil
-	end
-	local best, bestD = nil, math.huge
-	for _, m in mobs:GetChildren() do
-		if m:IsA("Model") and m:GetAttribute("OwnerId") == player.UserId and m:GetAttribute("Practice") then
-			local p = m:GetPivot().Position
-			local d = (p - from).Magnitude
-			if d < bestD then
-				best, bestD = p, d
-			end
-		end
-	end
-	return best
-end
-
 local function nearestHangar(): Vector3?
 	local hangars = workspace:FindFirstChild("Hangars")
 	local from = myPlanePos()
@@ -439,7 +511,7 @@ function OnboardController:GoIsland()
 	Net.event("Sortie"):FireServer("coop")
 	task.delay(8, function()
 		goSent = false -- 출발 못 했으면 다시 누를 수 있게 (친구 초대 대기 등)
-		goButton.Text = TX.goIsland
+		goButton.Text = TX.revengeGo
 	end)
 end
 
@@ -466,6 +538,155 @@ local function setGoButton(on: boolean)
 	end
 end
 
+------------------------------------------------------------------ 적 찾기 (dogfight1)
+
+-- 내 첫 비행 안내 적 (workspace.Mobs 안, 주인 = 나). boss = 흑룡만
+local function findMine(boss: boolean): Model?
+	local mobs = workspace:FindFirstChild("Mobs")
+	local from = myPlanePos()
+	if not mobs or not from then
+		return nil
+	end
+	local best, bestD = nil, math.huge
+	for _, m in mobs:GetChildren() do
+		if m:IsA("Model") and m:GetAttribute("OwnerId") == player.UserId and m:GetAttribute("Practice")
+			and (m:GetAttribute("Boss") == true) == boss and (m:GetAttribute("HP") :: number? or 0) > 0 then
+			local d = (m:GetPivot().Position - from).Magnitude
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+	end
+	return best
+end
+
+local function enemyPos(m: Model?): Vector3?
+	if m and m.Parent then
+		return m:GetPivot().Position
+	end
+	return nil
+end
+
+------------------------------------------------------------------ 조준 원·HP·카드
+
+local function hideLock()
+	lockRing.Visible = false
+end
+
+-- 조준 원: 적이 기수 앞 LOCK_CONE 도 안이면 차오름. 다 차면 서버에 "locked" 한 번
+local function updateLock(target: Model?, dt: number)
+	local pos = enemyPos(target)
+	local from = myPlanePos()
+	local aim = FlightController:GetAim()
+	if not pos or not from or not aim then
+		hideLock()
+		return
+	end
+	local to = pos - from
+	local inCone = to.Magnitude < O.LOCK_RANGE and to.Magnitude > 1
+		and aim.Unit:Dot(to.Unit) >= math.cos(math.rad(O.LOCK_CONE))
+	if inCone then
+		lockFill = math.min(1, lockFill + dt / O.LOCK_TIME)
+	else
+		lockFill = math.max(0, lockFill - dt * O.LOCK_DECAY)
+	end
+	if lockFill >= 1 and not lockedSent then
+		lockedSent = true
+		Net.event("Onboard"):FireServer("locked")
+		cheer(TX.lockOn)
+	end
+	local camera = workspace.CurrentCamera
+	local p, onScreen = camera:WorldToViewportPoint(pos)
+	if not onScreen or p.Z <= 0 then
+		hideLock()
+		return
+	end
+	local inset = gui.AbsolutePosition
+	lockRing.Position = UDim2.fromOffset(p.X - inset.X, p.Y - inset.Y)
+	lockRing.Visible = true
+	lockScale.Scale = 1.7 - 0.7 * lockFill -- 차오를수록 조여듦
+	lockStroke.Color = Color3.new(1, 1, 1):Lerp(GOLD, lockFill)
+	lockStroke.Thickness = 3 + 5 * lockFill
+	lockText.Text = (string.gsub(TX.lockPct, "{1}", tostring(math.floor(lockFill * 100))))
+end
+
+-- 흑룡전: 큰 HP 막대 (30% 아래면 깜빡 + 「⚠ 위험!」), 내 비행기에 연기·불꽃 (내 화면만)
+local function updateHp(show: boolean)
+	hpPanel.Visible = show
+	if not show then
+		if smokeFx then
+			smokeFx:Destroy()
+			smokeFx = nil
+		end
+		return
+	end
+	hpFill.Size = UDim2.fromScale(math.clamp(hpFrac, 0, 1), 1)
+	local low = hpFrac < 0.3
+	hpFill.BackgroundColor3 = if hpFrac > 0.5 then Color3.fromRGB(80, 230, 110)
+		elseif not low then Color3.fromRGB(255, 200, 60) else Color3.fromRGB(255, 59, 48)
+	local blink = low and math.floor(os.clock() * 4) % 2 == 0
+	hpPanel.BackgroundColor3 = if blink then Color3.fromRGB(120, 10, 10) else Color3.fromRGB(20, 16, 40)
+	hpWarn.Text = if low then `{TX.danger} {math.floor(hpFrac * 100)}%` else ""
+	local plane = FlightController:GetPlane()
+	local root = plane and plane.PrimaryPart
+	if low and root and not (smokeFx and smokeFx.Parent == root) then
+		if smokeFx then
+			smokeFx:Destroy()
+		end
+		local f = Instance.new("Fire")
+		f.Size = 6
+		f.Heat = 9
+		f.Color = Color3.fromRGB(255, 120, 30)
+		f.SecondaryColor = Color3.fromRGB(60, 60, 60)
+		f.Parent = root
+		smokeFx = f
+	end
+end
+
+local function hurt()
+	local stroke = edge:FindFirstChild("Stroke") :: UIStroke
+	stroke.Transparency = 0.15
+	TweenService:Create(stroke, TweenInfo.new(0.5), { Transparency = 1 }):Play()
+end
+
+-- 떠오르는 작은 글자 (「-3 막힘!」, 「+4 블록」)
+local function popup(text: string, pos: Vector3?, color: Color3)
+	local camera = workspace.CurrentCamera
+	local view = camera.ViewportSize
+	local x, y = view.X * 0.5, view.Y * 0.42
+	if pos then
+		local p, on = camera:WorldToViewportPoint(pos)
+		if on and p.Z > 0 then
+			x, y = p.X - gui.AbsolutePosition.X, p.Y - gui.AbsolutePosition.Y
+		end
+	end
+	local l = label(gui, UDim2.fromOffset(220, 40), UDim2.fromOffset(x + math.random(-30, 30), y), 34, color)
+	l.Text = text
+	TweenService:Create(l, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.fromOffset(x, y - 70),
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	task.delay(1, function()
+		l:Destroy()
+	end)
+end
+
+local function setCard(on: boolean, back: boolean?)
+	if on and not card.Visible then
+		local sc = card:FindFirstChild("Scale") :: UIScale
+		sc.Scale = 0.4
+		TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+	card.Visible = on
+	if on then
+		if not goSent then
+			goButton.Text = if back then TX.revengeBack else TX.revengeGo
+		end
+	end
+	setGoButton(on)
+end
+
 ------------------------------------------------------------------ 매 프레임
 
 local function update(dt: number)
@@ -473,10 +694,11 @@ local function update(dt: number)
 	local now = os.clock()
 	local flying = FlightController:IsFlying()
 	if not active then
-		setGoButton(false)
+		setCard(false)
 		pulse.Visible = false
 		hideArrow()
-		clearRings()
+		hideLock()
+		updateHp(false)
 		if now < doneUntil then
 			gui.Enabled = true
 			setTitle(TX.doneTitle, TX.doneSub, "")
@@ -486,12 +708,42 @@ local function update(dt: number)
 		return
 	end
 	gui.Enabled = true
+	local touch = isTouch()
+
+	-- 흑룡에게 격추된 뒤: 킬캠(약 4초)이 끝나면 카드. 다시 비행기를 타도 카드는 그대로 (허브)
+	if stage == O.LOST and kind == "hub" then
+		hideArrow()
+		hideLock()
+		updateHp(false)
+		pulse.Visible = false
+		if now - lostAt < 4 then
+			setTitle("", nil, nil)
+			setCard(false)
+		else
+			setTitle("", nil, if touch then nil else TX.goIslandPc)
+			setCard(true)
+		end
+		return
+	end
+	if (stage == O.MINE or stage == O.DEPOSIT) and kind == "hub" then
+		-- 섬에서 못 끝내고 돌아옴: 다시 첫 섬으로 (복수하러)
+		hideArrow()
+		hideLock()
+		updateHp(false)
+		pulse.Visible = false
+		setTitle("", nil, if touch then nil else TX.goIslandPc)
+		setCard(true, true)
+		return
+	end
+	setCard(false)
+
 	if not flying then
 		-- 비행기가 아직 안 나왔으면(하늘에 태우는 중) 조용히
 		setTitle("", nil, nil)
 		pulse.Visible = false
 		hideArrow()
-		setGoButton(false)
+		hideLock()
+		updateHp(false)
 		return
 	end
 	if flyingSince == 0 then
@@ -499,12 +751,12 @@ local function update(dt: number)
 	end
 	if not readySent and kind == "hub" then
 		readySent = true
+		alertUntil = now + O.ALERT_TIME
 		Net.event("Onboard"):FireServer("ready")
 	end
 
-	local touch = isTouch()
-	if stage == O.MOVE then
-		-- 조준을 돌려 본 양을 센다
+	if stage == O.CHASE then
+		-- 조준을 돌려 본 양을 센다 (퍼널 「첫 움직임」)
 		local aim = FlightController:GetAim()
 		if aim and lastAim then
 			moveAngle += math.deg(math.acos(math.clamp(aim:Dot(lastAim), -1, 1)))
@@ -513,93 +765,103 @@ local function update(dt: number)
 		if moveAngle >= O.MOVE_ANGLE and not movedSent then
 			movedSent = true
 			Net.event("Onboard"):FireServer("moved")
-			cheer(TX.moveNice)
 		end
-		local waited = now - flyingSince
-		if waited < O.MOVE_NUDGE then
-			setTitle(TX.start, if touch then TX.moveTouch else TX.movePc, nil)
-			pulse.Visible = false
+		local target = findMine(false)
+		if target and (not enemyMain or enemyMain.Parent == nil or enemyMain:GetAttribute("Boss")) then
+			enemyMain = target
+		end
+		if now < alertUntil then
+			setTitle(TX.alert, TX.alertSub, nil)
+			hideLock()
 		else
-			setTitle(if touch then TX.moveTouch else TX.movePc, nil, nil)
-			if touch then
-				pulseOn(findButton("TouchFlightControls", "Stick"), "👈")
-			else
-				pulse.Visible = false
-			end
+			setTitle(TX.chase, if touch then TX.moveTouch else TX.movePc, TX.lockHint)
+			updateLock(enemyMain, dt)
 		end
-		hideArrow()
-		setGoButton(false)
-	elseif stage == O.RINGS then
-		setTitle(TX.rings, nil, if #rings > 0 then `{ringsDone}/{#rings}` else nil)
-		local nextRing = rings[ringsDone + 1]
-		pointAt(nextRing and nextRing.Position, nil)
-		pulse.Visible = false
-		setGoButton(false)
-	elseif stage == O.DRONE1 or stage == O.DRONES2 then
-		setTitle(if stage == O.DRONE1 then TX.drone1 else TX.drones2, if touch then TX.fireTouch else TX.firePc, nil)
-		pointAt(nearestDrone(), nil)
+		pointAt(enemyPos(enemyMain), nil)
+		if touch and now - flyingSince > O.MOVE_NUDGE and moveAngle < O.MOVE_ANGLE then
+			pulseOn(findButton("TouchFlightControls", "Stick"), "👈")
+		else
+			pulse.Visible = false
+		end
+		updateHp(false)
+	elseif stage == O.FIRE or stage == O.SQUAD then
+		hideLock()
+		local target = findMine(false)
+		setTitle(if stage == O.FIRE then TX.fire else TX.squad, if touch then TX.fireTouch else TX.firePc, nil)
+		pointAt(enemyPos(target), nil)
 		if touch then
 			pulseOn(findButton(if kind == "hub" then "HubCombat" else "IslandHUD", "Fire"), "👉", true)
 		else
 			pulse.Visible = false
 		end
-		setGoButton(false)
-	elseif stage == O.TO_ISLAND then
-		pulse.Visible = false
-		hideArrow()
-		if kind == "hub" then
-			setTitle(TX.licenseTitle, TX.licenseSub, if touch then nil else TX.goIslandPc)
-			setGoButton(true)
+		updateHp(stage == O.SQUAD)
+	elseif stage == O.BOSS then
+		hideLock()
+		local boss = findMine(true)
+		setTitle(TX.boss, TX.bossSub, nil)
+		pointAt(enemyPos(boss), nil)
+		if touch then
+			pulseOn(findButton("HubCombat", "Fire"), "👉", true)
 		else
-			setTitle("", nil, nil) -- 섬에 막 도착 (서버가 곧 캐기 단계로)
-			setGoButton(false)
-		end
-	elseif stage == O.MINE then
-		setGoButton(false)
-		if kind == "hub" then
-			-- 섬에서 못 끝내고 돌아옴: 다시 첫 섬으로
-			setTitle(TX.licenseTitle, TX.licenseSub, if touch then nil else TX.goIslandPc)
-			setGoButton(true)
 			pulse.Visible = false
-		else
-			if inHangarNow and now >= arriveUntil then
-				-- refit2-3 (사용자): 첫 섬은 격납고 안에서 시작 → 먼저 출발하는 법 (안내 중엔 속도 막대가 없어 W·스틱으로)
-				setTitle(TX.leaveHangar, if touch then TX.leaveTouch else TX.leavePc, nil)
-				if touch then
-					pulseOn(findButton("TouchFlightControls", "Stick"), "👆")
-				else
-					pulse.Visible = false
-				end
-			elseif now < arriveUntil then
-				setTitle(TX.arrive, nil, nil)
-			else
-				setTitle(TX.mine, if touch then TX.mineTouch else TX.minePc, `{mineProgress}/{mineNeed}`)
-			end
-			if inHangarNow then
-				-- 위에서 스틱을 가리킴
-			elseif touch then
-				pulseOn(findButton("IslandHUD", "Bomb"), "👉", true)
+		end
+		updateHp(true)
+	elseif stage == O.LOST then
+		-- 첫 섬에 막 도착 (서버가 곧 캐기 단계로)
+		setTitle("", nil, nil)
+		hideArrow()
+		hideLock()
+		updateHp(false)
+		pulse.Visible = false
+	elseif stage == O.MINE then
+		hideLock()
+		updateHp(false)
+		if inHangarNow and now >= arriveUntil then
+			-- refit2-3 (사용자): 첫 섬은 격납고 안에서 시작 → 먼저 출발하는 법 (안내 중엔 속도 막대가 없어 W·스틱으로)
+			setTitle(TX.leaveHangar, if touch then TX.leaveTouch else TX.leavePc, nil)
+			if touch then
+				pulseOn(findButton("TouchFlightControls", "Stick"), "👆")
 			else
 				pulse.Visible = false
 			end
+		elseif now < arriveUntil then
+			setTitle(TX.arrive, nil, nil)
+		else
+			setTitle(TX.mine, if touch then TX.mineTouch else TX.minePc, `{mineProgress}/{mineNeed}`)
+		end
+		if inHangarNow then
+			-- 위에서 스틱을 가리킴
+		elseif touch then
+			pulseOn(findButton("IslandHUD", "Bomb"), "👉", true)
+		else
+			pulse.Visible = false
 		end
 		hideArrow()
 	elseif stage == O.DEPOSIT then
+		hideLock()
 		pulse.Visible = false
-		if kind == "hub" then
-			setTitle(TX.licenseTitle, TX.licenseSub, if touch then nil else TX.goIslandPc)
-			setGoButton(true)
-			hideArrow()
-		else
-			setGoButton(false)
-			if beginnerKind == "upgrade" then
-				-- refit1: 맡겼으면 격납고 강화 창의 「강화!」 (격납고를 나갔으면 다시 격납고로)
-				setTitle(TX.upgrade, TX.upgradeSub, nil)
-				pointAt(if inHangarNow then nil else nearestHangar(), "🔧")
+		if beginnerKind == "boss" then
+			-- dogfight1: 강화하고 나오면 흑룡이 기다림 → 복수
+			if inHangarNow then
+				setTitle(TX.leaveHangar, if touch then TX.leaveTouch else TX.leavePc, nil)
+				hideArrow()
 			else
-				setTitle(TX.deposit, TX.depositSub, nil)
-				pointAt(nearestHangar(), "📦")
+				setTitle(TX.revenge, TX.revengeSub, nil)
+				pointAt(enemyPos(bossModel), "👹")
+				if touch then
+					pulseOn(findButton("IslandHUD", "Fire"), "👉", true)
+				end
 			end
+			updateHp(not inHangarNow)
+		elseif beginnerKind == "upgrade" then
+			-- refit1: 맡겼으면 격납고 강화 창의 「강화!」 (격납고를 나갔으면 다시 격납고로)
+			setTitle(TX.upgrade, TX.upgradeSub, nil)
+			pointAt(if inHangarNow then nil else nearestHangar(), "🔧")
+			updateHp(false)
+		else
+			setTitle(TX.deposit, TX.depositSub, nil)
+			pointAt(nearestHangar(), "📦")
+			updateHp(false)
 		end
 	end
 end
@@ -620,20 +882,22 @@ local function onStage(new: number)
 			InputController:SyncThrottle(O.THROTTLE)
 		end
 	end
-	if new == O.MOVE then -- Studio /onboard: 처음부터
+	if new == O.CHASE then -- 처음 (Studio /onboard 도)
 		movedSent = false
 		readySent = false
+		lockedSent = false
+		lockFill = 0
 		moveAngle = 0
 		lastAim = nil
 		flyingSince = 0
+		enemyMain = nil
+	end
+	if new == O.LOST then
+		lostAt = os.clock()
 	end
 	if new == O.MINE and kind == "island" then
 		arriveUntil = os.clock() + 3
 		mineProgress = 0
-	end
-	if new ~= O.RINGS then
-		table.clear(rings)
-		clearRings()
 	end
 	gateAll()
 end
@@ -648,56 +912,69 @@ function OnboardController:Start()
 	mount()
 	local s = player:GetAttribute("Onboard")
 	stage = if typeof(s) == "number" then s else O.DONE
+	if stage == O.LOST then
+		lostAt = os.clock() - 10 -- 다시 들어왔으면 카드 바로
+	end
 	player:GetAttributeChangedSignal("Onboard"):Connect(function()
 		local v = player:GetAttribute("Onboard")
 		onStage(if typeof(v) == "number" then v else O.DONE)
 	end)
-	Net.event("Onboard").OnClientEvent:Connect(function(what: string, a: any, b: any)
+	Net.event("Onboard").OnClientEvent:Connect(function(what: string, a: any, b: any, c: any)
 		if what == "stage" then
 			if typeof(a) ~= "number" then
 				return
 			end
 			onStage(a)
 			-- 해낸 일 칭찬 (XP 는 서버가 줌)
-			if a == O.DRONE1 then
-				cheer(TX.ringNice[#TX.ringNice], b)
-			elseif a == O.DRONES2 then
-				cheer(TX.droneNice[1], b)
-			elseif a == O.TO_ISLAND then
-				cheer(TX.droneNice[2], b)
+			if a == O.SQUAD then
+				cheer(TX.pirateDown, b)
+			elseif a == O.BOSS then
+				cheer(TX.squadDone, b)
 			end
-		elseif what == "rings" then
-			local before = ringsDone
-			rings = if type(a) == "table" then a else {}
-			ringsDone = tonumber(b) or 0
-			if ringsDone > before and ringsDone < #rings then
-				cheer(TX.ringNice[math.clamp(ringsDone, 1, #TX.ringNice)])
-			end
-			drawRings()
 		elseif what == "kill" then
-			if (tonumber(a) or 0) > 0 then
-				cheer(TX.droneNice[1])
+			-- 해적 격추: 블록이 내 비행기로 (+N 블록)
+			local n = tonumber(b) or 0
+			if n > 0 then
+				popup((string.gsub(TX.blocks, "{1}", tostring(n))), typeof(c) == "Vector3" and c or nil, GOLD)
 			end
+			if stage == O.SQUAD and (tonumber(a) or 0) > 0 then
+				cheer(TX.squadNice)
+			end
+		elseif what == "blocked" then
+			popup((string.gsub(TX.blocked, "{1}", tostring(a or 1))), enemyPos(findMine(true)), Color3.fromRGB(210, 220, 235))
 		end
 	end)
-	-- 첫 섬 캐기 진행 (BeginnerService)
+	-- 내 HP (흑룡전 큰 막대·빨간 테두리)
+	Net.event("PlaneHp").OnClientEvent:Connect(function(hp: number, maxHp: number)
+		local f = (tonumber(hp) or 0) / math.max(tonumber(maxHp) or 1, 1)
+		if f < lastHpFrac - 0.001 and Reveal.Active() and (stage == O.BOSS or stage == O.SQUAD or beginnerKind == "boss") then
+			hurt()
+		end
+		hpFrac = f
+		lastHpFrac = f
+	end)
+	-- 첫 섬 진행 (BeginnerService)
 	Net.event("Beginner").OnClientEvent:Connect(function(st: any)
 		if type(st) ~= "table" then
 			return
 		end
 		local g = Config.Beginner.GOALS[st.goal or 0]
 		beginnerKind = if g and not st.done then g.kind else nil
+		bossModel = if typeof(st.boss) == "Instance" and st.boss:IsA("Model") then st.boss else nil
 		if g and g.kind == "mine" then
 			if (st.progress or 0) > mineProgress then
 				cheer(TX.mineNice)
 			end
 			mineProgress = st.progress or 0
 			mineNeed = st.need or O.MINE_NEED
-		elseif g and g.kind == "deposit" and (st.xp or 0) > 0 then
+		elseif g and g.kind == "deposit" and (st.xp or 0) > 0 and lastBeginnerKind == "mine" then
 			cheer(TX.mineNice, st.xp) -- 캐기 목표 끝
 		elseif g and g.kind == "upgrade" and (st.xp or 0) > 0 then
 			cheer(TX.depositNice, st.xp) -- 맡기기 목표 끝 (refit1)
+		elseif lastBeginnerKind == "boss" and beginnerKind ~= "boss" and (st.xp or 0) > 0 then
+			cheer(TX.revengeNice, st.xp) -- 흑룡 복수 (dogfight1)
 		end
+		lastBeginnerKind = beginnerKind
 	end)
 	Net.event("Hangar").OnClientEvent:Connect(function(what: string)
 		if what == "enter" then

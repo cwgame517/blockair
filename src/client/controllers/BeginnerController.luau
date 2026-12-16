@@ -266,6 +266,11 @@ local function apply(s: any)
 		if not turretMark or turretMark.Adornee ~= target then
 			markTurret(target)
 		end
+	elseif g and g.kind == "boss" and not s.done and typeof(s.boss) == "Instance" then
+		-- dogfight1: 복수전 흑룡 표시
+		if not turretMark or turretMark.Adornee ~= s.boss then
+			markTurret(s.boss)
+		end
 	else
 		clearTurret()
 	end

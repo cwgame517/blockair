@@ -2,7 +2,7 @@
 -- 새 유저 첫 비행 안내 (onboard1) — 단계 저장·XP·측정. 수치·문구는 Config/Onboard.
 --   단계는 저장 데이터 onboard 에 남고, 플레이어 속성 Onboard 로 화면(client/util/Reveal)에 알린다.
 --   허브 쪽 진행(하늘 시작·고리·드론)은 hub/OnboardHubService, 첫 섬 쪽은 island/BeginnerService.
---   클라 → 서버 "Onboard": ("ready") 하늘에서 비행 화면이 떴다 · ("moved") 방향을 바꿔 봤다
+--   클라 → 서버 "Onboard": ("ready") 하늘에서 비행 화면이 떴다 · ("moved") 방향을 바꿔 봤다 · ("locked") 해적 조준 원을 다 채움
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -21,11 +21,10 @@ local FunnelService: any
 
 -- 단계에 왔을 때 남기는 퍼널 단계 (Config.Funnel.STEPS)
 local FUNNEL_AT = {
-	[O.RINGS] = 3, -- 첫 움직임
-	[O.DRONE1] = 4, -- 고리 통과
-	[O.DRONES2] = 5, -- 드론 1대 격추
-	[O.TO_ISLAND] = 6, -- 드론 2대 격추
-	[O.DONE] = 10, -- 비행기 강화 (안내 끝, refit1. 격납고 맡기기 9 는 BeginnerService 가 셈)
+	[O.SQUAD] = 5, -- 해적 1대 격추 (dogfight1)
+	[O.BOSS] = 6, -- 편대 격추
+	[O.LOST] = 7, -- 흑룡에게 격추
+	-- 3 첫 움직임·4 첫 명중은 여기 아래 "moved"·OnboardHubService 가, 8~12 는 섬(FunnelService·BeginnerService)이 셈
 }
 
 local function init(player: Player, data: any)
@@ -123,8 +122,14 @@ function OnboardService:Start()
 				FunnelService:Step(player, 2)
 			end
 		elseif what == "moved" then
-			if OnboardService:Get(player) == O.MOVE then
-				OnboardService:Set(player, O.RINGS)
+			-- dogfight1: 방향을 바꿔 봤다 = 퍼널 「첫 움직임」 (단계는 그대로, 해적 추격 중)
+			if FunnelService then
+				FunnelService:Step(player, 3)
+			end
+		elseif what == "locked" then
+			-- 조준 원을 다 채움 → 공격 버튼 등장
+			if OnboardService:Get(player) == O.CHASE then
+				OnboardService:Set(player, O.FIRE)
 			end
 		end
 	end)

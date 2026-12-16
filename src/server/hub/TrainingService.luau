@@ -23,7 +23,7 @@ type Drone = {
 	def: any,
 	model: Model,
 	root: BasePart,
-	bar: Frame,
+	bar: Frame?,
 	hp: number,
 	pos: Vector3,
 	goal: Vector3,
@@ -36,6 +36,14 @@ type Drone = {
 	dead: boolean,
 	owner: Player?, -- onboard1: 첫 비행 안내용 내 드론 (주인만 맞힘, XP·다시 나오기 없음)
 	follow: (() -> Vector3?)?, -- 주인 비행기 앞 자리 (매번 다시 계산)
+	-- dogfight1: 하늘 해적·흑룡 (비행기 모양 적)
+	pivot: boolean?, -- 모델 전체를 PivotTo 로 옮김 (부품이 모두 고정된 비행기 모델)
+	faceMove: boolean?, -- 가는 쪽을 봄 (아니면 주인을 봄)
+	followRate: number?,
+	armor: number?, -- 받는 피해 배율 (흑룡 = 거의 0 「막힘」)
+	onHit: ((amount: number) -> ())?,
+	boom: boolean?, -- 격추 때 색종이 대신 폭발
+	bank: number,
 }
 
 local PlaneService: any
@@ -48,6 +56,7 @@ local byModel: { [Model]: Drone } = {}
 local rng = Random.new()
 local hourXp: { [Player]: { start: number, got: number, warned: boolean } } = {}
 local enabled = true
+local FOLLOW_RATE = 2.5 -- 첫 비행 안내 적이 따라오는 빠르기 (클수록 딱 붙음)
 
 ------------------------------------------------------------------ 모양
 
@@ -187,7 +196,7 @@ local function spawnDrone(kind: string)
 	local d: Drone = {
 		kind = kind, def = def, model = model, root = root, bar = bar, hp = def.hp,
 		pos = pos, goal = randomSpot(), look = Vector3.new(0, 0, -1), phase = rng:NextNumber() * 6,
-		dodgeUntil = 0, dodgeDir = Vector3.zero, damagers = {}, humanHitAt = -100, dead = false,
+		dodgeUntil = 0, dodgeDir = Vector3.zero, damagers = {}, humanHitAt = -100, dead = false, bank = 0,
 	}
 	model.Parent = folder
 	table.insert(drones, d)
@@ -242,6 +251,17 @@ local function kill(d: Drone)
 		end
 	end
 	TrainingService.Killed:Fire(d.model, d.kind, list)
+	if d.boom then
+		local e = Instance.new("Explosion")
+		e.Position = d.pos
+		e.BlastRadius = 12
+		e.BlastPressure = 0
+		e.DestroyJointRadiusPercent = 0
+		e.ExplosionType = Enum.ExplosionType.NoCraters
+		e.Parent = workspace
+		d.model:Destroy()
+		return
+	end
 	-- 펑! 색종이
 	local pop = Instance.new("Part")
 	pop.Anchored = true
@@ -301,12 +321,32 @@ end
 -- 첫 비행 안내 드론: 주인 비행기 앞 자리에 붙어 다니며 주인을 쳐다본다 (맞으면 살짝 피했다가 돌아옴)
 local function updateFollow(d: Drone, now: number, dt: number)
 	local goal = d.follow and d.follow()
+	local before = d.pos
 	if goal then
-		local k = math.min(1, dt * Config.Onboard.DRONE_FOLLOW)
+		local k = math.min(1, dt * (d.followRate or FOLLOW_RATE))
 		d.pos = d.pos:Lerp(goal, k)
 	end
 	if now < d.dodgeUntil then
 		d.pos += d.dodgeDir * 8 * dt
+	end
+	if d.faceMove then
+		-- 비행기 모양 적: 가는 쪽을 보고, 꺾는 만큼 옆으로 기울어짐
+		local vel = d.pos - before
+		if vel.Magnitude > 0.02 then
+			local newLook = d.look:Lerp(vel.Unit, math.min(1, dt * 5))
+			if newLook.Magnitude > 0.1 then
+				local turn = d.look:Cross(newLook.Unit).Y
+				d.bank = d.bank + (math.clamp(-turn * 40, -0.9, 0.9) - d.bank) * math.min(1, dt * 4)
+				d.look = newLook.Unit
+			end
+		end
+		local cf = CFrame.lookAt(d.pos, d.pos + d.look) * CFrame.Angles(0, 0, d.bank)
+		if d.pivot then
+			d.model:PivotTo(cf)
+		else
+			d.root.CFrame = cf
+		end
+		return
 	end
 	local owner = d.owner
 	local plane = owner and PlaneService:Get(owner)
@@ -320,7 +360,12 @@ local function updateFollow(d: Drone, now: number, dt: number)
 	local bob = math.sin(now * 2.2 + d.phase) * 1.5
 	local tilt = math.sin(now * 1.6 + d.phase) * math.rad(10)
 	local p = d.pos + Vector3.new(0, bob, 0)
-	d.root.CFrame = CFrame.lookAt(p, p + (if d.look.Magnitude > 0.1 then d.look.Unit else Vector3.new(0, 0, -1))) * CFrame.Angles(0, 0, tilt)
+	local cf = CFrame.lookAt(p, p + (if d.look.Magnitude > 0.1 then d.look.Unit else Vector3.new(0, 0, -1))) * CFrame.Angles(0, 0, tilt)
+	if d.pivot then
+		d.model:PivotTo(cf)
+	else
+		d.root.CFrame = cf
+	end
 end
 
 local function update(d: Drone, now: number, dt: number)
@@ -398,13 +443,19 @@ function TrainingService:Damage(model: Model, amount: number, player: Player?, p
 		return -- 첫 비행 안내 드론은 주인만 맞힌다 (AI 비행사·다른 사람은 못 뺏음)
 	end
 	local now = os.clock()
+	if d.armor then
+		amount *= d.armor
+	end
 	d.hp -= amount
+	if d.onHit then
+		task.spawn(d.onHit, amount)
+	end
 	if player then
 		d.damagers[player] = now
 		d.humanHitAt = now
 	end
 	-- 맞으면 옆으로 살짝 피함
-	if now >= d.dodgeUntil then
+	if now >= d.dodgeUntil and not d.armor then
 		local side = d.look:Cross(Vector3.yAxis)
 		if side.Magnitude < 0.1 then
 			side = Vector3.xAxis
@@ -413,7 +464,9 @@ function TrainingService:Damage(model: Model, amount: number, player: Player?, p
 		d.dodgeUntil = now + T.DODGE_TIME
 	end
 	model:SetAttribute("HP", math.max(0, d.hp))
-	d.bar.Size = UDim2.fromScale(math.clamp(d.hp / d.def.hp, 0, 1), 1)
+	if d.bar then
+		d.bar.Size = UDim2.fromScale(math.clamp(d.hp / d.def.hp, 0, 1), 1)
+	end
 	Net.event("Hit"):FireAllClients(model, pos or d.pos, math.floor(amount + 0.5), if player then player.UserId else 0)
 	if d.hp <= 0 then
 		kill(d)
@@ -439,22 +492,66 @@ function TrainingService:AiTarget(origin: Vector3, nose: Vector3, range: number,
 	return best
 end
 
--- 첫 비행 안내 (onboard1): 주인만 맞히는 드론. follow() 가 돌려주는 자리에 붙어 다닌다. 격추되면 Killed(model, "onboard", {주인})
-function TrainingService:SpawnPersonal(owner: Player, hp: number, at: Vector3, follow: () -> Vector3?): Model
+export type PersonalOpts = {
+	model: Model?, -- 비행기 모양 적 (dogfight1): 부품이 모두 고정(Anchored)된 모델. 없으면 연습 드론 모양
+	name: string?,
+	radius: number?,
+	faceMove: boolean?,
+	followRate: number?,
+	armor: number?,
+	onHit: ((amount: number) -> ())?,
+	boom: boolean?,
+	kind: string?, -- Killed 신호의 kind (기본 "onboard")
+}
+
+-- 첫 비행 안내 (onboard1): 주인만 맞히는 적. follow() 가 돌려주는 자리로 따라간다. 격추되면 Killed(model, kind, {주인})
+-- dogfight1: opts.model 이면 하늘 해적·흑룡 같은 비행기 모양 (HitSphere·속성은 여기서 붙임)
+function TrainingService:SpawnPersonal(owner: Player, hp: number, at: Vector3, follow: () -> Vector3?, opts: PersonalOpts?): Model
+	local o: PersonalOpts = opts or {}
+	local kind = o.kind or "onboard"
 	local base = T.KINDS.chick
 	local def = table.clone(base)
-	def.name = Config.Onboard.DRONE_NAME
+	def.name = o.name or "연습 드론"
 	def.hp = hp
 	def.xp = 0
-	def.radius = 4.5
-	local model, root, bar = buildModel("onboard", def, at)
+	def.radius = o.radius or 4.5
+	local model: Model, root: BasePart, bar: Frame?
+	if o.model then
+		model = o.model
+		root = model.PrimaryPart :: BasePart
+		bar = nil
+		model:PivotTo(CFrame.new(at))
+		local sphere = Instance.new("Part")
+		sphere.Name = "HitSphere"
+		sphere.Shape = Enum.PartType.Ball
+		sphere.Size = Vector3.one * def.radius * 2
+		sphere.Material = Enum.Material.ForceField
+		sphere.Color = Color3.fromRGB(120, 200, 255)
+		sphere.Transparency = 1
+		sphere.Anchored = true
+		sphere.CanCollide = false
+		sphere.CanQuery = false
+		sphere.CanTouch = false
+		sphere.CastShadow = false
+		sphere.CFrame = root.CFrame
+		sphere.Parent = model
+		model:SetAttribute("HP", hp)
+		model:SetAttribute("MaxHP", hp)
+		model:SetAttribute("Radius", def.radius)
+		model:SetAttribute("Training", kind)
+	else
+		local m, r, b = buildModel(kind, def, at)
+		model, root, bar = m, r, b
+	end
 	model:SetAttribute("OwnerId", owner.UserId)
 	model:SetAttribute("Practice", true)
 	local d: Drone = {
-		kind = "onboard", def = def, model = model, root = root, bar = bar, hp = hp,
+		kind = kind, def = def, model = model, root = root, bar = bar :: any, hp = hp,
 		pos = at, goal = at, look = Vector3.new(0, 0, -1), phase = rng:NextNumber() * 6,
 		dodgeUntil = 0, dodgeDir = Vector3.zero, damagers = {}, humanHitAt = -100, dead = false,
 		owner = owner, follow = follow,
+		pivot = o.model ~= nil, faceMove = o.faceMove, followRate = o.followRate, armor = o.armor,
+		onHit = o.onHit, boom = o.boom, bank = 0,
 	}
 	model.Parent = folder
 	table.insert(drones, d)
